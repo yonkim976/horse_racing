@@ -84,6 +84,45 @@ def test_result_dividend_keys_follow_finish_order() -> None:
     ]
 
 
+def test_forecast_runners_sort_by_predicted_rank_before_number() -> None:
+    from horse_racing.web.insights import ForecastRunner, forecast_runner_sort_key
+
+    def runner(number: int, rank: int | None, *, scratched: bool = False) -> ForecastRunner:
+        return ForecastRunner(
+            entry_id=number,
+            horse_id=str(number),
+            number=number,
+            gate=None,
+            horse="말",
+            jockey="기수",
+            weight="55kg",
+            scratched=scratched,
+            state="출전 예정",
+            starts=0,
+            wins=0,
+            top3=0,
+            win_rate="—",
+            top3_rate="—",
+            average_finish="—",
+            same_distance="자료 없음",
+            recent_finishes="—",
+            recent_times=[],
+            early_position=None,
+            closing_time=None,
+            style="자료 부족",
+            style_reason="",
+            predicted_rank=rank,
+            prob_win="—",
+            prob_top3="—",
+        )
+
+    ordered = sorted(
+        [runner(1, 2), runner(2, 1), runner(3, None), runner(4, 1, scratched=True)],
+        key=forecast_runner_sort_key,
+    )
+    assert [row.number for row in ordered] == [2, 1, 3, 4]
+
+
 def test_date_and_page_helpers() -> None:
     dates = [date(2026, 8, 23), date(2026, 8, 22), date(2026, 7, 26)]
     groups = group_dates_by_month(dates)

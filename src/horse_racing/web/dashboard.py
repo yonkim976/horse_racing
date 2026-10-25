@@ -196,6 +196,9 @@ class EntryRow:
     previous_race_date: str = ""
     equipment: str = "—"
     training_count: int | None = None
+    prediction_rank: str = "—"
+    place_probability: str = "—"
+    recent_form: str = "—"
 
 
 @dataclass(frozen=True, slots=True)
@@ -214,6 +217,7 @@ class RaceDetail:
     status_label: str
     detail_href: str
     entries: list[EntryRow]
+    analysis_href: str = "/analysis"
 
 
 @dataclass(frozen=True, slots=True)
@@ -864,7 +868,26 @@ def _race_detail(session: Session, race: Race) -> RaceDetail:
         )
     }
     previews = load_entry_previews(session, race)
-    entries = [_entry_row(entry, odds, previews.get(entry.horse_id)) for entry in race.entries]
+    horse_ids = [entry.horse_id for entry in race.entries]
+    form_by_horse = _recent_form_by_horse(session, horse_ids, race.race_date_local)
+    debut_ids = [horse_id for horse_id in horse_ids if horse_id not in form_by_horse]
+    if debut_ids:
+        form_by_horse.update(_recent_trial_form_by_horse(session, debut_ids, race.race_date_local))
+    win_probs = latest_win_probabilities(session, [race.id])
+    top3_summary = summarize_top3_field(
+        [(entry.id, win_probs.get(entry.id), entry.scratched) for entry in race.entries]
+    )
+    entries = [
+        _entry_row(
+            entry,
+            odds,
+            previews.get(entry.horse_id),
+            prediction_rank=top3_summary.ranks.get(entry.id),
+            place_probability=format_win_pct(win_probs.get(entry.id)),
+            recent_form=form_by_horse.get(entry.horse_id),
+        )
+        for entry in race.entries
+    ]
     entries.sort(key=lambda entry: (entry.finish_sort, entry.horse_number))
     condition_parts = [part for part in (race.weather, race.track_condition) if part]
     if race.track_moisture_percent is not None:
@@ -887,6 +910,10 @@ def _race_detail(session: Session, race: Race) -> RaceDetail:
         status_label=status_label,
         detail_href=f"/races/{race.id}",
         entries=entries,
+        analysis_href=(
+            f"/analysis?date={race.race_date_local.isoformat()}"
+            f"&meet={race.racecourse.kra_meet_code}&race_id={race.id}&tab=forecast"
+        ),
     )
 
 
@@ -894,6 +921,10 @@ def _entry_row(
     entry: RaceEntry,
     odds: dict[tuple[str, str], float],
     preview: EntryPreview | None = None,
+    *,
+    prediction_rank: int | None = None,
+    place_probability: str | None = None,
+    recent_form: str | None = None,
 ) -> EntryRow:
     result = entry.result
     finish_position = result.finish_position if result is not None else None
@@ -961,6 +992,9 @@ def _entry_row(
         if preview and preview.previous_date else "",
         equipment=preview.equipment if preview else "—",
         training_count=preview.training_count if preview else None,
+        prediction_rank=str(prediction_rank) if prediction_rank else "—",
+        place_probability=place_probability or "—",
+        recent_form=recent_form or "—",
     )
 
 

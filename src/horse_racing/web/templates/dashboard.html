@@ -133,6 +133,7 @@
               <span class="status {{ dashboard.selected_race.status }}">
                 {{ dashboard.selected_race.status_label }}
               </span>
+              <a class="detail-link" data-race-forecast-link href="{{ dashboard.selected_race.analysis_href }}">이 경주 예상 보기</a>
               <a class="detail-link" href="{{ dashboard.selected_race.detail_href }}">경주 상세 보기 →</a>
             </div>
           </div>
@@ -147,7 +148,7 @@
         </div>
       </div>
 
-      {{ entry_table(dashboard.selected_race.entries, scheduled=dashboard.selected_race.status == 'scheduled', highlight_weight_changes=true) }}
+      {{ entry_table(dashboard.selected_race.entries, scheduled=dashboard.selected_race.status == 'scheduled', highlight_weight_changes=true, show_forecast=true) }}
       {% endif %}
     </article>
 </section>

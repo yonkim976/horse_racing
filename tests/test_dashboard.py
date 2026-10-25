@@ -882,6 +882,102 @@ def test_scheduled_entry_table_has_preview_columns_and_completed_table_keeps_res
     assert "<h2>출전표</h2>" in detail.text
 
 
+def test_home_keeps_selected_race_on_the_way_to_analysis(tmp_path: Path) -> None:
+    factory = seeded_session(tmp_path)
+    with factory() as session:
+        race = session.get(Race, 1)
+        assert race is not None
+        for entry in race.entries:
+            entry.rating = None
+        later = Horse(kra_horse_id="003002", name_ko="뒷번호")
+        earlier = Race(
+            racecourse_id=race.racecourse_id,
+            race_date_local=date(2026, 8, 1),
+            race_number=1,
+            distance_m=900,
+            grade="제6등급",
+            race_name="일반",
+            status="completed",
+        )
+        session.add_all([later, earlier])
+        session.flush()
+        later_entry = RaceEntry(race=race, horse=later, horse_number=2, rating=None)
+        past_entry = RaceEntry(race=earlier, horse=later, horse_number=1)
+        session.add_all([
+            later_entry,
+            past_entry,
+            RaceResult(race_entry=past_entry, finish_position=1, finish_time_ms=76_000),
+        ])
+        session.flush()
+        original = next(item for item in race.entries if item.horse_number == 1)
+        newer = PredictionRun(
+            public_id="33333333-3333-3333-3333-333333333333",
+            experiment_run_id="61336314-3615-4a87-bc3c-93a90f448c18",
+            model_type="probability_ensemble",
+            dataset_version="v2_trials",
+            as_of_policy="start_minus_30m",
+            race_date_local=date(2026, 8, 21),
+            feature_cutoff_at_ms=1,
+            published_at_ms=9_000_000_000_000,
+            publication_mode="live",
+            model_artifact_sha256="e" * 64,
+            feature_hash="f" * 64,
+            predictions_sha256="1" * 64,
+        )
+        session.add(newer)
+        session.flush()
+        session.add_all([
+            ModelPrediction(
+                prediction_run_id=newer.id,
+                race_id=race.id,
+                race_entry_id=original.id,
+                horse_number=1,
+                prob_win=0.2,
+                prob_top2=0.3,
+                prob_top3=0.4,
+            ),
+            ModelPrediction(
+                prediction_run_id=newer.id,
+                race_id=race.id,
+                race_entry_id=later_entry.id,
+                horse_number=2,
+                prob_win=0.5,
+                prob_top2=0.7,
+                prob_top3=0.8,
+            ),
+        ])
+        session.commit()
+
+    with TestClient(create_app(factory)) as client:
+        home = client.get("/?date=2026-08-21&meet=2&race_id=1")
+        detail = client.get("/races/1")
+        forecast = client.get("/analysis?date=2026-08-21&meet=2&race_id=1&tab=forecast")
+
+    forecast_href = "/analysis?date=2026-08-21&amp;meet=2&amp;race_id=1&amp;tab=forecast"
+    assert home.status_code == detail.status_code == forecast.status_code == 200
+    assert f'href="{forecast_href}"' in home.text
+    assert 'data-race-forecast-link' in home.text
+    assert "이 경주 예상 보기" in home.text
+    assert "이 경주 예상 보기" in detail.text
+    assert f'href="{forecast_href}"' in detail.text
+    home_table = home.text.split('<table class="entry-table"', 1)[1].split("</table>", 1)[0]
+    assert ">예상순위<" in home_table
+    assert ">입상 확률<" in home_table
+    assert ">최근 5전<" in home_table
+    assert ">레이팅<" not in home_table.split("</thead>", 1)[0]
+    assert home_table.index(">1<") < home_table.index(">2<") or "뒷번호" in home_table
+    assert 'class="form-chips"' in home_table
+    assert 'class="placed"' in home_table
+    detail_table = detail.text.split('<table class="entry-table"', 1)[1].split("</thead>", 1)[0]
+    assert ">레이팅<" not in detail_table
+    assert ">예상순위<" not in detail_table
+    body = forecast.text.split("<tbody>", 1)[1].split("</tbody>", 1)[0]
+    assert body.index("뒷번호") < body.index("바람의별")
+    assert 'class="ra-form-chips"' in body
+    assert 'class="placed"' in body
+    assert 'sessionStorage.getItem("hr-analysis-scroll")' in forecast.text
+
+
 def test_entry_table_truncates_owner_names_with_escaped_full_label(tmp_path: Path) -> None:
     factory = seeded_session(tmp_path)
     full_name = "베스트샤인조합 <대표&>"

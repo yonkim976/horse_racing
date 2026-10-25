@@ -801,6 +801,7 @@
       }
       schedule.removeAttribute("aria-busy");
       previousPanel.removeAttribute("aria-busy");
+      syncAnalysisNav();
       return true;
     } catch (error) {
       if (automatic && sequence === dashboardSelectionSequence) {
@@ -1487,6 +1488,15 @@
       { passive: true }
     );
   }
+
+  function syncAnalysisNav() {
+    const source = document.querySelector("[data-race-forecast-link]");
+    const nav = document.querySelector("[data-analysis-nav]");
+    if (source instanceof HTMLAnchorElement && nav instanceof HTMLAnchorElement) {
+      nav.href = source.href;
+    }
+  }
+  syncAnalysisNav();
 
   initMobileRoundJump();
 

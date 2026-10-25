@@ -984,7 +984,13 @@ def create_app(
         return templates.TemplateResponse(
             request=request,
             name="mobile/home.html" if mobile_view else "dashboard.html",
-            context={"active_nav": "races", "dashboard": data},
+            context={
+                "active_nav": "races",
+                "dashboard": data,
+                "analysis_nav_href": (
+                    data.selected_race.analysis_href if data.selected_race else "/analysis"
+                ),
+            },
         )
 
     @app.get("/api/race-follow", include_in_schema=False)
@@ -1059,7 +1065,14 @@ def create_app(
         return templates.TemplateResponse(
             request=request,
             name="race_detail.html",
-            context={"active_nav": "races", "page": page},
+            context={
+                "active_nav": "races",
+                "page": page,
+                "analysis_nav_href": (
+                    f"/analysis?date={page.date_iso}&meet={page.meet_code}"
+                    f"&race_id={page.id}&tab=forecast"
+                ),
+            },
         )
 
     @app.get("/running-trials/{trial_id}", response_class=HTMLResponse)
