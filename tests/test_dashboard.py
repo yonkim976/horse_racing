@@ -1037,10 +1037,35 @@ def test_race_detail_page_shows_results_and_sections(tmp_path: Path) -> None:
     assert "<sup>*</sup>" in response.text
     assert "출전제외" in response.text
     assert "94위" not in response.text
-    assert "복승" in response.text
-    assert "8.4" in response.text
+    assert "<h3>단승</h3>" in response.text
+    assert 'data-dividend-pool="WIN"' in response.text
+    assert 'id="dividend-board-data"' in response.text
+    assert "2.1배" in response.text
+    assert "<h3>복승</h3>" not in response.text
+    assert "8.4" not in response.text
     assert 'href="/races/2"' in response.text
     assert missing.status_code == 404
+
+
+def test_scheduled_race_without_results_loads_empty_dividends(tmp_path: Path) -> None:
+    """A race with no paying selections must still unpack into dividends and a board."""
+    factory = seeded_session(tmp_path)
+    with factory() as session:
+        race = session.get(Race, 1)
+        assert race is not None
+        race.status = "scheduled"
+        for entry in race.entries:
+            if entry.result is not None:
+                entry.result.finish_position = None
+        session.commit()
+
+    with TestClient(create_app(factory)) as client:
+        response = client.get("/races/1", params={"layout": "desktop"})
+
+    assert response.status_code == 200
+    assert 'data-race-detail-tab="dividends"' not in response.text
+    assert 'id="dividend-board-data"' not in response.text
+    assert "<h3>단승</h3>" not in response.text
 
 
 @pytest.mark.parametrize(("tab", "expected"), [

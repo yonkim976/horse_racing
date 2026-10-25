@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, replace
-from itertools import groupby
+from itertools import combinations, groupby
 from statistics import median
 
 from sqlalchemy import select
@@ -15,6 +15,7 @@ from horse_racing.db.models import (
     OddsSnapshot,
     Race,
     RaceEntry,
+    RaceResult,
     RacePassingGroup,
     RaceScratch,
     RaceStewardReport,
@@ -178,6 +179,7 @@ class RacePageData:
     prev_race_id: int | None
     next_race_id: int | None
     dividends: list[DividendPool]
+    dividend_board: dict[str, object] | None
     jockey_changes: list[RaceJockeyChangeRow]
     scratches: list[RaceScratchRow]
     equipment: list[RaceEquipmentRow]
@@ -265,6 +267,7 @@ def load_race_page(session: Session, *, race_id: int) -> RacePageData | None:
     title = display_race_title(race.grade, race.race_name)
     grade = race.grade or "등급 정보 없음"
     prev_race_id, next_race_id = _neighbor_race_ids(session, race)
+    dividends, dividend_board = _load_dividends(session, race.id)
 
     return RacePageData(
         care=load_race_care(session, race),
@@ -301,7 +304,8 @@ def load_race_page(session: Session, *, race_id: int) -> RacePageData | None:
         back_query=back_query,
         prev_race_id=prev_race_id,
         next_race_id=next_race_id,
-        dividends=_load_dividends(session, race.id),
+        dividends=dividends,
+        dividend_board=dividend_board,
         jockey_changes=_load_race_jockey_changes(
             session,
             meet_code=meet_code,
@@ -353,32 +357,162 @@ def _neighbor_race_ids(session: Session, race: Race) -> tuple[int | None, int | 
     return previous_id, next_id
 
 
-def _load_dividends(session: Session, race_id: int) -> list[DividendPool]:
-    snapshots = list(
-        session.scalars(
-            select(OddsSnapshot)
-            .where(
-                OddsSnapshot.race_id == race_id,
-                OddsSnapshot.bet_type.notin_(("WIN", "PLC")),
-            )
-            .order_by(OddsSnapshot.bet_type, OddsSnapshot.odds)
+_DIVIDEND_POOL_ORDER = ("WIN", "PLC", "QNL", "EXA", "QPL", "QLA", "TLA", "TRI")
+
+
+def _selection_key(numbers: list[int], *, ordered: bool) -> str:
+    values = numbers if ordered else sorted(numbers)
+    return "-".join(str(number) for number in values)
+
+
+def _result_dividend_keys(
+    finishes: list[tuple[int, int]],
+    *,
+    starter_count: int,
+) -> list[tuple[str, str]]:
+    """Paying selections for a finished race. Dead-heat exotics stay out unless the pair is the whole win."""
+    by_position: dict[int, list[int]] = {}
+    for number, position in finishes:
+        if 1 <= position <= 89:
+            by_position.setdefault(position, []).append(number)
+    for numbers in by_position.values():
+        numbers.sort()
+    first = by_position.get(1, [])
+    second = by_position.get(2, [])
+    third = by_position.get(3, [])
+    keys: list[tuple[str, str]] = [("WIN", str(number)) for number in first]
+    if starter_count >= 8:
+        place_positions = (1, 2, 3)
+    elif starter_count >= 5:
+        place_positions = (1, 2)
+    else:
+        place_positions = ()
+    for position in place_positions:
+        keys.extend(("PLC", str(number)) for number in by_position.get(position, []))
+    if starter_count >= 3 and len(first) == 1 and len(second) == 1:
+        winner, runner = first[0], second[0]
+        keys.append(("QNL", _selection_key([winner, runner], ordered=False)))
+        keys.append(("EXA", _selection_key([winner, runner], ordered=True)))
+    elif starter_count >= 3 and len(first) >= 2 and not second:
+        for pair in combinations(first, 2):
+            keys.append(("QNL", _selection_key(list(pair), ordered=False)))
+            keys.append(("EXA", _selection_key([pair[0], pair[1]], ordered=True)))
+            keys.append(("EXA", _selection_key([pair[1], pair[0]], ordered=True)))
+    if starter_count >= 5 and len(first) == len(second) == len(third) == 1:
+        placed = first + second + third
+        keys.extend(
+            ("QPL", _selection_key(list(pair), ordered=False))
+            for pair in combinations(placed, 2)
         )
+        keys.append(("TLA", _selection_key(placed, ordered=False)))
+        keys.append(("TRI", _selection_key(placed, ordered=True)))
+    seen: set[tuple[str, str]] = set()
+    unique: list[tuple[str, str]] = []
+    for key in keys:
+        if key not in seen:
+            seen.add(key)
+            unique.append(key)
+    return unique
+
+
+def _board_kind(bet_type: str) -> str:
+    return {
+        "WIN": "list",
+        "PLC": "list",
+        "QNL": "triangle",
+        "QPL": "triangle",
+        "QLA": "triangle",
+        "EXA": "square",
+        "TLA": "trio",
+        "TRI": "trifecta",
+    }.get(bet_type, "list")
+
+
+def _expected_board_size(kind: str, runner_count: int) -> int:
+    if runner_count <= 0:
+        return 0
+    if kind == "list":
+        return runner_count
+    if kind == "triangle":
+        return runner_count * (runner_count - 1) // 2
+    if kind == "square":
+        return runner_count * (runner_count - 1)
+    if kind == "trio":
+        return runner_count * (runner_count - 1) * (runner_count - 2) // 6
+    if kind == "trifecta":
+        return runner_count * (runner_count - 1) * (runner_count - 2)
+    return runner_count
+
+
+def _load_dividends(session: Session, race_id: int) -> tuple[list[DividendPool], dict[str, object] | None]:
+    runners = session.execute(
+        select(RaceEntry.horse_number, RaceEntry.scratched, RaceResult.finish_position)
+        .outerjoin(RaceResult, RaceResult.race_entry_id == RaceEntry.id)
+        .where(RaceEntry.race_id == race_id)
+    ).all()
+    finishes = [
+        (number, position)
+        for number, scratched, position in runners
+        if not scratched and position is not None
+    ]
+    starter_count = sum(not scratched for _number, scratched, _position in runners)
+    wanted = _result_dividend_keys(finishes, starter_count=starter_count)
+    if not wanted:
+        return [], None
+    odds: dict[tuple[str, str], tuple[int, float]] = {}
+    for row in session.scalars(select(OddsSnapshot).where(OddsSnapshot.race_id == race_id)):
+        key = (row.bet_type, row.selection_key)
+        current = odds.get(key)
+        if current is None or row.observed_at_ms >= current[0]:
+            odds[key] = (row.observed_at_ms, row.odds)
+    grouped: dict[str, list[DividendRow]] = {}
+    for bet_type, selection in wanted:
+        stored = odds.get((bet_type, selection))
+        if stored is None and bet_type == "QPL":
+            stored = odds.get(("QLA", selection))
+            bet_type = "QLA" if stored is not None else bet_type
+        if stored is None:
+            continue
+        grouped.setdefault(bet_type, []).append(
+            DividendRow(selection=selection, odds=format_odds(stored[1]))
+        )
+    pools = [
+        DividendPool(bet_type=bet_type, label=dividend_label(bet_type), rows=grouped[bet_type])
+        for bet_type in _DIVIDEND_POOL_ORDER
+        if grouped.get(bet_type)
+    ]
+    if not pools:
+        return [], None
+    numbers = sorted(
+        number for number, scratched, _position in runners if number and not scratched
     )
-    pools: list[DividendPool] = []
-    for bet_type, items in groupby(snapshots, key=lambda row: row.bet_type):
-        ranked = sorted(items, key=lambda row: row.odds)[:8]
-        pools.append(
-            DividendPool(
-                bet_type=bet_type,
-                label=dividend_label(bet_type),
-                rows=[
-                    DividendRow(selection=row.selection_key, odds=format_odds(row.odds))
-                    for row in ranked
-                ],
-            )
-        )
-    pools.sort(key=lambda pool: pool.label)
-    return pools
+    win_axis = next((int(selection) for bet_type, selection in wanted if bet_type == "WIN"), None)
+    payload: dict[str, object] = {}
+    for pool in pools:
+        kind = _board_kind(pool.bet_type)
+        quotes = {
+            selection: format_odds(stored[1])
+            for (bet_type, selection), stored in odds.items()
+            if bet_type == pool.bet_type
+        }
+        winners = [row.selection for row in pool.rows]
+        axis = win_axis
+        if kind == "trifecta" and winners:
+            axis = int(winners[0].split("-", 1)[0])
+        elif kind == "trio" and winners and axis not in {
+            int(part) for part in winners[0].split("-")
+        }:
+            axis = int(winners[0].split("-", 1)[0])
+        expected = _expected_board_size(kind, len(numbers))
+        payload[pool.bet_type] = {
+            "label": pool.label,
+            "kind": kind,
+            "winners": winners,
+            "quotes": quotes,
+            "axis": axis,
+            "partial": expected > len(quotes),
+        }
+    return pools, {"numbers": numbers, "pools": payload}
 
 
 def _load_race_jockey_changes(

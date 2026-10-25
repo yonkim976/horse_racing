@@ -5,8 +5,9 @@
 {% block meta_description %}{{ page.date_label }} {{ page.course_name }} {{ page.race_number }}R 결과와 구간기록을 확인합니다.{% endblock %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="{{ url_for('static', path='/css/race-detail-tabs.css') }}?v=10">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/race-detail-tabs.css') }}?v=14">
 <script src="{{ url_for('static', path='/js/race-detail-tabs.js') }}?v=2" defer></script>
+<script src="{{ url_for('static', path='/js/race-detail-dividends.js') }}?v=2" defer></script>
 {% endblock %}
 
 {% block content %}
@@ -280,7 +281,7 @@
   </div>
   <div class="dividend-grid">
     {% for pool in page.dividends %}
-      <article class="dividend-pool">
+      <article class="dividend-pool" data-dividend-pool="{{ pool.bet_type }}" tabindex="0" role="button" aria-expanded="false" aria-controls="dividend-board">
         <h3>{{ pool.label }}</h3>
         <table>
           <tbody>
@@ -292,10 +293,27 @@
             {% endfor %}
           </tbody>
         </table>
+        <span class="dividend-open"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg><span class="dividend-open-label">배당판 열기</span></span>
       </article>
     {% endfor %}
   </div>
 </section>
+<dialog id="dividend-board" class="dividend-dialog" aria-labelledby="dividend-board-title">
+  <div class="dividend-sheet">
+    <header class="dividend-heading">
+      <div>
+        <span class="dividend-eyebrow">배당판</span>
+        <h2 id="dividend-board-title"></h2>
+        <p data-dividend-note></p>
+      </div>
+      <button class="dividend-close" type="button" data-dividend-close aria-label="배당판 닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+    </header>
+    <div class="dividend-axis" data-dividend-axis hidden></div>
+    <p class="dividend-caption" data-dividend-caption hidden></p>
+    <div class="dividend-table-scroll" data-dividend-body></div>
+  </div>
+</dialog>
+<script type="application/json" id="dividend-board-data">{{ page.dividend_board | tojson }}</script>
 </div>
 {% endif %}
 

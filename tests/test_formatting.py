@@ -54,6 +54,36 @@ def test_triple_dividend_labels_match_stored_combination_shape() -> None:
     assert dividend_label("TLA") == "삼복승"
 
 
+def test_result_dividend_keys_follow_finish_order() -> None:
+    from horse_racing.web.race_page import _result_dividend_keys
+
+    finishes = [(9, 1), (2, 2), (4, 3), (11, 4)]
+    assert _result_dividend_keys(finishes, starter_count=11) == [
+        ("WIN", "9"),
+        ("PLC", "9"),
+        ("PLC", "2"),
+        ("PLC", "4"),
+        ("QNL", "2-9"),
+        ("EXA", "9-2"),
+        ("QPL", "2-9"),
+        ("QPL", "4-9"),
+        ("QPL", "2-4"),
+        ("TLA", "2-4-9"),
+        ("TRI", "9-2-4"),
+    ]
+    assert _result_dividend_keys([(1, 1)], starter_count=1) == [("WIN", "1")]
+    assert _result_dividend_keys([(3, 1), (7, 1), (9, 3)], starter_count=8) == [
+        ("WIN", "3"),
+        ("WIN", "7"),
+        ("PLC", "3"),
+        ("PLC", "7"),
+        ("PLC", "9"),
+        ("QNL", "3-7"),
+        ("EXA", "3-7"),
+        ("EXA", "7-3"),
+    ]
+
+
 def test_date_and_page_helpers() -> None:
     dates = [date(2026, 8, 23), date(2026, 8, 22), date(2026, 7, 26)]
     groups = group_dates_by_month(dates)
