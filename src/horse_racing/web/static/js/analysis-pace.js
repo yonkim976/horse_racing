@@ -80,10 +80,17 @@
   // not an inferred gate, lane, physical distance, speed or finishing position.
   function defaultPositions(stage) {
     const width = Math.max(board.clientWidth, 320);
-    const columns = clamp(Math.floor((width - 55) / 62), 4, 10);
+    const columns = clamp(Math.floor((width - 55) / 78), 6, 14);
     const cells = [];
+    // Two rows leave room under each silk for the horse name. Four rows put the
+    // next number on top of the name above it.
     for (let column = 0; column < columns; column += 1) {
-      for (let row = 0; row < 4; row += 1) cells.push({ x: .09 + column / (columns - 1) * .82, y: .18 + row * .14 });
+      for (let row = 0; row < 2; row += 1) {
+        cells.push({
+          x: columns === 1 ? .5 : .07 + column / (columns - 1) * .86,
+          y: .24 + row * .32,
+        });
+      }
     }
     const result = {};
     runners.filter((runner) => hasEvidence(runner, stage)).sort((a, b) => stageEvidence(a, stage).normalized - stageEvidence(b, stage).normalized || a.number - b.number).forEach((runner) => {

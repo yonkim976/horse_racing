@@ -139,6 +139,7 @@ html[data-layout="desktop"][data-theme] .page-shell table tbody td
     .trial-judgement, .trial-pass-text, .trial-fail-text,
     .status, .horse-status-badge, .source-kind, .event-type,
     .placing, .ra-placed, .ra-style-tag, .ra-form-chips > .placed,
+    .form-chips > .placed, .form-chips > .form-trial,
     .recent-finish-1, .recent-finish-2, .recent-finish-3,
     .benchmark-status, .evaluation-status
   )) {
@@ -158,7 +159,7 @@ html[data-layout="desktop"][data-theme] .page-shell :where(
   .group-row th, .horse-grade-table tbody th,
   .ra-all-records-horse, .ra-all-records-name > a,
   .ra-all-records-identity > span,
-  .horse-cell small, .insight-table td:nth-child(2) .cell-note,
+  .insight-table td:nth-child(2) .cell-note,
   .horse-profile-facts dd, .horse-profile-reference-facts dd,
   .meta-list dd, .meta-list dd a,
   .jockey-profile-identity p:not(.panel-kicker), .jockey-profile-identity small,
@@ -175,9 +176,9 @@ html[data-layout="desktop"][data-theme] .page-shell :where(
   color: var(--ink);
 }
 
-/* Race metadata sits on the dark regional hero, so keep its component contrast. */
+/* Race metadata sits on the light race header. */
 html[data-layout="desktop"][data-theme] .race-hero .race-meta {
-  color: #fff;
+  color: var(--ink);
 }
 
 /* Highlight the selected schedule row with its regional color, without a side bar. */
@@ -203,10 +204,34 @@ html[data-layout="desktop"][data-theme] .race-table [data-dashboard-race-id].sel
   box-shadow: none;
 }
 
-/* Main schedule: keep horse names readable at narrow desktop widths too. */
-html[data-layout="desktop"][data-theme] [data-dashboard-detail]
-  .horse-cell .entity-link > strong {
+/* Horse name leads the card. People and secondary facts stay quieter. */
+html[data-layout="desktop"][data-theme] .entry-table .horse-cell .entity-link > strong {
+  font-size: 15px;
+  font-weight: 750;
+}
+html[data-layout="desktop"][data-theme] .entry-table .horse-cell small {
+  color: var(--muted);
   font-size: 12px;
+  font-weight: 450;
+}
+html[data-layout="desktop"][data-theme] .entry-table tbody td:is(:nth-child(3), :nth-child(4), :nth-child(5)),
+html[data-layout="desktop"][data-theme] .entry-table tbody td:is(:nth-child(3), :nth-child(4), :nth-child(5)) .entity-link {
+  font-size: 13px;
+  font-weight: 500;
+}
+html[data-layout="desktop"][data-theme] .entry-table .odds {
+  font-weight: 450;
+}
+html[data-layout="desktop"][data-theme] .entry-table .result-time,
+html[data-layout="desktop"][data-theme] .entry-table .placing {
+  font-weight: 750;
+}
+html[data-layout="desktop"][data-theme="light"] .entry-table td.forecast-rank,
+html[data-layout="desktop"][data-theme="light"] .entry-table td.forecast-prob,
+html[data-layout="desktop"][data-theme="light"] .forecast-embed td.prob-cell,
+html[data-layout="desktop"][data-theme="light"] .forecast-embed td.forecast-rank {
+  font-size: 15px;
+  font-weight: 750;
 }
 
 /* Main schedule: only the signed weight change carries a directional color. */
@@ -256,13 +281,129 @@ html[data-layout="desktop"][data-theme] .entry-table
 /* Share one text-link emphasis, including labels nested inside links.
    Filled action buttons and saddlecloth badges retain their own contrast. */
 html[data-layout="desktop"][data-theme] .race-hero {
-  --desktop-link-hover: #6ee7b7;
+  --desktop-link-hover: var(--accent-strong);
+  color: var(--ink);
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border);
+}
+html[data-layout="desktop"][data-theme] .race-hero::after { display: none; }
+html[data-layout="desktop"][data-theme] .race-badge {
+  width: 84px;
+  min-height: 0;
+  align-self: stretch;
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+html[data-layout="desktop"][data-theme] .race-badge strong { font-size: 22px; }
+html[data-layout="desktop"][data-theme] .race-hero-copy,
+html[data-layout="desktop"][data-theme] .detail-panel .race-hero-copy { padding: 10px 16px; }
+html[data-layout="desktop"][data-theme] .detail-panel .race-badge { min-height: 0; }
+html[data-layout="desktop"][data-theme] .race-title-row h2,
+html[data-layout="desktop"][data-theme] .race-page-title {
+  color: var(--ink-strong);
+  font-size: 20px;
+}
+html[data-layout="desktop"][data-theme] .race-title-row p { color: var(--muted); }
+html[data-layout="desktop"][data-theme] .race-hero .status,
+html[data-layout="desktop"][data-theme] .race-hero .race-meta span {
+  color: var(--ink);
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+html[data-layout="desktop"][data-theme] .race-hero .race-meta { margin-top: 8px; }
+html[data-layout="desktop"][data-theme] .race-hero-actions {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
 }
 html[data-layout="desktop"][data-theme] body
   a[href]:not(:where(.brand, .detail-link, .button-primary, .race-video-button)):is(:hover, :focus-visible) {
   color: var(--desktop-link-hover, var(--accent-strong));
   text-decoration-color: currentColor;
 }
+html[data-layout="desktop"][data-theme] :is(.eyebrow, .panel-kicker, .ra-eyebrow) {
+  display: none;
+}
+html[data-layout="desktop"][data-theme] .ra-intro { display: none; }
+html[data-layout="desktop"][data-theme] body:has(.ra-workspace) .page-shell {
+  padding-top: 0;
+}
+html[data-layout="desktop"][data-theme] .ra-browser .ra-date-form { padding: 6px 12px 4px; }
+html[data-layout="desktop"][data-theme] .ra-browser .filters.schedule-toolbar { gap: 6px; padding: 0; }
+html[data-layout="desktop"][data-theme] .ra-browser .calendar-trigger { min-height: 36px; padding: 4px 8px; }
+html[data-layout="desktop"][data-theme] .ra-browser .schedule-venue-button { min-height: 28px; padding: 4px 12px; }
+html[data-layout="desktop"][data-theme] .ra-rounds { padding: 4px 12px; gap: 6px; }
+html[data-layout="desktop"][data-theme] .ra-rounds a { min-width: 58px; padding: 2px 8px; gap: 1px; }
+html[data-layout="desktop"][data-theme] .ra-race-title { padding: 2px 0 0; }
+html[data-layout="desktop"][data-theme] .ra-race-title > div > p:first-child { display: none; }
+html[data-layout="desktop"][data-theme] .ra-race-title h2 { margin: 0; font-size: 16px; line-height: 1.2; }
+html[data-layout="desktop"][data-theme] .ra-race-title p { margin: 0; line-height: 1.25; }
+html[data-layout="desktop"][data-theme] .ra-section-nav { margin-bottom: 6px; padding: 4px; }
+html[data-layout="desktop"][data-theme] .ra-section-nav a { padding: 6px 8px; }
+html[data-layout="desktop"][data-theme] .forecast-embed { gap: 8px; margin-bottom: 8px; }
+html[data-layout="desktop"][data-theme] .forecast-embed .panel-heading { min-height: 0; padding: 4px 14px; }
+html[data-layout="desktop"][data-theme] .forecast-embed .panel-heading h2 { font-size: 16px; }
+html[data-layout="desktop"][data-theme] .forecast-embed .insight-table td:nth-child(2) strong {
+  font-size: 15px;
+  font-weight: 750;
+}
+html[data-layout="desktop"][data-theme] .forecast-embed .insight-table td:nth-child(3) {
+  font-size: 13px;
+  font-weight: 500;
+}
+html[data-layout="desktop"][data-theme] .forecast-embed .prob-col,
+html[data-layout="desktop"][data-theme] .forecast-embed .prob-cell {
+  min-width: 76px;
+}
+html[data-layout="desktop"][data-theme] .forecast-embed .prob-cell,
+html[data-layout="desktop"][data-theme] .forecast-embed .forecast-rank {
+  font-size: 15px;
+  font-weight: 750;
+}
+html[data-layout="desktop"][data-theme] .forecast-embed td.pace-basis {
+  max-width: 220px;
+  white-space: normal;
+}
+html[data-layout="desktop"][data-theme] .forecast-embed td.pace-basis .cell-note { display: block; }
+html[data-layout="desktop"][data-theme] .form-chips,
+html[data-layout="desktop"][data-theme] .forecast-embed .ra-form-chips {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+html[data-layout="desktop"][data-theme] .form-chips > span,
+html[data-layout="desktop"][data-theme] .forecast-embed .ra-form-chips > span {
+  display: inline-flex;
+  min-width: 22px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--surface-3);
+  color: var(--muted);
+  font: 600 12px var(--font-mono);
+}
+html[data-layout="desktop"][data-theme] .form-chips > span.placed,
+html[data-layout="desktop"][data-theme] .forecast-embed .ra-form-chips > span.placed {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+html[data-layout="desktop"][data-theme] .ra-compare-card dl {
+  width: max-content;
+  max-width: 100%;
+  justify-content: start;
+  grid-template-columns: max-content auto;
+  column-gap: 14px;
+  row-gap: 8px;
+}
+html[data-layout="desktop"][data-theme] .ra-field-detail.is-single .ra-compare-card dl {
+  grid-template-columns: max-content auto max-content auto;
+  column-gap: 28px;
+}
+
 html[data-layout="desktop"][data-theme] body
   a[href]:not(:where(.brand, .detail-link, .button-primary, .race-video-button)):is(:hover, :focus-visible)
   :is(span, strong, small, b, em, time):not(:where(

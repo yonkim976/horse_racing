@@ -29,7 +29,16 @@
   {%- endif -%}
 {%- endmacro %}
 
-{% macro entry_table(entries, scheduled=false, highlight_weight_changes=false) %}
+{% macro form_chips(value) -%}
+  {%- if not value or value == '—' -%}—{%- else -%}
+    {%- set trial = value.startswith('심 ') -%}
+    {%- set body = value[2:] if trial else value -%}
+    <span class="form-chips">{% if trial %}<span class="form-trial">심</span>{% endif %}{% for token in body.split('-') %}<span{% if token in ['1', '2', '3'] %} class="placed"{% endif %}>{{ token }}</span>{% endfor %}</span>
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro entry_table(entries, scheduled=false, highlight_weight_changes=false, show_forecast=false) %}
+  {% set show_rating = entries | rejectattr('rating', 'equalto', '—') | list %}
   <div class="table-scroll">
     <table class="entry-table{% if scheduled %} scheduled-entry-table{% endif %}" data-sortable>
       <thead>
@@ -44,15 +53,20 @@
           <th title="직전 실제 출전일부터 이번 경주일까지 · 주 단위 반올림">출전주기</th>
           <th title="출전표 기준 · + 신규 착용, - 해제">장구현황</th>
           <th title="최근 1개월 · 경주일 기준, 경주 당일 제외 · 수집된 조교 세션 수">조교횟수</th>
-          <th>레이팅</th>
+          {% if show_rating %}<th>레이팅</th>{% endif %}
           {% else %}
           <th>부담중량</th>
           <th>마체중</th>
-          <th>레이팅</th>
+          {% if show_rating %}<th>레이팅</th>{% endif %}
           <th>기록</th>
           <th>착차</th>
           <th>단승</th>
           <th>연승</th>
+          {% endif %}
+          {% if show_forecast %}
+          <th>예상순위</th>
+          <th>입상 확률</th>
+          <th>최근 5전</th>
           {% endif %}
         </tr>
       </thead>
@@ -109,17 +123,22 @@
             <td class="numeric" title="{{ '직전 출전일 ' ~ entry.previous_race_date if entry.previous_race_date else '직전 출전 기록 미제공' }}">{{ entry.rest_weeks }}</td>
             <td class="entry-equipment" data-sort-value="{{ entry.equipment }}">{{ equipment_label(entry.equipment) }}</td>
             <td class="numeric" data-sort-value="{{ entry.training_count if entry.training_count is not none else '' }}">{{ entry.training_count ~ '회' if entry.training_count is not none else '—' }}</td>
-            <td class="numeric">{{ entry.rating }}</td>
+            {% if show_rating %}<td class="numeric">{{ entry.rating }}</td>{% endif %}
             {% else %}
             <td class="numeric">{{ weight_value(entry.carried_weight, entry.carried_weight_delta, highlight_weight_changes) }}</td>
             <td class="numeric {% if not highlight_weight_changes %}{% if entry.weight_delta and entry.weight_delta > 0 %}delta-up{% elif entry.weight_delta and entry.weight_delta < 0 %}delta-down{% endif %}{% endif %}">
               {{ weight_value(entry.body_weight, entry.weight_delta, highlight_weight_changes) }}
             </td>
-            <td class="numeric">{{ entry.rating }}</td>
+            {% if show_rating %}<td class="numeric">{{ entry.rating }}</td>{% endif %}
             <td class="numeric result-time">{{ entry.finish_time }}</td>
             <td class="numeric margin">{% for margin_char in entry.margin %}{% if margin_char in "¼½¾⅐⅑⅒⅓⅔⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞↉" %}<span class="margin-fraction">{{ margin_char }}</span>{% elif margin_char >= "가" and margin_char <= "힣" %}<span class="margin-text">{{ margin_char }}</span>{% else %}{{ margin_char }}{% endif %}{% endfor %}</td>
             <td class="numeric odds">{{ entry.win_odds|replace('배', '') }}</td>
             <td class="numeric odds">{{ entry.place_odds|replace('배', '') }}</td>
+            {% endif %}
+            {% if show_forecast %}
+            <td class="numeric forecast-rank">{{ entry.prediction_rank }}</td>
+            <td class="numeric forecast-prob">{{ entry.place_probability }}</td>
+            <td class="recent-form">{{ form_chips(entry.recent_form) }}</td>
             {% endif %}
           </tr>
         {% endfor %}

@@ -3,10 +3,25 @@
 {% block meta_description %}당일 출전마의 과거 경주, 주행심사, 영상과 조교 기록을 한 화면에서 비교합니다.{% endblock %}
 {% block extra_head %}
 <link rel="stylesheet" href="{{ url_for('static', path='/css/race-analysis.css') }}?v=44">
-<link rel="stylesheet" href="{{ url_for('static', path='/css/analysis-pace.css') }}?v=6">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/analysis-pace.css') }}?v=7">
 <link rel="stylesheet" href="{{ url_for('static', path='/css/race-commentary.css') }}?v=2">
-<script src="{{ url_for('static', path='/js/race-analysis.js') }}?v=29" defer></script>
-<script src="{{ url_for('static', path='/js/analysis-pace.js') }}?v=5" defer></script>
+<script>
+try {
+  var keptScroll = sessionStorage.getItem("hr-analysis-scroll");
+  if (keptScroll) {
+    sessionStorage.removeItem("hr-analysis-scroll");
+    history.scrollRestoration = "manual";
+    var keptY = Number(keptScroll);
+    var restoreAnalysisScroll = function () {
+      if (Number.isFinite(keptY)) window.scrollTo(0, keptY);
+    };
+    document.addEventListener("DOMContentLoaded", restoreAnalysisScroll);
+    window.addEventListener("load", restoreAnalysisScroll);
+  }
+} catch (error) { /* private mode */ }
+</script>
+<script src="{{ url_for('static', path='/js/race-analysis.js') }}?v=30" defer></script>
+<script src="{{ url_for('static', path='/js/analysis-pace.js') }}?v=6" defer></script>
 {% endblock %}
 
 {% macro stone(number) -%}<span class="silk-number silk-{{ number }} ra-stone" data-number="{{ number }}">{{ number }}</span>{%- endmacro %}

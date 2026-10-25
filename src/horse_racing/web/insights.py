@@ -320,6 +320,16 @@ class ForecastRunner:
     prob_top3: str
 
 
+def forecast_runner_sort_key(row: ForecastRunner) -> tuple[bool, bool, int, int]:
+    """Predicted rank first. Horses without a published rank stay after the ranked field."""
+    return (
+        bool(row.scratched),
+        row.predicted_rank is None,
+        row.predicted_rank if row.predicted_rank is not None else 0,
+        row.number,
+    )
+
+
 @dataclass(slots=True)
 class ForecastPage:
     dates: list[str]
@@ -628,6 +638,7 @@ def load_forecast_page(
                 prob_top3=_pct(pred[1].prob_top3) if pred else "—",
             )
         )
+    runners.sort(key=forecast_runner_sort_key)
     model = None
     if run_row:
         model = {

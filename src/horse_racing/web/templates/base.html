@@ -37,10 +37,10 @@
     <link rel="stylesheet" href="{{ url_for('static', path='/css/distance-sections.css') }}?v=4">
     <link rel="stylesheet" href="{{ url_for('static', path='/css/insights.css') }}?v=3">
     <link rel="stylesheet" href="{{ url_for('static', path='/css/site-footer.css') }}?v=3">
-    <script src="{{ url_for('static', path='/js/dashboard.js') }}?v=37" defer></script>
+    <script src="{{ url_for('static', path='/js/dashboard.js') }}?v=38" defer></script>
     <script src="{{ url_for('static', path='/js/insights.js') }}?v=1" defer></script>
     {% block extra_head %}{% endblock %}
-    <link rel="stylesheet" href="{{ url_for('static', path='/css/desktop-readability.css') }}?v=14">
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/desktop-readability.css') }}?v=16">
   </head>
   <body class="{% block body_class %}{% endblock %}">
     {% include "_gtm_body.html" %}
@@ -54,7 +54,7 @@
         </a>
         <nav class="site-nav" aria-label="주요 메뉴">
           <a href="/" class="{% if active_nav == 'races' %}active{% endif %}">경주</a>
-          <a href="/analysis" class="{% if active_nav == 'analysis' %}active{% endif %}">경주 분석</a>
+          <a href="{{ analysis_nav_href|default('/analysis') }}" data-analysis-nav class="{% if active_nav == 'analysis' %}active{% endif %}">경주 분석</a>
           <a href="/racecourses/seoul/distances" class="{% if active_nav == 'distances' %}active{% endif %}">거리별 분석</a>
           <details class="site-nav-dropdown" data-entity-nav>
             <summary class="{% if active_nav in ['horses', 'jockeys', 'trainers', 'owners'] %}active{% endif %}">

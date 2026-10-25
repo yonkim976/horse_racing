@@ -48,6 +48,11 @@
       url.searchParams.set("tab", name);
       url.searchParams.set("race_id", data.race.id);
       if (push) url.hash = "";
+      // The inactive pane is rendered empty, so the next tab still has to load.
+      // Remember the viewport so that load does not jump back to the top.
+      if (push) {
+        try { sessionStorage.setItem("hr-analysis-scroll", String(window.scrollY)); } catch (_) {}
+      }
       location.assign(url.href);
       return;
     }
@@ -300,7 +305,7 @@
         : (r.history || []).slice(0, 5).map((past) => formChip(past.finish, past.valid_finish && past.finish_position <= 3)).join("");
       return '<article class="ra-compare-card" data-summary-entry="' + Number(r.entry_id) + '"><header><span class="silk-number silk-' + Number(r.number) + ' ra-stone" data-number="' + Number(r.number) + '">' + Number(r.number) + '</span><div><h3>' + escape(r.horse) + '</h3><p>' + escape(r.style) + ' · ' + escape(r.jockey) + ' 기수</p><p>' + escape(r.trainer) + ' 조교사 · ' + escape(r.state) + '</p></div></header>' +
         '<div class="ra-field-form"><span>' + (r.form_kind === "trial" ? '최근 주행심사' : '최근 착순') + '</span><span class="ra-form-chips">' + (form || '<span class="ra-no-form">자료 없음</span>') + '</span></div>' +
-        '<dl><dt>부담중량</dt><dd>' + escape(r.weight) + '</dd><dt>레이팅</dt><dd>' + escape(r.rating) + '</dd><dt>직전 출전 간격</dt><dd>' + (r.metrics?.last_start_days == null ? "—" : Number(r.metrics.last_start_days) + "일") +
+        '<dl><dt>부담중량</dt><dd>' + escape(r.weight) + '</dd>' + (r.rating && r.rating !== "—" ? '<dt>레이팅</dt><dd>' + escape(r.rating) + '</dd>' : '') + '<dt>직전 출전 간격</dt><dd>' + (r.metrics?.last_start_days == null ? "—" : Number(r.metrics.last_start_days) + "일") +
         '</dd><dt>동일거리 출전</dt><dd>' + Number(r.same_distance_starts) + '전</dd><dt>동일거리 최고</dt><dd>' + shown(r.metrics?.same_distance_best) +
         '</dd><dt>최근 28일 조교</dt><dd>' + Number(training.sessions || 0) + '회 · ' + shown(training.minutes) + '분</dd><dt>출발조교</dt><dd>' + Number(training.start_sessions || 0) + '회</dd><dt>기수와 정상완주 (365일)</dt><dd>' + Number(r.combination_stats?.starts || 0) + '전</dd></dl>' +
         '<h4>최근 기록 · 경주·주행심사' + (state.sameDistance ? ' / ' + data.race.distance + 'm' : '') + '</h4>' + miniHistory(r) +
