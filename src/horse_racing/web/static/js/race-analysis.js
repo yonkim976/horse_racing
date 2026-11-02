@@ -1,14 +1,25 @@
 /* Race-scoped reading, comparison and replay. All personal state stays in this browser. */
 (() => {
   "use strict";
+  function initRaceAnalysis() {
   const root = document.querySelector("[data-race-workspace]");
   const node = document.getElementById("race-study-data");
-  if (!root || !node) return;
+  if (!root || !node || root.dataset.analysisInitialized === "true") return;
+  root.dataset.analysisInitialized = "true";
+  const lifecycle = new AbortController();
+  let headerObserver;
+  let toastTimer;
+  root.addEventListener("analysis:unmount", () => {
+    lifecycle.abort();
+    headerObserver?.disconnect();
+    clearTimeout(toastTimer);
+  }, { once: true });
   const siteHeader = document.querySelector(".site-header");
   if (siteHeader) {
     const measureHeader = () => root.style.setProperty("--ra-header-offset", siteHeader.getBoundingClientRect().height + "px");
     measureHeader();
-    new ResizeObserver(measureHeader).observe(siteHeader);
+    headerObserver = new ResizeObserver(measureHeader);
+    headerObserver.observe(siteHeader);
   }
   let data;
   try { data = JSON.parse(node.textContent); } catch (_) { return; }
@@ -41,6 +52,12 @@
     ["#forecast-panel", "forecast"], ["#field-overview", "field"],
     ["#runner-records", "records"], ["#pace-workbench", "pace"], ["#race-memo", "memo"]
   ]);
+  function navigateAnalysis(url, push) {
+    const navigation = new CustomEvent("analysis:navigate", {
+      bubbles: true, cancelable: true, detail: { href: url.href, push },
+    });
+    if (root.dispatchEvent(navigation)) location.assign(url.href);
+  }
   function showAnalysisTab(name, push = false) {
     if (!analysisTabs.some((tab) => tab.dataset.analysisTab === name)) name = "forecast";
     if (name !== root.dataset.analysisTabCurrent) {
@@ -48,12 +65,10 @@
       url.searchParams.set("tab", name);
       url.searchParams.set("race_id", data.race.id);
       if (push) url.hash = "";
-      // The inactive pane is rendered empty, so the next tab still has to load.
-      // Remember the viewport so that load does not jump back to the top.
-      if (push) {
+      if (push && root.dataset.partialNavigation !== "true") {
         try { sessionStorage.setItem("hr-analysis-scroll", String(window.scrollY)); } catch (_) {}
       }
-      location.assign(url.href);
+      navigateAnalysis(url, push);
       return;
     }
     analysisTabs.forEach((tab) => {
@@ -88,11 +103,12 @@
     event.preventDefault();
     showAnalysisTab(tab.dataset.analysisTab, true);
   }));
-  window.addEventListener("popstate", restoreAnalysisTab);
-  window.addEventListener("hashchange", restoreAnalysisTab);
+  if (root.dataset.partialNavigation !== "true") {
+    window.addEventListener("popstate", restoreAnalysisTab, { signal: lifecycle.signal });
+    window.addEventListener("hashchange", restoreAnalysisTab, { signal: lifecycle.signal });
+  }
   showAnalysisTab(hash ? "records" : legacyTabs.get(location.hash) || new URL(location.href).searchParams.get("tab"));
   const save = () => write(key, JSON.stringify(state));
-  let toastTimer;
   function toast(message) {
     const el = root.querySelector("[data-analysis-toast]");
     el.textContent = message; el.hidden = false;
@@ -133,7 +149,7 @@
         url.searchParams.set("tab", "records");
         url.searchParams.set("race_id", data.race.id);
         url.hash = "runner-" + id + (tabName ? "-" + tabName : "");
-        location.assign(url.href);
+        navigateAnalysis(url, true);
         return;
       }
       showAnalysisTab("records", true);
@@ -171,7 +187,7 @@
     selectRunner(Number(event.detail?.entryId), null, false);
     const delta = (board?.getBoundingClientRect().top || 0) - before;
     if (delta) window.scrollBy({ top: delta, behavior: "instant" });
-  });
+  }, { signal: lifecycle.signal });
   const sameDistance = root.querySelector("[data-same-distance]");
   if (sameDistance) sameDistance.checked = state.sameDistance;
   function filterHistory() {
@@ -376,7 +392,7 @@
     const popup = window.open(url, "horse-race-analysis-video", "popup,width=1260,height=760,resizable=yes,scrollbars=yes");
     if (popup) { popup.opener = null; event.preventDefault(); }
   });
-  document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !dock.hidden) closeVideo(); });
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !dock.hidden) closeVideo(); }, { signal: lifecycle.signal });
   function trainingHtml(r) {
     const rows = r.training || [], starts = r.start_training || [];
     const main = rows.length ? '<div class="ra-table-scroll"><table><thead><tr><th>일자</th><th>조교시간</th><th>구보</th><th>습보</th><th>기승자</th></tr></thead><tbody>' +
@@ -411,4 +427,7 @@
   selectRunner(state.selected, hash?.[2], false);
   filterHistory();
   if (hash?.[2]) document.getElementById("runner-" + state.selected)?.scrollIntoView({ block: "start" });
+  }
+  document.addEventListener("analysis:mount", initRaceAnalysis);
+  initRaceAnalysis();
 })();

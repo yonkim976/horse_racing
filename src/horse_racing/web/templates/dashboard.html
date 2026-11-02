@@ -2,6 +2,7 @@
 {% from "_macros.html" import entry_table %}
 
 {% block title %}마필로그 | Mapilog 경마 분석 및 예측{% endblock %}
+{% block body_class %}dashboard-page{% endblock %}
 {% block meta_description %}한국 경마 일정과 결과를 확인하고 출전마 기록과 예측 확률을 분석하는 마필로그 Mapilog{% endblock %}
 {% block extra_head %}
 <link rel="stylesheet" href="{{ url_for('static', path='/css/race-follow.css') }}?v=1">
@@ -29,7 +30,7 @@
       {% if dashboard.day_meets %}
         <nav class="schedule-venue-filter" aria-label="당일 경마장 선택">
           {% for meet in dashboard.day_meets %}
-            <a class="schedule-venue-button" href="{{ meet.href }}"
+            <a class="schedule-venue-button" href="{{ meet.href }}" data-meet="{{ meet.code if meet.code is not none else 'all' }}"
               {% if meet.selected %}aria-current="page"{% endif %}>{{ meet.label }}</a>
           {% endfor %}
         </nav>

@@ -619,6 +619,9 @@ def create_app(
             f"{request.url.scheme}://{request.url.netloc}"
             f"|{'shared' if path == '/api/calendar' else view_bit}:{path}?{normalized_query}"
         )
+        if path == "/analysis":
+            fragment = view_bit == "d" and request.headers.get("x-analysis-fragment") == "workspace"
+            response_key += "|workspace" if fragment else "|document"
         request_cache_safe = (
             not request.headers.get("authorization")
             and _layout_cookie_cache_safe(request)
@@ -675,6 +678,10 @@ def create_app(
                 ]
                 if not any(value.lower() == "user-agent" for value in vary):
                     vary.append("User-Agent")
+                if path == "/analysis" and view_bit == "d" and not any(
+                    value.lower() == "x-analysis-fragment" for value in vary
+                ):
+                    vary.append("X-Analysis-Fragment")
                 response.headers["Vary"] = ", ".join(vary)
             if response.status_code == 200 and path in {"/analysis", "/m/analysis"}:
                 response.headers["Cache-Control"] = "private, max-age=20"
@@ -1282,9 +1289,7 @@ def create_app(
                 "next_date": min((day for day in days if day > selected_day), default=None),
             }
         analysis_tab = request.query_params.get("tab", "forecast")
-        if analysis_tab not in {"forecast", "wagers", "field", "records", "overview", "pace", "memo"}:
-            analysis_tab = "forecast"
-        if analysis_tab == "wagers" and not page.jeju_wagers:
+        if analysis_tab not in {"forecast", "field", "records", "overview", "pace", "memo"}:
             analysis_tab = "forecast"
         forecast = None
         if page.selected_race is not None and (
@@ -1346,11 +1351,16 @@ def create_app(
             else:
                 item = {"entry_id": runner.entry_id, "horse_id": runner.horse_id}
             runner_payload.append(item)
+        fragment = (
+            template_name == "analysis.html"
+            and request.headers.get("x-analysis-fragment") == "workspace"
+        )
         return templates.TemplateResponse(
             request=request,
             name=template_name,
+            headers={"X-Analysis-Fragment": "workspace"} if fragment else None,
             context={
-                "layout": layout,
+                "layout": "_analysis_fragment_base.html" if fragment else layout,
                 "active_nav": "analysis",
                 "analysis_tab": analysis_tab,
                 "page": page,

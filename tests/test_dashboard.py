@@ -963,11 +963,10 @@ def test_home_keeps_selected_race_on_the_way_to_analysis(tmp_path: Path) -> None
     home_table = home.text.split('<table class="entry-table"', 1)[1].split("</table>", 1)[0]
     assert ">예상순위<" in home_table
     assert ">입상 확률<" in home_table
-    assert ">최근 5전<" in home_table
+    assert ">최근 5전<" not in home_table
     assert ">레이팅<" not in home_table.split("</thead>", 1)[0]
     assert home_table.index(">1<") < home_table.index(">2<") or "뒷번호" in home_table
-    assert 'class="form-chips"' in home_table
-    assert 'class="placed"' in home_table
+    assert 'class="form-chips"' not in home_table
     detail_table = detail.text.split('<table class="entry-table"', 1)[1].split("</thead>", 1)[0]
     assert ">레이팅<" not in detail_table
     assert ">예상순위<" not in detail_table
@@ -1486,9 +1485,9 @@ def test_analysis_tabs_support_direct_links_and_preserve_race_navigation(
 ) -> None:
     from bs4 import BeautifulSoup
 
-    tabs = {"forecast", "wagers", "field", "records", "overview", "pace", "memo"}
+    tabs = {"forecast", "field", "records", "overview", "pace", "memo"}
     with TestClient(create_app(seeded_session(tmp_path))) as client:
-        for requested in [*sorted(tabs), "unknown"]:
+        for requested in [*sorted(tabs), "wagers", "unknown"]:
             response = client.get(f"/analysis?race_id=1&history_limit=60&tab={requested}")
             assert response.status_code == 200
             document = BeautifulSoup(response.text, "html.parser")

@@ -13,6 +13,7 @@
 |---|---|---|
 | [로컬 운영 페이지](../operations/index.html) · [사용 안내](../operations/README.md) | 요일별 수집 일정, 작업 검색, 저장·로그 위치와 운영 문서를 보는 독립 HTML | 운영 문서 변경 후 페이지 재생성 시 |
 | [데이터 자동 수집 통합 운영 안내](DATA_COLLECTION_AUTOMATION_OPERATIONS_2026-10-05.md) | 로컬 수집·Google Cloud 예약·Discord·로그 정리·수동 실행과 미자동화 항목을 한곳에서 확인 | 자동 수집 예약이나 로그 정책 변경 시 가장 먼저 |
+| [주말 경주 사전 캐시 아이디어](MAPILOG_WEEKEND_CACHE_IDEA_2026-11-02.md) | 출마표 수집 후 사전 준비, 데이터별 갱신, 비용·Redis 판단을 위한 추후 구현 메모 | 캐시 개선 작업을 재개할 때 |
 | [기준정보와 사후 기록 로컬 자동 갱신](LOCAL_REFERENCE_DATA_AUTOMATION_2026-10-07.md) | 조기 출마표, 진료, 말·조교사, 주행심사, 심판·구간 예약과 검증 | 로컬 정기 수집 운영·중지·재실행 시 |
 | [심판리포트와 구간기록 최신화](CANONICAL_POST_RACE_REFRESH_2026-10-07.md) | Supabase 67경주 추가, 원천 미제공 순위, 재현 절차와 로컬 SQLite 운영 제외 | 심판·구간 기록 갱신이나 사후 예약 확장 시 |
 | [말 기본정보와 진료기록 최신화](HORSE_PROFILE_MEDICAL_REFRESH_2026-10-07.md) | 현역마 4,025두, 최근 진료 신규 2,332건, 원문 진단명 연결과 Supabase 전용 수동 갱신 | 기본정보·진료 갱신이나 정기 수집 연결 시 |

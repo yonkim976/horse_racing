@@ -1,9 +1,17 @@
 /* A private, editable concept board. No invented race simulation or result prediction. */
 (() => {
   "use strict";
+  function initAnalysisPace() {
   const root = document.querySelector("[data-analysis-pace]");
   const dataNode = document.getElementById("analysis-pace-data");
-  if (!root || !dataNode) return;
+  if (!root || !dataNode || root.dataset.paceInitialized === "true") return;
+  root.dataset.paceInitialized = "true";
+  const lifecycle = new AbortController();
+  let resizeObserver;
+  root.closest("[data-race-workspace]").addEventListener("analysis:unmount", () => {
+    lifecycle.abort();
+    resizeObserver?.disconnect();
+  }, { once: true });
 
   const STAGES = ["early", "middle", "late"];
   const STAGE_LABELS = { early: "초반 직선", middle: "중반 코너", late: "종반 직선" };
@@ -363,9 +371,14 @@
   document.addEventListener("analysis:runner-select", (event) => {
     const id = Number(event.detail && event.detail.entryId);
     if (runnerById.has(id) && selected !== id) selectRunner(id, false);
-  });
-  if (typeof ResizeObserver === "function") new ResizeObserver(() => render()).observe(board);
-  else window.addEventListener("resize", render, { passive: true });
+  }, { signal: lifecycle.signal });
+  if (typeof ResizeObserver === "function") {
+    resizeObserver = new ResizeObserver(() => render());
+    resizeObserver.observe(board);
+  } else window.addEventListener("resize", render, { passive: true, signal: lifecycle.signal });
   if (!storageAvailable) saveStatus.textContent = "저장 공간을 사용할 수 없어 이번 화면에서만 유지됩니다";
   render();
+  }
+  document.addEventListener("analysis:mount", initAnalysisPace);
+  initAnalysisPace();
 })();

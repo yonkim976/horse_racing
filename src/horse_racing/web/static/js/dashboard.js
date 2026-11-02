@@ -92,17 +92,20 @@
   /* ------------------------------------------------------------------
      필터 select 변경 시 자동 제출
      ------------------------------------------------------------------ */
-  const filterForm = document.querySelector("[data-filter-form]");
-  if (filterForm) {
-    filterForm.querySelectorAll("select").forEach((select) => {
-      select.addEventListener("change", () => filterForm.requestSubmit());
-    });
+  {
+    const filterForm = document.querySelector("[data-filter-form]");
+    if (filterForm) {
+      filterForm.querySelectorAll("select").forEach((select) => {
+        select.addEventListener("change", () => filterForm.requestSubmit());
+      });
+    }
   }
 
   /* ------------------------------------------------------------------
      경주일 달력 모달
      ------------------------------------------------------------------ */
   function initRaceCalendar() {
+    const filterForm = document.querySelector("[data-filter-form]");
     const modal = document.querySelector("[data-calendar-modal]");
     const openButton = document.querySelector("[data-calendar-open]");
     const closeButton = document.querySelector("[data-calendar-close]");
@@ -118,6 +121,8 @@
       || !monthStatus || !grid || !valueInput || !dataElement || !filterForm) {
       return;
     }
+    if (modal.dataset.calendarInitialized === "true") return;
+    modal.dataset.calendarInitialized = "true";
 
     let records = [];
     try {
@@ -150,6 +155,11 @@
     const minimumMonth = monthIndex(minimum.year, minimum.month);
     const maximumMonth = monthIndex(maximum.year, maximum.month);
     let monthRequestSequence = 0;
+    const calendarLifecycle = new AbortController();
+    modal.closest("[data-race-workspace]")?.addEventListener("analysis:unmount", () => {
+      monthRequestSequence += 1;
+      calendarLifecycle.abort();
+    }, { once: true });
 
     for (let year = minimum.year; year <= maximum.year; year += 1) {
       const option = document.createElement("option");
@@ -266,7 +276,7 @@
       let monthRecords = monthCache.get(key);
       if (!monthCache.has(key)) {
         try {
-          const response = await fetch("/api/calendar?month=" + key);
+          const response = await fetch("/api/calendar?month=" + key, { signal: calendarLifecycle.signal });
           if (!response.ok) {
             throw new Error("calendar request failed");
           }
@@ -574,6 +584,9 @@
   const dashboardSelectionEnabled = Boolean(
     dashboardScheduleAtLoad && document.querySelector("[data-dashboard-detail]")
   );
+  const dashboardVenueSlider = DESKTOP_LAYOUT && dashboardSelectionEnabled
+    ? window.MapilogVenueSlider?.() : null;
+  dashboardVenueSlider?.sync(dashboardScheduleAtLoad.querySelector(".schedule-venue-filter"));
 
   function dashboardFiltersMatch(target, current) {
     const withoutRaceId = (url) => [...url.searchParams.entries()]
@@ -692,6 +705,14 @@
     if (!schedule || !currentPanel) {
       return false;
     }
+    if (updateSchedule) {
+      const meet = target.searchParams.get("meet") || "all";
+      const button = [...schedule.querySelectorAll(".schedule-venue-button[data-meet]")]
+        .find((link) => link.dataset.meet === meet);
+      dashboardVenueSlider?.move(button);
+    } else {
+      dashboardVenueSlider?.sync(schedule.querySelector(".schedule-venue-filter"), true);
+    }
 
     if (dashboardSelectionController) {
       dashboardSelectionController.abort();
@@ -765,7 +786,21 @@
         const venueBar = schedule.querySelector(".schedule-venue-filter");
         const incomingVenueBar = incomingSchedule.querySelector(".schedule-venue-filter");
         if (venueBar && incomingVenueBar) {
-          venueBar.replaceChildren(...document.importNode(incomingVenueBar, true).childNodes);
+          const links = [...venueBar.querySelectorAll("a[data-meet]")];
+          const incomingLinks = [...incomingVenueBar.querySelectorAll("a[data-meet]")];
+          if (dashboardVenueSlider && links.length
+            && links.map((link) => link.dataset.meet).join(",")
+              === incomingLinks.map((link) => link.dataset.meet).join(",")) {
+            // Retain the moving background and focused link across the response.
+            links.forEach((link, index) => {
+              link.href = incomingLinks[index].href;
+              if (incomingLinks[index].hasAttribute("aria-current")) link.setAttribute("aria-current", "page");
+              else link.removeAttribute("aria-current");
+            });
+          } else {
+            venueBar.replaceChildren(...document.importNode(incomingVenueBar, true).childNodes);
+          }
+          dashboardVenueSlider?.sync(venueBar, true);
         }
         const form = schedule.querySelector("[data-filter-form]");
         form.querySelector('input[name="meet"]')?.remove();
@@ -815,6 +850,7 @@
       schedule.removeAttribute("aria-busy");
       currentPanel.removeAttribute("aria-busy");
       if (updateSchedule) {
+        dashboardVenueSlider?.sync(schedule.querySelector(".schedule-venue-filter"), true);
         window.location.assign(target.href);
       } else {
         showDashboardSelectionError(currentPanel, target.href, detailHref, pushHistory, allowDefault);
@@ -1100,6 +1136,11 @@
   }
 
   initSortableTables();
+  document.addEventListener("analysis:mount", () => {
+    initRaceCalendar();
+    const workspace = document.querySelector("[data-race-workspace]");
+    if (workspace) initSortableTables(workspace);
+  });
 
   /* ------------------------------------------------------------------
      경주 상세 목차 스크롤 스파이

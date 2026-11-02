@@ -191,7 +191,7 @@ def test_loader_does_not_reweight_after_scratch_or_fill_missing_scores(published
     assert not load_jeju_wagers(db, race_id=race.id, meet_code=2)["pools"]
 
 
-def test_desktop_and_mobile_render_full_probability_data_and_comparison_controls(published):
+def test_desktop_and_mobile_hide_wager_comparison_with_live_predictions(published):
     from bs4 import BeautifulSoup
     from fastapi.testclient import TestClient
 
@@ -204,28 +204,30 @@ def test_desktop_and_mobile_render_full_probability_data_and_comparison_controls
         forecast = client.get(f"/analysis?race_id={race_id}&layout=desktop&tab=forecast")
         assert forecast.status_code == 200
         forecast_doc = BeautifulSoup(forecast.text, "html.parser")
-        assert forecast_doc.select_one('[data-analysis-tab="wagers"]') is not None
+        assert forecast_doc.select_one('[data-analysis-tab="wagers"]') is None
         assert forecast_doc.select_one('[data-jeju-wagers]') is None
-        assert forecast_doc.select_one('[data-analysis-pane="wagers"]').has_attr("hidden")
+        assert forecast_doc.select_one('[data-analysis-pane="wagers"]') is None
         assert "jeju-wagers.js" not in forecast.text
-        for query, headers in (
-            ("&layout=desktop&tab=wagers", {}),
-            ("&layout=mobile", {"user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)"}),
+        for path, headers in (
+            (f"/analysis?race_id={race_id}&layout=desktop&tab=wagers", {}),
+            (f"/analysis?race_id={race_id}&layout=mobile", {"user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)"}),
+            (f"/races/{race_id}?layout=mobile", {}),
         ):
-            response = client.get(f"/analysis?race_id={race_id}{query}", headers=headers)
+            response = client.get(path, headers=headers)
             assert response.status_code == 200
-            assert "승식별 확률 · 배당 비교" in response.text
-            assert 'data-wager-pool="TLA"' in response.text
-            assert "전체 56조합" in response.text
-            assert "jeju-wagers.js" in response.text
-            assert "기대수익률" in response.text
+            assert "승식별 확률 · 배당 비교" not in response.text
+            assert 'data-jeju-wagers' not in response.text
+            assert 'data-wager-pool="TLA"' not in response.text
+            assert "jeju-wagers.js" not in response.text
+            assert "jeju-wagers.css" not in response.text
+            assert "기대수익률" not in response.text
             assert "999.9" not in response.text
-            if "layout=desktop" in query:
+            assert "검증마1" in response.text
+            if "layout=desktop" in path:
                 document = BeautifulSoup(response.text, "html.parser")
-                assert document.select_one('.ra-section-nav [aria-current="page"]')["data-analysis-tab"] == "wagers"
-                assert not document.select_one('[data-analysis-pane="wagers"]').has_attr("hidden")
-                assert document.select_one('[data-analysis-pane="forecast"]').has_attr("hidden")
-                assert document.select_one('[data-jeju-wagers]').find_parent(id="analysis-pane-wagers") is not None
+                assert document.select_one('.ra-section-nav [aria-current="page"]')["data-analysis-tab"] == "forecast"
+                assert document.select_one('[data-analysis-pane="wagers"]') is None
+                assert not document.select_one('[data-analysis-pane="forecast"]').has_attr("hidden")
 
 
 def test_analysis_hides_wager_tab_without_live_predictions(published):

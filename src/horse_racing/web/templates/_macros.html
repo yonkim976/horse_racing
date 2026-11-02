@@ -64,9 +64,8 @@
           <th>연승</th>
           {% endif %}
           {% if show_forecast %}
-          <th>예상순위</th>
-          <th>입상 확률</th>
-          <th>최근 5전</th>
+          <th class="forecast-rank">예상순위</th>
+          <th class="forecast-prob">입상 확률</th>
           {% endif %}
         </tr>
       </thead>
@@ -138,7 +137,6 @@
             {% if show_forecast %}
             <td class="numeric forecast-rank">{{ entry.prediction_rank }}</td>
             <td class="numeric forecast-prob">{{ entry.place_probability }}</td>
-            <td class="recent-form">{{ form_chips(entry.recent_form) }}</td>
             {% endif %}
           </tr>
         {% endfor %}
