@@ -1,0 +1,303 @@
+.race-articles {
+  width: min(100% - 32px, 1040px);
+  margin-inline: auto;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.race-articles h1 {
+  margin: 0;
+  color: var(--ink-strong);
+  font-size: clamp(30px, 4vw, 42px);
+  line-height: 1.18;
+  letter-spacing: -.04em;
+}
+
+.race-articles p { margin: 0; }
+
+.race-articles-list,
+.race-article-toc ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.race-articles-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.race-articles-dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.race-articles-dates a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-1);
+  color: var(--accent-strong);
+  font-weight: 650;
+}
+
+.race-articles-day {
+  margin-top: 28px;
+  scroll-margin-top: 88px;
+}
+
+.race-articles-day > h2 {
+  margin: 0 0 12px;
+  font-size: 20px;
+}
+
+.race-articles-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  padding: clamp(16px, 3vw, 21px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-1);
+}
+
+.race-articles-card:hover { border-color: var(--accent-line); }
+.race-articles-card h3 { margin: 0; font-size: 20px; }
+.race-articles-card p { color: var(--muted); }
+
+.race-article-back,
+.race-article-horse-link {
+  color: var(--accent-strong);
+  font-weight: 700;
+}
+
+.race-article-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-bottom: 8px;
+}
+
+.race-article-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(180px, 240px);
+  align-items: end;
+  gap: clamp(16px, 4vw, 40px);
+  padding: clamp(18px, 4vw, 30px);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(135deg, var(--accent-soft), var(--surface-1) 75%);
+}
+
+.race-article-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.race-article-meta strong { color: var(--accent-strong); }
+.race-article-hero h1 { margin: 8px 0 10px; }
+.race-article-lede { max-width: 42em; line-height: 1.65; }
+
+.race-article-conditions {
+  padding-left: 18px;
+  border-left: 1px solid var(--border-strong);
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.race-article-conditions time {
+  color: var(--ink-strong);
+  font: 600 20px var(--font-mono);
+}
+
+.race-article-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 740px) minmax(140px, 1fr);
+  grid-template-areas: "body toc";
+  align-items: start;
+  gap: 36px;
+  margin-top: 26px;
+}
+
+.race-article-toc {
+  grid-area: toc;
+  position: sticky;
+  top: 86px;
+  border-left: 1px solid var(--border);
+  padding-left: 16px;
+}
+
+.race-article-toc a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.race-article-toc a:hover { color: var(--accent-strong); }
+.race-article-body { grid-area: body; line-height: 1.75; }
+
+.race-article-section,
+.race-article-runners details { scroll-margin-top: 88px; }
+
+.race-article-section { margin-bottom: 30px; }
+
+.race-article-section h2 {
+  margin: 0 0 9px;
+  color: var(--ink-strong);
+  font-size: 21px;
+  line-height: 1.35;
+  letter-spacing: -.025em;
+}
+
+.race-article-section p + p { margin-top: 10px; }
+.race-article-section dl { margin: 0; }
+.race-article-section dd { margin: 0; }
+
+.race-article-bullets {
+  margin: 0;
+  padding-left: 1.25em;
+}
+
+.race-article-bullets li + li { margin-top: 6px; }
+.race-article-bullets li::marker { color: var(--accent); }
+
+.race-article-pairs > div {
+  display: grid;
+  grid-template-columns: 108px minmax(0, 1fr);
+  gap: 6px 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.race-article-pairs dt,
+.race-article-facts dt {
+  color: var(--accent-strong);
+  font-weight: 700;
+}
+
+.race-article-horse-link { text-decoration: underline; text-underline-offset: 3px; }
+.race-article-note, .race-article-source p { color: var(--muted); font-size: 13px; }
+
+.race-article-runners,
+.race-article-model {
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+}
+
+.race-article-runners details + details { border-top: 1px solid var(--border); }
+
+.race-article summary {
+  padding: 10px 13px;
+  color: var(--ink-strong);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.race-article summary:hover { background: var(--row-hover); }
+.race-article summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.race-article-runners summary {
+  display: grid;
+  grid-template-columns: 28px minmax(112px, auto) minmax(0, 1fr) 10px;
+  align-items: center;
+  gap: 4px 9px;
+  min-height: 44px;
+  list-style: none;
+}
+
+.race-article-runners summary::-webkit-details-marker { display: none; }
+.race-article-runners summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid var(--accent-strong);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+.race-article-runners details[open] > summary::after { transform: rotate(225deg); }
+
+.race-article-number {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font: 600 13px var(--font-mono);
+}
+
+.race-article-highlight { color: var(--muted); font-size: 13px; font-weight: 400; }
+.race-article .race-article-facts { padding: 0 13px 12px 50px; font-size: 14px; }
+
+.race-article-facts > div {
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr);
+  gap: 2px 8px;
+  padding-top: 4px;
+}
+
+.race-article-model th,
+.race-article-model td { padding: 8px 12px; }
+.race-article-model td { font-variant-numeric: tabular-nums; }
+
+.race-article-source {
+  width: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 740px) {
+  .race-articles-list { grid-template-columns: minmax(0, 1fr); }
+
+  .race-article-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "toc" "body";
+    gap: 18px;
+    margin-top: 12px;
+  }
+
+  .race-article-toc {
+    position: static;
+    padding: 0;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .race-article-toc ul { display: flex; flex-wrap: wrap; gap: 0 12px; }
+  .race-article-toc a { min-height: 44px; }
+}
+
+@media (max-width: 540px) {
+  .race-article-hero { grid-template-columns: minmax(0, 1fr); }
+  .race-article-conditions {
+    padding: 10px 0 0;
+    border: 0;
+    border-top: 1px solid var(--border-strong);
+  }
+
+  .race-article-pairs > div { grid-template-columns: minmax(0, 1fr); }
+  .race-article-runners summary { grid-template-columns: 28px minmax(0, 1fr) 10px; }
+  .race-article-highlight { grid-column: 2; grid-row: 2; }
+  .race-article-runners summary::after { grid-column: 3; grid-row: 1 / span 2; }
+  .race-article .race-article-facts { padding-left: 13px; }
+}

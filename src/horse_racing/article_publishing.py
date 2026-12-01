@@ -1,0 +1,191 @@
+"""Validate article documents and publish them through the operator's DB connection."""
+
+import json
+import re
+import sys
+from datetime import date, time
+from pathlib import Path
+from typing import Annotated, NotRequired, TypedDict
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from horse_racing.db.models import ARTICLE_SLUG_PATTERN, RaceArticle
+
+MAX_ARTICLE_BYTES = 256 * 1024
+_THIRD_PARTY_DATA = re.compile(
+    r"검\s*빛|gumvit|인기도|(?<![가-힣])인기|전문지|전문위원|[0-9]+\s*점\b",
+    re.I,
+)
+NonemptyText = Annotated[str, Field(min_length=1)]
+RunnerNumber = Annotated[str, Field(pattern=r"^[1-9][0-9]?$")]
+Probability = Annotated[str, Field(pattern=r"^(?:\d{1,2}(?:\.\d+)?|100(?:\.0+)?)%$")]
+
+
+class Bullet(TypedDict):
+    lead: NotRequired[str]
+    text: NonemptyText
+
+
+class Phase(TypedDict):
+    phase: NonemptyText
+    text: NonemptyText
+
+
+class Pick(TypedDict):
+    number: RunnerNumber
+    text: str
+
+
+class PickGroup(TypedDict):
+    label: NonemptyText
+    horses: Annotated[list[Pick], Field(min_length=1)]
+
+
+class Runner(TypedDict):
+    name: NonemptyText
+    record_label: NonemptyText
+    record: NonemptyText
+    highlight: NotRequired[str]
+    training: NotRequired[str]
+    training_period: NotRequired[str]
+    entry: NotRequired[str]
+
+
+class ModelRow(TypedDict):
+    number: RunnerNumber
+    win: NotRequired[Probability]
+    top_three: NotRequired[Probability]
+
+
+class ArticleModel(TypedDict):
+    note: NonemptyText
+    runners: Annotated[list[ModelRow], Field(min_length=1)]
+
+
+class ReviewSection(TypedDict):
+    title: NonemptyText
+    label: NonemptyText
+    paragraphs: Annotated[list[NonemptyText], Field(min_length=1)]
+
+
+class ArticleDocument(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    slug: str = Field(max_length=120, pattern=ARTICLE_SLUG_PATTERN)
+    date: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    date_label: NonemptyText
+    race: NonemptyText
+    title: NonemptyText
+    description: NonemptyText
+    summary: list[Bullet] = Field(min_length=1)
+    start_time: str | None = Field(default=None, pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+    conditions: NonemptyText | None = None
+    body_title: NonemptyText | None = None
+    paragraphs: list[NonemptyText] | None = None
+    pace: list[Phase] | None = None
+    variables: list[Bullet] | None = None
+    picks: list[PickGroup] | None = None
+    training_period: str | None = None
+    runners: dict[RunnerNumber, Runner] | None = None
+    model: ArticleModel | None = None
+    review: list[ReviewSection] | None = None
+
+
+def load_article_files(paths: list[Path]) -> dict[str, dict]:
+    articles = {}
+    for path in paths:
+        try:
+            with path.open("rb") as source:
+                raw = source.read(MAX_ARTICLE_BYTES + 1)
+            if len(raw) > MAX_ARTICLE_BYTES:
+                raise ValueError("원고 크기는 256 KiB 이하여야 합니다.")
+            content = json.loads(raw)
+            document = ArticleDocument.model_validate(content)
+            date.fromisoformat(document.date)
+            if document.model_dump(exclude_unset=True) != content:
+                raise ValueError("원고 형식에 정의되지 않은 항목이 있습니다.")
+            if _THIRD_PARTY_DATA.search(json.dumps(content, ensure_ascii=False)):
+                raise ValueError("발행할 수 없는 외부 명칭이나 인기도 데이터가 포함되어 있습니다.")
+            if not document.review and not (
+                document.start_time and document.conditions and document.body_title
+                and document.paragraphs and document.pace and document.runners
+            ):
+                raise ValueError("사전 분석의 출발 시각, 본문, 전개, 출전마를 확인해 주세요.")
+            for group in document.picks or ():
+                if any(pick["number"] not in (document.runners or {}) for pick in group["horses"]):
+                    raise ValueError("관심마 번호에 해당하는 상세 기록이 없습니다.")
+            if document.slug in articles:
+                raise ValueError("한 번의 발행 요청에 같은 주소가 두 번 들어 있습니다.")
+            articles[document.slug] = content
+        except ValidationError as error:
+            field = ".".join(str(part) for part in error.errors()[0]["loc"])
+            raise ValueError(f"{path.name}: 원고 형식이 올바르지 않습니다 ({field}).") from None
+        except (ValueError, OSError) as error:
+            raise ValueError(f"{path.name}: {error}") from None
+    return articles
+
+
+def publish_articles(
+    session: Session, articles: dict[str, dict], *, replace: bool = False,
+) -> None:
+    insert = {
+        "postgresql": postgres_insert, "sqlite": sqlite_insert,
+    }[session.get_bind().dialect.name]
+    table = RaceArticle.__table__
+    rows = [
+        {
+            "slug": slug,
+            "race_date": date.fromisoformat(content["date"]),
+            "start_time": time.fromisoformat(content["start_time"])
+            if content.get("start_time") else None,
+            "content": content,
+        }
+        for slug, content in sorted(articles.items())
+    ]
+    statement = insert(table)
+    if replace:
+        statement = statement.on_conflict_do_update(
+            index_elements=[table.c.slug],
+            set_={
+                "race_date": statement.excluded.race_date,
+                "start_time": statement.excluded.start_time,
+                "content": statement.excluded.content,
+                "updated_at": func.now(),
+            },
+            where=table.c.content.is_distinct_from(statement.excluded.content),
+        )
+    else:
+        statement = statement.on_conflict_do_nothing(index_elements=[table.c.slug])
+    session.execute(statement, rows)
+
+    stored = dict(session.execute(
+        select(RaceArticle.slug, RaceArticle.content).where(RaceArticle.slug.in_(articles))
+    ).all())
+    for slug, content in articles.items():
+        if stored.get(slug) != content:
+            raise ValueError(
+                f"{slug}: 저장된 글과 내용이 다릅니다. 수정하려면 --replace를 사용하세요."
+            )
+
+
+def run_publish_articles(paths: list[Path], *, replace: bool, dry_run: bool) -> int:
+    try:
+        articles = load_article_files(paths)
+        if not dry_run:
+            from horse_racing.db.session import SessionLocal
+
+            with SessionLocal.begin() as session:
+                publish_articles(session, articles, replace=replace)
+    except ValueError as error:
+        print(f"분석글 발행 실패: {error}", file=sys.stderr)
+        return 1
+    except SQLAlchemyError:
+        print("분석글 발행 실패: DB 연결과 분석글 마이그레이션 상태를 확인하세요.", file=sys.stderr)
+        return 1
+    print(f"분석글 {len(articles)}편 {'검사 완료' if dry_run else 'DB 저장 확인 완료'}")
+    return 0

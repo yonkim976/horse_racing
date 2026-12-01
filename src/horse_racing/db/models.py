@@ -1,13 +1,15 @@
 from __future__ import annotations
 
-from datetime import date, time
+from datetime import date, datetime, time
 from decimal import Decimal
 
 from sqlalchemy import (
+    JSON,
     BigInteger,
     Boolean,
     CheckConstraint,
     Date,
+    DateTime,
     Float,
     ForeignKey,
     Index,
@@ -18,10 +20,33 @@ from sqlalchemy import (
     Text,
     Time,
     UniqueConstraint,
+    func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from horse_racing.db.base import Base
+
+ARTICLE_SLUG_PATTERN = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
+
+
+class RaceArticle(Base):
+    __tablename__ = "race_articles"
+
+    slug: Mapped[str] = mapped_column(String(120), primary_key=True)
+    race_date: Mapped[date] = mapped_column(Date)
+    start_time: Mapped[time | None] = mapped_column(Time)
+    content: Mapped[dict] = mapped_column(JSON().with_variant(JSONB(), "postgresql"))
+    published_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(),
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(),
+    )
+
+    __table_args__ = (
+        Index("ix_race_articles_order", race_date.desc(), start_time, slug),
+    )
 
 
 class IngestionRun(Base):

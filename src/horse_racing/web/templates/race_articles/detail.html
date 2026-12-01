@@ -1,0 +1,150 @@
+{% extends "race_articles/base.html" %}
+
+{% block title %}{{ article.race }} | {{ article.title }} | 마필로그 Mapilog{% endblock %}
+{% block meta_description %}{{ article.description }}{% endblock %}
+{% block article_head %}
+{% if article.runners %}
+<script src="{{ url_for('static', path='/js/race-article.js') }}?v=1" defer></script>
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<article class="race-articles race-article">
+  <a class="race-article-back" href="/articles"><span aria-hidden="true">←</span> 분석글 목록</a>
+  <header class="race-article-hero">
+    <div>
+      <p class="race-article-meta"><strong>{{ article.race }}{% if not article.review %} 프리뷰{% endif %}</strong><time datetime="{{ article.date }}">{{ article.date_label }}</time></p>
+      <h1>{{ article.title }}</h1>
+      <p class="race-article-lede">{{ article.description }}</p>
+    </div>
+    {% if article.start_time %}<div class="race-article-conditions">
+      <p><time datetime="{{ article.start_time }}">{{ article.start_time }}</time> 출발</p>
+      <p>{{ article.conditions }}</p>
+    </div>{% endif %}
+  </header>
+
+  <div class="race-article-layout">
+    <nav class="race-article-toc" aria-label="글 목차">
+      <ul>
+        <li><a href="#summary">핵심 요약</a></li>
+        {% if article.review %}
+          {% for section in article.review %}
+          <li><a href="#review-{{ loop.index }}">{{ section.label }}</a></li>
+          {% endfor %}
+        {% else %}
+          {% if article.pace %}<li><a href="#pace">예상 전개</a></li>{% endif %}
+          {% if article.variables %}<li><a href="#variables">전개 변수</a></li>{% endif %}
+          {% if article.picks %}<li><a href="#picks">관심마</a></li>{% endif %}
+          {% if article.runners %}<li><a href="#records">기록·조교</a></li>{% endif %}
+        {% endif %}
+      </ul>
+    </nav>
+
+    <div class="race-article-body">
+      <section class="race-article-section" id="summary">
+        <h2>핵심 요약</h2>
+        <ul class="race-article-bullets">
+          {% for item in article.summary %}<li>{% if item.lead %}<strong>{{ item.lead }}</strong> {% endif %}{{ item.text }}</li>{% endfor %}
+        </ul>
+      </section>
+
+      {% if article.review %}
+      {% for section in article.review %}
+      <section class="race-article-section" id="review-{{ loop.index }}">
+        <h2>{{ section.label }} · {{ section.title }}</h2>
+        {% for paragraph in section.paragraphs %}<p>{{ paragraph }}</p>{% endfor %}
+      </section>
+      {% endfor %}
+      {% else %}
+      <section class="race-article-section">
+        <h2>{{ article.body_title }}</h2>
+        {% for paragraph in article.paragraphs %}<p>{{ paragraph }}</p>{% endfor %}
+      </section>
+
+      {% if article.pace %}<section class="race-article-section" id="pace">
+        <h2>예상 전개</h2>
+        <dl class="race-article-pairs">
+          {% for step in article.pace %}
+          <div><dt>{{ step.phase }}</dt><dd>{{ step.text }}</dd></div>
+          {% endfor %}
+        </dl>
+      </section>{% endif %}
+
+      {% if article.variables %}<section class="race-article-section" id="variables">
+        <h2>전개를 가를 변수</h2>
+        <ul class="race-article-bullets">
+          {% for item in article.variables %}<li>{% if item.lead %}<strong>{{ item.lead }}</strong> {% endif %}{{ item.text }}</li>{% endfor %}
+        </ul>
+      </section>{% endif %}
+
+      {% if article.picks %}<section class="race-article-section" id="picks">
+        <h2>관심마 정리</h2>
+        <dl class="race-article-pairs">
+          {% for group in article.picks %}
+          <div>
+            <dt>{{ group.label }}</dt>
+            <dd>
+              {% for pick in group.horses %}
+              <p><a class="race-article-horse-link" href="#horse-{{ pick.number }}" data-article-horse-link>{{ pick.number }} {{ article.runners[pick.number].name }}</a>{% if pick.text %} · {{ pick.text }}{% endif %}</p>
+              {% endfor %}
+            </dd>
+          </div>
+          {% endfor %}
+        </dl>
+      </section>{% endif %}
+
+      <section class="race-article-section" id="records">
+        <h2>말별 기록·조교</h2>
+        {% if article.training_period %}<p class="race-article-note">조교 집계 기간 {{ article.training_period }}</p>{% endif %}
+        <div class="race-article-runners">
+          {% for number, horse in article.runners.items() %}
+          <details id="horse-{{ number }}">
+            <summary>
+              <span class="race-article-number">{{ number }}</span>
+              <strong>{{ horse.name }}</strong>
+              <span class="race-article-highlight">{{ horse.highlight|default('') }}</span>
+            </summary>
+            <dl class="race-article-facts">
+              <div><dt>{{ horse.record_label }}</dt><dd>{{ horse.record }}</dd></div>
+              {% if horse.training %}
+              <div>
+                <dt>조교</dt>
+                <dd>{% if horse.training_period %}<small class="race-article-note">{{ horse.training_period }}</small> · {% endif %}{{ horse.training }}</dd>
+              </div>
+              {% endif %}
+              {% if horse.entry %}<div><dt>이번 출전</dt><dd>{{ horse.entry }}</dd></div>{% endif %}
+            </dl>
+          </details>
+          {% endfor %}
+        </div>
+      </section>
+
+      {% if article.model %}
+      <section class="race-article-section">
+        <h2>마필로그 연구 모델</h2>
+        <p class="race-article-note">{{ article.model.note }}</p>
+        <details class="race-article-model">
+          {% set has_win = article.model.runners|selectattr("win")|list|length > 0 %}
+          {% set has_top_three = article.model.runners|selectattr("top_three")|list|length > 0 %}
+          <summary>{% if has_win and has_top_three %}우승·입상{% elif has_win %}우승{% else %}입상{% endif %} 확률 보기</summary>
+          <table aria-label="연구 모델 확률">
+            <thead><tr><th scope="col">출전마</th>{% if has_win %}<th scope="col">우승</th>{% endif %}{% if has_top_three %}<th scope="col">3착 이내</th>{% endif %}</tr></thead>
+            <tbody>
+              {% for row in article.model.runners %}
+              {% set horse = article.runners.get(row.number) %}
+              <tr><th scope="row">{% if horse %}{{ row.number }} {{ horse.name }}{% else %}{{ row.number }}번{% endif %}</th>{% if has_win %}<td>{{ row.win|default('—') }}</td>{% endif %}{% if has_top_three %}<td>{{ row.top_three|default('—') }}</td>{% endif %}</tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </details>
+      </section>
+      {% endif %}
+
+      <footer class="race-article-source">
+        <p>발주 전 원고를 바탕으로 정리했습니다.</p>
+      </footer>
+      {% endif %}
+    </div>
+  </div>
+</article>
+{% endblock %}

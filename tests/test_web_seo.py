@@ -77,6 +77,7 @@ def test_sitemaps_cover_details_and_only_populated_distance_landings(factory):
         assert index.status_code == 200
         urls = locations(index.content, index=True)
         assert "https://mapilog.xyz/sitemap.xml" in urls
+        assert "https://mapilog.xyz/sitemaps/articles.xml" in urls
         for slug, expected in [
             ("races", "/races/1"), ("running-trials", "/running-trials/1"),
             ("horses", "/horses/003001"), ("jockeys", "/jockeys/080101"),

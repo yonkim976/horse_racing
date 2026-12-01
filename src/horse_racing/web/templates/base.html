@@ -56,6 +56,7 @@
         <nav class="site-nav" aria-label="주요 메뉴">
           <a href="/" class="{% if active_nav == 'races' %}active{% endif %}">경주</a>
           <a href="{{ analysis_nav_href|default('/analysis') }}" data-analysis-nav class="{% if active_nav == 'analysis' %}active{% endif %}">경주 분석</a>
+          <a href="/articles"{% if active_nav == 'articles' %} class="active" aria-current="page"{% endif %}>분석글</a>
           <a href="/racecourses/seoul/distances" class="{% if active_nav == 'distances' %}active{% endif %}">거리별 분석</a>
           <details class="site-nav-dropdown" data-entity-nav>
             <summary class="{% if active_nav in ['horses', 'jockeys', 'trainers', 'owners'] %}active{% endif %}">

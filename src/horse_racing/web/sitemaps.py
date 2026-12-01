@@ -34,7 +34,7 @@ def xml_document(paths: list[str], *, index: bool = False) -> bytes:
 
 
 def load_sitemap_index(session: Session) -> bytes:
-    paths = ["/sitemap.xml", "/sitemaps/distances.xml"]
+    paths = ["/sitemap.xml", "/sitemaps/distances.xml", "/sitemaps/articles.xml"]
     for slug, model in DETAIL_MODELS.items():
         maximum = session.scalar(select(model.id).order_by(model.id.desc()).limit(1)) or 0
         partitions = (maximum + PARTITION_SIZE - 1) // PARTITION_SIZE

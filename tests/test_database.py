@@ -23,9 +23,13 @@ EXPECTED_TABLES = {
     "historical_backfill_batches",
     "horses",
     "ingestion_runs",
+    "horse_steward_phrases",
+    "horse_training_rider_observations",
+    "jockey_affiliation_snapshots",
     "jockey_changes",
     "jockeys",
     "odds_snapshots",
+    "owner_catalog_snapshots",
     "owners",
     "model_predictions",
     "medical_diagnosis_terms",
@@ -34,6 +38,7 @@ EXPECTED_TABLES = {
     "prediction_model_components",
     "prediction_runs",
     "prediction_settlements",
+    "race_articles",
     "race_entries",
     "race_passing_groups",
     "race_passing_summaries",
@@ -69,7 +74,7 @@ def test_initial_migration_creates_expected_tables(tmp_path: Path) -> None:
     assert set(inspect(engine).get_table_names()) == EXPECTED_TABLES
     with engine.connect() as connection:
         revision = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-        assert revision == "20261001_0026"
+        assert revision == "20261202_0033"
         assert {"equipment_card_raw", "equipment_card_observed_at_ms"} <= {
             c["name"] for c in inspect(engine).get_columns("race_entries")
         }

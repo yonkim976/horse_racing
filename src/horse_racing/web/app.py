@@ -62,6 +62,12 @@ from horse_racing.web.horse_directory import ORIGIN_LABELS
 from horse_racing.web.insights import load_forecast_page
 from horse_racing.web.predictions import load_prediction_ledger
 from horse_racing.web.race_analysis import load_race_analysis_page
+from horse_racing.web.race_articles import (
+    is_article_slug,
+    load_article,
+    load_article_paths,
+    load_article_summaries,
+)
 from horse_racing.web.race_page import load_race_page
 from horse_racing.web.racecourse import build_racecourse_map, jeju_course_checkpoints
 from horse_racing.web.request_policy import RequestPolicy, normalized_query_key
@@ -86,6 +92,7 @@ from horse_racing.web.sitemaps import (
     load_detail_sitemap,
     load_distance_sitemap,
     load_sitemap_index,
+    xml_document,
 )
 from horse_racing.web.trial_page import load_running_trial_page
 
@@ -100,6 +107,7 @@ _SITEMAP_PATHS = (
     "/",
     "/guide",
     "/analysis",
+    "/articles",
     "/racecourses/seoul/distances",
     "/racecourses/jeju/distances",
     "/racecourses/busan/distances",
@@ -147,9 +155,12 @@ def _enabled_environment_flag(name: str) -> bool:
 
 def _diagnostic_path(path: str) -> str:
     """Keep logs low-cardinality and omit user supplied identifiers."""
+    if path.startswith("/articles/"):
+        return "/articles/{slug}"
     if path in {"/", "/analysis", "/m/analysis", "/forecast", "/validation",
                 "/api/analysis/export.csv", "/predictions", "/api/predictions",
-                "/data-status", "/api/calendar", "/robots.txt", "/health", "/health/ready"}:
+                "/data-status", "/api/calendar", "/articles", "/robots.txt",
+                "/health", "/health/ready"}:
         return path
     match = re.fullmatch(r"/(races|running-trials)/[^/]+", path)
     if match:
@@ -206,8 +217,8 @@ def _client_rate_key(request: Request) -> str:
 
 def _layout_aware_request(request: Request) -> bool:
     path = request.url.path
-    return path in {"/", "/analysis", "/guide", "/privacy"} or bool(
-        re.fullmatch(r"/races/[^/]+", path)
+    return path in {"/", "/analysis", "/articles", "/guide", "/privacy"} or bool(
+        re.fullmatch(r"/(?:races|articles)/[^/]+", path)
     )
 
 
@@ -602,11 +613,11 @@ def create_app(
             ))
 
         cacheable = request.method == "GET" and (
-            path in {"/", "/m", "/analysis", "/m/analysis"}
+            path in {"/", "/m", "/analysis", "/m/analysis", "/articles"}
             or path == "/api/calendar"
-            or path.startswith("/races/")
+            or path.startswith(("/races/", "/articles/"))
             or path == "/sitemap-index.xml"
-            or path.startswith("/sitemaps/")
+            or (path.startswith("/sitemaps/") and path != "/sitemaps/articles.xml")
             or bool(re.fullmatch(r"/(horses|jockeys|trainers|owners)(?:/[^/]+)?", path))
         )
         view_bit = "m" if _is_mobile_request(request) or request.url.path.startswith("/m") else "d"
@@ -670,7 +681,7 @@ def create_app(
                 and response.status_code < 400
             ):
                 response.headers.setdefault("Cache-Control", "public, max-age=3600")
-            if path in {"/", "/analysis", "/guide", "/privacy"} or path.startswith("/races/"):
+            if _layout_aware_request(request):
                 vary = [
                     value.strip()
                     for value in response.headers.get("Vary", "").split(",")
@@ -887,26 +898,12 @@ def create_app(
 
     @app.get("/sitemap.xml", include_in_schema=False)
     def sitemap_xml() -> Response:
-        urls = "\n".join(
-            f"  <url><loc>{_PUBLIC_SITE_ORIGIN}{path}</loc></url>"
-            for path in _SITEMAP_PATHS
-        )
-        body = (
-            '<?xml version="1.0" encoding="UTF-8"?>\n'
-            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-            f"{urls}\n"
-            "</urlset>\n"
-        )
-        return Response(
-            content=body,
-            media_type="application/xml",
-            headers={"Cache-Control": "public, max-age=3600"},
-        )
+        return sitemap_response(xml_document(list(_SITEMAP_PATHS)))
 
-    def sitemap_response(body: bytes) -> Response:
+    def sitemap_response(body: bytes, *, max_age: int = 3600) -> Response:
         return Response(
             content=body, media_type="application/xml",
-            headers={"Cache-Control": "public, max-age=3600"},
+            headers={"Cache-Control": f"public, max-age={max_age}"},
         )
 
     @app.get("/sitemap-index.xml", include_in_schema=False)
@@ -922,6 +919,14 @@ def create_app(
             with session_factory() as session:
                 return load_distance_sitemap(session)
         return sitemap_response(cached(("sitemap-distances",), load, ttl=3600.0))
+
+    @app.get("/sitemaps/articles.xml", include_in_schema=False)
+    def article_sitemap() -> Response:
+        def load() -> bytes:
+            with session_factory() as session:
+                return xml_document(load_article_paths(session))
+
+        return sitemap_response(cached(("sitemap-articles",), load, ttl=60.0), max_age=60)
 
     @app.get("/sitemaps/{kind}/{partition}.xml", include_in_schema=False)
     def detail_sitemap(
@@ -949,6 +954,40 @@ def create_app(
             request=request,
             name="public_info.html",
             context={"info_page": "guide", "mobile_view": _is_mobile_request(request)},
+        )
+
+    @app.get("/articles", response_class=HTMLResponse)
+    def race_articles(request: Request) -> HTMLResponse:
+        with session_factory() as session:
+            articles = load_article_summaries(session)
+        return templates.TemplateResponse(
+            request=request,
+            name="race_articles/index.html",
+            context={
+                "active_nav": "articles",
+                "mobile_view": _is_mobile_request(request),
+                "articles": articles,
+            },
+            headers={"Cache-Control": "private, no-cache"},
+        )
+
+    @app.get("/articles/{slug}", response_class=HTMLResponse)
+    def race_article(request: Request, slug: str) -> HTMLResponse:
+        if not is_article_slug(slug):
+            raise HTTPException(status_code=404, detail="분석글을 찾을 수 없습니다.")
+        with session_factory() as session:
+            article = load_article(session, slug)
+        if article is None:
+            raise HTTPException(status_code=404, detail="분석글을 찾을 수 없습니다.")
+        return templates.TemplateResponse(
+            request=request,
+            name="race_articles/detail.html",
+            context={
+                "active_nav": "articles",
+                "mobile_view": _is_mobile_request(request),
+                "article": article,
+            },
+            headers={"Cache-Control": "private, no-cache"},
         )
 
     @app.get("/privacy", response_class=HTMLResponse)

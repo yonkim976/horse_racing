@@ -4208,6 +4208,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="horse-racing")
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser("db-info", help="Show database connection information")
+    article_parser = subparsers.add_parser(
+        "publish-articles", help="Publish validated race article JSON to the configured database",
+    )
+    article_parser.add_argument("paths", nargs="+", type=Path, metavar="ARTICLE.json")
+    article_parser.add_argument("--replace", action="store_true", help="Update matching slugs")
+    article_parser.add_argument("--dry-run", action="store_true", help="Validate files only")
     entry_sheet_parser = subparsers.add_parser(
         "collect-entry-sheet",
         help="Collect a KRA entry sheet from data.go.kr",
@@ -5194,6 +5200,10 @@ def main() -> int:
 
     if args.command == "db-info":
         return db_info()
+    if args.command == "publish-articles":
+        from horse_racing.article_publishing import run_publish_articles
+
+        return run_publish_articles(args.paths, replace=args.replace, dry_run=args.dry_run)
     if args.command == "collect-entry-sheet":
         try:
             return collect_entry_sheet(args.date, args.meet, args.page_size)

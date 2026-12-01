@@ -1,0 +1,6 @@
+{% extends "mobile/base.html" if mobile_view else "base.html" %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', path='/css/race-articles.css') }}?v=3">
+{% block article_head %}{% endblock %}
+{% endblock %}

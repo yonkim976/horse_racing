@@ -1,0 +1,38 @@
+{% extends "race_articles/base.html" %}
+
+{% block title %}분석글 | 마필로그 Mapilog{% endblock %}
+{% block meta_description %}마필로그의 경주별 예상 전개와 관심마, 경주 후 복기를 읽어보세요.{% endblock %}
+
+{% block content %}
+<section class="race-articles" aria-labelledby="race-articles-title">
+  <h1 id="race-articles-title">분석글</h1>
+  {% set days = articles|groupby("date")|reverse|list %}
+  {% if not days %}<p>등록된 분석글이 없습니다.</p>{% endif %}
+  {% if days %}
+  <nav class="race-articles-dates" aria-label="경주일별 분석글">
+    {% for date, day_articles in days %}
+    <a href="#day-{{ date }}"><time datetime="{{ date }}">{{ day_articles[0].date_label }}</time></a>
+    {% endfor %}
+  </nav>
+  {% for date, day_articles in days %}
+  <section class="race-articles-day" id="day-{{ date }}" aria-labelledby="heading-{{ date }}">
+    <h2 id="heading-{{ date }}"><time datetime="{{ date }}">{{ day_articles[0].date_label }}</time></h2>
+    <ul class="race-articles-list">
+      {% for article in day_articles %}
+      <li>
+        <a class="race-articles-card" href="/articles/{{ article.slug }}">
+          <p class="race-article-meta">
+            <strong>{{ article.race }}</strong>
+            {% if article.start_time %}<time datetime="{{ article.start_time }}">{{ article.start_time }}</time>{% endif %}
+          </p>
+          <h3>{{ article.title }}</h3>
+          <p>{{ article.description }}</p>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
+  {% endif %}
+</section>
+{% endblock %}

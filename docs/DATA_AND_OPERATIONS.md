@@ -54,6 +54,20 @@ SQLite
 
 한 페이지 처리의 원칙은 `원본 저장 → 파싱 → DB 반영 → 수집 이력 갱신`이다.
 
+### 분석글 발행과 수정
+
+분석글 목록, 본문, 사이트맵은 `race_articles`를 읽는다. 최초 전환 시 분석글 마이그레이션과 기존 원고 이관을 먼저 마친 뒤 웹 코드를 배포한다. 이후에는 원고를 DB에 발행하면 된다. 기존 JSON은 이관 원본과 원고 형식 예시로 보관한다.
+
+운영 발행 명령은 `HORSE_RACING_DATABASE_URL`에 설정된 쓰기 연결을 사용한다. 다음 명령은 저장소 루트에서 실행한다.
+
+```bash
+uv run horse-racing publish-articles --dry-run /path/to/article.json
+uv run horse-racing publish-articles /path/to/article.json
+uv run horse-racing publish-articles --replace /path/to/article.json
+```
+
+수정 시 기존 `slug`를 유지하면 같은 주소에서 읽을 수 있다. 원고 여러 편을 넘기면 한 트랜잭션에서 발행한다. 같은 원고를 다시 실행해도 중복 생성되지 않으며, 기존 글을 바꾸려면 `--replace`가 필요하다. 목록·본문의 서버 캐시는 20초, 사이트맵 캐시는 60초다.
+
 ## 3. 파일 구조
 
 ```text
