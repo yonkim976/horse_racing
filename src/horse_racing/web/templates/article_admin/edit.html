@@ -1,0 +1,44 @@
+{% extends "article_admin/base.html" %}
+{% block title %}{{ '분석글 수정' if slug else '새 분석글' }}{% endblock %}
+{% block head %}
+<script src="/static/js/article-admin.js?v=1" defer></script>
+{% if article and article.runners %}<script src="/static/js/race-article.js?v=1" defer></script>{% endif %}
+{% endblock %}
+{% block content %}
+<a class="article-admin-back" href="/admin/articles">← 분석글 관리</a>
+<div class="article-admin-heading"><h1>{{ '분석글 수정' if slug else '새 분석글' }}</h1></div>
+{% if error %}<p class="article-admin-error" role="alert">{{ error }}</p>{% endif %}
+{% if not can_publish %}<p class="article-admin-error" role="status">발행용 DB 연결이 필요합니다.</p>{% endif %}
+{% if article %}
+<section class="article-admin-card article-admin-preview" aria-label="미리보기" id="preview">
+  <div class="article-admin-heading">
+    <h2>미리보기</h2>
+    <div class="article-admin-preview-actions">
+      <a href="#editor">편집으로 돌아가기</a>
+      {% if can_publish %}
+      <button class="article-admin-button article-admin-primary" form="editor" type="submit"
+              name="action" value="publish" data-editor-action disabled>{{ '수정 발행' if slug else '발행' }}</button>
+      {% endif %}
+    </div>
+  </div>
+  <p class="article-admin-muted">이 원고는 발행 버튼을 눌러야 공개됩니다.</p>
+  {% set article_preview = true %}
+  {% include "race_articles/_article.html" %}
+</section>
+{% endif %}
+<form id="editor" method="post" action="{{ editor_path }}{% if article %}#preview{% endif %}">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="revision" value="{{ revision }}">
+  <input type="hidden" name="document">
+  <script type="application/json" id="article-draft">{{ draft|tojson }}</script>
+  <div id="article-fields" class="article-admin-card" data-editing="{{ 'true' if slug else 'false' }}"></div>
+  <p class="article-admin-error" id="editor-error" role="alert" hidden></p>
+  <noscript><p class="article-admin-error">분석글을 편집하려면 JavaScript를 켜 주세요.</p></noscript>
+  <div class="article-admin-actions">
+    <button class="article-admin-button" type="submit" name="action" value="preview"
+            formaction="{{ editor_path }}#preview" data-editor-action disabled>미리보기</button>
+    <button class="article-admin-button article-admin-primary" type="submit" name="action" value="publish"
+            {% if can_publish %}data-editor-action{% endif %} disabled>{{ '수정 발행' if slug else '발행' }}</button>
+  </div>
+</form>
+{% endblock %}

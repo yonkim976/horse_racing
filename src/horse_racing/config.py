@@ -14,6 +14,11 @@ class Settings(BaseSettings):
     # Separate least-privilege connection for private feedback, never race-data writes.
     feedback_database_url: SecretStr | None = None
     feedback_secret: SecretStr | None = None
+    article_admin_origin: str | None = None
+    article_admin_supabase_url: str | None = None
+    article_admin_supabase_key: SecretStr | None = None
+    article_admin_user_ids: str = ""
+    article_writer_database_url: SecretStr | None = None
     log_level: str = "INFO"
     data_go_kr_service_key: SecretStr | None = None
     discord_webhook_url: SecretStr | None = None

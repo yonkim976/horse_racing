@@ -65,6 +65,55 @@ headers, credentials or configuration values.
 must target the protected `main` branch. Secret bindings and service-level
 settings persist when the trigger updates only the container image.
 
+## Article administration
+
+The operator screen is `/admin/articles`. It uses Google through Supabase Auth
+and a server-side PKCE exchange. Public article URLs continue to use the
+read-only web connection. For the initial setup:
+
+1. In Google Auth Platform, create a Web OAuth client and register the Supabase
+   Google provider callback (`https://PROJECT_REF.supabase.co/auth/v1/callback`).
+   Configure the audience for your operators. Save the client ID and secret in
+   Supabase Auth's Google provider settings.
+2. In Supabase Auth's redirect allowlist, add the exact web callback
+   `https://mapilog.xyz/admin/auth/callback`. Use a separate test Supabase
+   project and an exact loopback callback for a local Google sign-in test.
+3. Set `HORSE_RACING_ARTICLE_ADMIN_ORIGIN=https://mapilog.xyz`,
+   `HORSE_RACING_ARTICLE_ADMIN_SUPABASE_URL` to the project origin and
+   `HORSE_RACING_ARTICLE_ADMIN_SUPABASE_KEY` to its publishable key. Set
+   `HORSE_RACING_ARTICLE_ADMIN_USER_IDS` to the comma-separated Supabase Auth
+   user UUIDs of the approved operators. To enroll the first account, have the
+   operator go through Google once, verify the resulting Google identity under
+   Auth → Users, then add its UUID. An unlisted user receives no editor session.
+   Once the operators are enrolled, disable new sign-ups if this Supabase Auth
+   project serves only the editor.
+4. Bind `HORSE_RACING_ARTICLE_WRITER_DATABASE_URL` from Secret Manager. Create
+   a dedicated PostgreSQL login and set its password using a tool that keeps
+   the password out of SQL history, such as `psql`'s `\password`. Use only
+   the following article table privileges and policies for this login:
+
+   ```sql
+   create role mapilog_article_writer login nosuperuser nocreatedb nocreaterole nobypassrls;
+   grant usage on schema public to mapilog_article_writer;
+   grant select on public.race_articles to mapilog_article_writer;
+   grant insert (slug, race_date, start_time, content),
+         update (race_date, start_time, content, updated_at)
+     on public.race_articles to mapilog_article_writer;
+   create policy article_writer_select on public.race_articles
+     for select to mapilog_article_writer using (true);
+   create policy article_writer_insert on public.race_articles
+     for insert to mapilog_article_writer with check (true);
+   create policy article_writer_update on public.race_articles
+     for update to mapilog_article_writer using (true) with check (true);
+   ```
+
+After deployment, sign in with an approved operator and verify creating and
+previewing an article against a test database. Send a non-operator account
+through the same sign-in and verify it is denied. In production, verify the
+existing articles can be opened in the editor and that the public listing
+still works. A preview does not store a draft in the database. Publication
+and edits use the same validation and table as `publish-articles`.
+
 ## Feedback writes
 
 The floating feedback form posts JSON to `/api/feedback`; `/api/feedback/token`

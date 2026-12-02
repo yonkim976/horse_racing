@@ -96,35 +96,53 @@ class ArticleDocument(BaseModel):
     review: list[ReviewSection] | None = None
 
 
+def validate_article_json(raw: bytes) -> dict:
+    if len(raw) > MAX_ARTICLE_BYTES:
+        raise ValueError("원고 크기는 256 KiB 이하여야 합니다.")
+    try:
+        content = json.loads(raw)
+        document = ArticleDocument.model_validate(content)
+    except ValidationError as error:
+        field = ".".join(str(part) for part in error.errors()[0]["loc"])
+        raise ValueError(f"원고 형식이 올바르지 않습니다 ({field or '원고'}).") from None
+    except (UnicodeError, ValueError, RecursionError):
+        raise ValueError("원고를 읽을 수 없습니다.") from None
+    try:
+        date.fromisoformat(document.date)
+    except ValueError:
+        raise ValueError("경주일을 확인해 주세요.") from None
+    if document.model_dump(exclude_unset=True) != content:
+        raise ValueError("원고 형식에 정의되지 않은 항목이 있습니다.")
+    serialized = json.dumps(content, ensure_ascii=False)
+    try:
+        serialized.encode("utf-8")
+    except UnicodeError:
+        raise ValueError("원고에 올바르지 않은 문자가 있습니다.") from None
+    if _THIRD_PARTY_DATA.search(serialized):
+        raise ValueError("발행할 수 없는 외부 명칭이나 인기도 데이터가 포함되어 있습니다.")
+    if not document.review and not (
+        document.start_time and document.conditions and document.body_title
+        and document.paragraphs and document.pace and document.runners
+    ):
+        raise ValueError(
+            "사전 분석의 출발 시각, 경주 조건, 본문, 예상 전개, 출전마를 입력해 주세요."
+        )
+    for group in document.picks or ():
+        if any(pick["number"] not in (document.runners or {}) for pick in group["horses"]):
+            raise ValueError("관심마 번호에 해당하는 상세 기록이 없습니다.")
+    return content
+
+
 def load_article_files(paths: list[Path]) -> dict[str, dict]:
     articles = {}
     for path in paths:
         try:
             with path.open("rb") as source:
                 raw = source.read(MAX_ARTICLE_BYTES + 1)
-            if len(raw) > MAX_ARTICLE_BYTES:
-                raise ValueError("원고 크기는 256 KiB 이하여야 합니다.")
-            content = json.loads(raw)
-            document = ArticleDocument.model_validate(content)
-            date.fromisoformat(document.date)
-            if document.model_dump(exclude_unset=True) != content:
-                raise ValueError("원고 형식에 정의되지 않은 항목이 있습니다.")
-            if _THIRD_PARTY_DATA.search(json.dumps(content, ensure_ascii=False)):
-                raise ValueError("발행할 수 없는 외부 명칭이나 인기도 데이터가 포함되어 있습니다.")
-            if not document.review and not (
-                document.start_time and document.conditions and document.body_title
-                and document.paragraphs and document.pace and document.runners
-            ):
-                raise ValueError("사전 분석의 출발 시각, 본문, 전개, 출전마를 확인해 주세요.")
-            for group in document.picks or ():
-                if any(pick["number"] not in (document.runners or {}) for pick in group["horses"]):
-                    raise ValueError("관심마 번호에 해당하는 상세 기록이 없습니다.")
-            if document.slug in articles:
+            content = validate_article_json(raw)
+            if content["slug"] in articles:
                 raise ValueError("한 번의 발행 요청에 같은 주소가 두 번 들어 있습니다.")
-            articles[document.slug] = content
-        except ValidationError as error:
-            field = ".".join(str(part) for part in error.errors()[0]["loc"])
-            raise ValueError(f"{path.name}: 원고 형식이 올바르지 않습니다 ({field}).") from None
+            articles[content["slug"]] = content
         except (ValueError, OSError) as error:
             raise ValueError(f"{path.name}: {error}") from None
     return articles

@@ -36,6 +36,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 from starlette.middleware.gzip import GZipMiddleware
 
+from horse_racing.web.article_admin import create_article_admin_router
 from horse_racing.web.crawler_policy import scanner_probe_reason
 from horse_racing.web.dashboard import (
     RACE_START_FOCUS_GRACE_MS,
@@ -301,6 +302,7 @@ def create_app(
     templates.env.globals["search_metadata"] = search_metadata
     app.mount("/static", StaticFiles(directory=WEB_ROOT / "static"), name="static")
     app.include_router(create_feedback_router(client_key=_client_rate_key))
+    app.include_router(create_article_admin_router(templates, session_factory))
 
     # Read-only public surface: bounded per-client protection and short-lived caches.
     request_limiter = BoundedRequestLimiter(max_clients=4096, idle_ttl=120.0)
@@ -399,6 +401,16 @@ def create_app(
         started_at = monotonic()
 
         def finish(response: Response) -> Response:
+            if request.url.path == "/admin" or request.url.path.startswith("/admin/"):
+                response.headers["Cache-Control"] = "private, no-store"
+                response.headers["X-Robots-Tag"] = "noindex, nofollow"
+                response.headers["Referrer-Policy"] = (
+                    "no-referrer" if request.url.path == "/admin/auth/callback" else "same-origin"
+                )
+                response.headers["Content-Security-Policy"] = (
+                    "default-src 'self'; base-uri 'none'; object-src 'none'; "
+                    "form-action 'self' https:; frame-ancestors 'none'"
+                )
             layout_choice = (
                 _layout_query_value(request) if _layout_aware_request(request) else None
             )

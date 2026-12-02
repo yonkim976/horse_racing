@@ -1,0 +1,24 @@
+{% extends "article_admin/base.html" %}
+{% block content %}
+<div class="article-admin-heading">
+  <h1>분석글 관리</h1>
+  <a class="article-admin-button article-admin-primary" href="/admin/articles/new">새 분석글</a>
+</div>
+{% if saved %}
+<p class="article-admin-status" role="status">발행했습니다. <a href="/articles/{{ saved }}">공개 글 보기</a></p>
+{% endif %}
+{% if articles %}
+<ul class="article-admin-card article-admin-list">
+  {% for article in articles %}
+  <li>
+    <div>
+      <p>{{ article.date }} · {{ article.race }}</p>
+      <a href="/admin/articles/{{ article.slug }}/edit">{{ article.title }}</a>
+    </div>
+    <a class="article-admin-button" href="/admin/articles/{{ article.slug }}/edit"
+       aria-label="{{ article.title }} 수정">수정</a>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}<p class="article-admin-card">발행된 분석글이 없습니다.</p>{% endif %}
+{% endblock %}

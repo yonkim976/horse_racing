@@ -1,0 +1,15 @@
+{% extends "article_admin/base.html" %}
+{% block title %}운영자 로그인{% endblock %}
+{% block content %}
+<section class="article-admin-card article-admin-login">
+  <h1>운영자 로그인</h1>
+  {% if message %}<p class="article-admin-error" role="alert">{{ message }}</p>{% endif %}
+  {% if enabled %}
+  <p>승인된 Google 계정으로 분석글을 관리할 수 있습니다.</p>
+  <form method="post" action="/admin/auth/google">
+    <button class="article-admin-button article-admin-primary" type="submit">Google로 로그인</button>
+  </form>
+  {% else %}<p>운영자 로그인이 아직 설정되지 않았습니다.</p>{% endif %}
+  <a href="/articles">공개 분석글 보기</a>
+</section>
+{% endblock %}

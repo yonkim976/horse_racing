@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block title %}분석글 관리{% endblock %} | 마필로그</title>
+  <link rel="stylesheet" href="/static/css/dashboard.css?v=78">
+  <link rel="stylesheet" href="/static/css/race-articles.css?v=3">
+  <link rel="stylesheet" href="/static/css/article-admin.css?v=1">
+  {% block head %}{% endblock %}
+</head>
+<body class="article-admin">
+  <header class="article-admin-header">
+    <div>
+      <a href="/admin/articles" aria-label="마필로그 분석글 관리">
+        <img src="/static/images/brand/mapilog-symbol-color.svg" width="42" height="28" alt="">
+        <strong>마필로그</strong>
+      </a>
+      {% if csrf %}
+      <form method="post" action="/admin/logout">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="article-admin-button" type="submit">로그아웃</button>
+      </form>
+      {% endif %}
+    </div>
+  </header>
+  <main class="article-admin-main">{% block content %}{% endblock %}</main>
+</body>
+</html>
