@@ -107,6 +107,10 @@ read-only web connection. For the initial setup:
      for update to mapilog_article_writer using (true) with check (true);
    ```
 
+   Use `sslmode=verify-full` with Supabase's database root CA. Mount the CA as a
+   read-only file in Cloud Run and set `sslrootcert` in the writer URL to that
+   path. Pin the writer URL and CA to explicit Secret Manager versions.
+
 After deployment, sign in with an approved operator and verify creating and
 previewing an article against a test database. Send a non-operator account
 through the same sign-in and verify it is denied. In production, verify the
