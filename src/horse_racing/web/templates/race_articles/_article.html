@@ -1,10 +1,19 @@
+{% macro prose(text) -%}
+  {%- for part, kind in article_prose_parts(text, article.runners|default({}, true)) -%}
+    {%- if kind == 'number' -%}
+      <span class="silk-number silk-{{ part }} race-article-prose-number"><span>{{ part }}</span></span>
+    {%- elif kind == 'name' -%}<strong class="race-article-prose-name">{{ part }}</strong>
+    {%- else -%}{{ part }}{%- endif -%}
+  {%- endfor -%}
+{%- endmacro %}
+
 <article class="race-articles race-article">
   {% if not article_preview %}<a class="race-article-back" href="/articles"><span aria-hidden="true">←</span> 분석글 목록</a>{% endif %}
   <header class="race-article-hero">
     <div>
       <p class="race-article-meta"><strong>{{ article.race }}{% if not article.review %} 프리뷰{% endif %}</strong><time datetime="{{ article.date }}">{{ article.date_label }}</time></p>
-      <h1>{{ article.title }}</h1>
-      <p class="race-article-lede">{{ article.description }}</p>
+      <h1 data-fit-article-title="24">{{ article.title }}</h1>
+      <p class="race-article-lede">{{ prose(article.description) }}</p>
     </div>
     {% if article.start_time %}<div class="race-article-conditions">
       <p><time datetime="{{ article.start_time }}">{{ article.start_time }}</time> 출발</p>
@@ -33,28 +42,28 @@
       <section class="race-article-section" id="summary">
         <h2>핵심 요약</h2>
         <ul class="race-article-bullets">
-          {% for item in article.summary %}<li>{% if item.lead %}<strong>{{ item.lead }}</strong> {% endif %}{{ item.text }}</li>{% endfor %}
+          {% for item in article.summary %}<li>{% if item.lead %}<strong>{{ prose(item.lead) }}</strong> {% endif %}{{ prose(item.text) }}</li>{% endfor %}
         </ul>
       </section>
 
       {% if article.review %}
       {% for section in article.review %}
       <section class="race-article-section" id="review-{{ loop.index }}">
-        <h2>{{ section.label }} · {{ section.title }}</h2>
-        {% for paragraph in section.paragraphs %}<p>{{ paragraph }}</p>{% endfor %}
+        <h2>{{ section.label }} · {{ prose(section.title) }}</h2>
+        {% for paragraph in section.paragraphs %}<p>{{ prose(paragraph) }}</p>{% endfor %}
       </section>
       {% endfor %}
       {% else %}
       <section class="race-article-section">
         <h2>{{ article.body_title }}</h2>
-        {% for paragraph in article.paragraphs %}<p>{{ paragraph }}</p>{% endfor %}
+        {% for paragraph in article.paragraphs %}<p>{{ prose(paragraph) }}</p>{% endfor %}
       </section>
 
       {% if article.pace %}<section class="race-article-section" id="pace">
         <h2>예상 전개</h2>
         <dl class="race-article-pairs">
           {% for step in article.pace %}
-          <div><dt>{{ step.phase }}</dt><dd>{{ step.text }}</dd></div>
+          <div><dt>{{ step.phase }}</dt><dd>{{ prose(step.text) }}</dd></div>
           {% endfor %}
         </dl>
       </section>{% endif %}
@@ -62,7 +71,7 @@
       {% if article.variables %}<section class="race-article-section" id="variables">
         <h2>전개를 가를 변수</h2>
         <ul class="race-article-bullets">
-          {% for item in article.variables %}<li>{% if item.lead %}<strong>{{ item.lead }}</strong> {% endif %}{{ item.text }}</li>{% endfor %}
+          {% for item in article.variables %}<li>{% if item.lead %}<strong>{{ prose(item.lead) }}</strong> {% endif %}{{ prose(item.text) }}</li>{% endfor %}
         </ul>
       </section>{% endif %}
 
@@ -74,7 +83,7 @@
             <dt>{{ group.label }}</dt>
             <dd>
               {% for pick in group.horses %}
-              <p><a class="race-article-horse-link" href="#horse-{{ pick.number }}" data-article-horse-link><span class="silk-number silk-{{ pick.number }}">{{ pick.number }}</span> {{ article.runners[pick.number].name }}</a>{% if pick.text %} · {{ pick.text }}{% endif %}</p>
+              <p><a class="race-article-horse-link" href="#horse-{{ pick.number }}" data-article-horse-link><span class="silk-number silk-{{ pick.number }}">{{ pick.number }}</span> {{ article.runners[pick.number].name }}</a>{% if pick.text %} · {{ prose(pick.text) }}{% endif %}</p>
               {% endfor %}
             </dd>
           </div>
@@ -94,10 +103,17 @@
             <summary>
               <span class="silk-number silk-{{ number }}">{{ number }}</span>
               <strong>{{ horse.name }}</strong>
-              <span class="race-article-highlight">{{ horse.highlight|default('') }}</span>
+              <span class="race-article-highlight">{{ prose(horse.highlight|default('')) }}</span>
             </summary>
             <dl class="race-article-facts">
-              <div><dt>{{ horse.record_label }}</dt><dd>{{ horse.record }}</dd></div>
+              <div>
+                <dt>{{ horse.record_label }}</dt>
+                <dd>
+                  <ul class="race-article-bullets">
+                    {% for point in article_record_points(horse.record) %}<li>{{ prose(point) }}</li>{% endfor %}
+                  </ul>
+                </dd>
+              </div>
               {% if training %}
               <div>
                 <dt>조교</dt>

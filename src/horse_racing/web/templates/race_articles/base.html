@@ -1,6 +1,7 @@
 {% extends "mobile/base.html" if mobile_view else "base.html" %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="{{ url_for('static', path='/css/race-articles.css') }}?v=14">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/race-articles.css') }}?v=17">
+<script src="{{ url_for('static', path='/js/race-article-titles.js') }}?v=1" defer></script>
 {% block article_head %}{% endblock %}
 {% endblock %}

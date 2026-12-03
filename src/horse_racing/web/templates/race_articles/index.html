@@ -34,7 +34,7 @@
                 <div class="race-articles-card-head">
                   <h4>
                     <span class="race-articles-card-round">{{ article.round_label }}</span>
-                    {% if article.card_title %}<span class="race-articles-card-title">{{ article.card_title }}</span>{% endif %}
+                    {% if article.card_title %}<span class="race-articles-card-title" data-fit-article-title="13">{{ article.card_title }}</span>{% endif %}
                   </h4>
                   {% if article.start_time %}<time datetime="{{ article.start_time }}">{{ article.start_time }}</time>{% endif %}
                 </div>

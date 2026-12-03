@@ -118,6 +118,7 @@ html[data-layout="desktop"] .race-article-page .race-article { width: 100%; }
 }
 .race-articles-card-head h4 {
   display: flex;
+  flex: 1;
   align-items: baseline;
   gap: 10px;
   min-width: 0;
@@ -127,7 +128,9 @@ html[data-layout="desktop"] .race-article-page .race-article { width: 100%; }
 }
 
 .race-articles-card-round { flex: 0 0 auto; white-space: nowrap; }
-.race-articles-card-title { font-size: 15px; font-weight: 700; line-height: 1.4; }
+.race-articles-card-title { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; line-height: 1.4; }
+
+.race-article-title-measuring { white-space: nowrap; }
 
 .race-articles-card-head time {
   flex: 0 0 auto;
@@ -351,6 +354,19 @@ html[data-layout="desktop"] .race-article-page .race-article { width: 100%; }
   width: 28px;
   height: 28px;
 }
+
+.race-article .race-article-prose-number {
+  width: auto;
+  min-width: 1.35em;
+  height: 1.25em;
+  padding-inline: .17em;
+  border-radius: 4px;
+  font-size: .86em;
+}
+
+.race-article-prose-number > span { transform: translateY(1px); }
+
+.race-article-prose-name { font-weight: 700; }
 
 .race-article-highlight { color: var(--muted); font-size: 13px; font-weight: 400; }
 .race-article .race-article-facts { padding: 0 13px 12px 50px; font-size: 14px; }

@@ -2,7 +2,9 @@
 
 import re
 from collections import defaultdict
+from collections.abc import Iterator, Mapping
 from datetime import date, timedelta
+from functools import lru_cache
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -23,6 +25,30 @@ _SLUG = re.compile(ARTICLE_SLUG_PATTERN)
 _VENUE_PREFIX = re.compile(r"^(서울|제주|부산경남|부경|부산|영천)(?:\s+|(?=\d))")
 _MEET_CODES = {"서울": 1, "제주": 2, "부산경남": 3, "부경": 3, "부산": 3, "영천": 4}
 _RACE_ROUND = re.compile(r"(\d{1,2})\s*(?:R|경주)", re.IGNORECASE)
+_PROSE_NUMBER = re.compile(r"1[0-8]|[1-9]")
+_PROSE_NUMBERS = re.compile(
+    r"(?<![\w./:+~−-])(?:1[0-8]|[1-9])(?:\s*[·→]\s*(?:1[0-8]|[1-9]))*(?!\d)"
+)
+_PROSE_PARTICLE = re.compile(
+    r"(?:이랑|에게|한테|보다|까지|부터|이|가|은|는|을|를|와|과|도|만|의|에)(?!\w)"
+)
+_PROSE_HORSE_LABEL = re.compile(
+    r"(?:마번|중심마|관심마|주요 상대|복병|추천|실제|확정)(?:은|는|이|가)?\s*[:·]?\s*$"
+)
+_PROSE_NON_HORSE = re.compile(
+    r"^(?:[.,:/~−-]\d|\s*(?:kg|km|m|초|분|위|착|등|월|일|두|회|세|마신|%)(?![a-zA-Z]))",
+    re.IGNORECASE,
+)
+_PROSE_NUMBER_LABEL = re.compile(r"번\s*[·:]")
+_RECORD_PARAGRAPH_BREAK = re.compile(r"\r?\n[ \t]*\r?\n")
+_RECORD_SENTENCE_BREAK = re.compile(r"(?<=[.!?。！？])\s+|[\r\n]+")
+_RECORD_TOPIC_START = re.compile(
+    r"^(?:(?:올해|지난해|작년)\s+)?\d{1,2}월(?:에는?\s|\s+\d{1,2}(?:[~–-]\d{1,2})?일)"
+    r"|^(?:직전|앞서|이전|그 전)(?:에는|에도|에)?\s+"
+    r"(?=.{0,24}(?:\d{3,4}\s?m(?![a-zA-Z])|경주|실전|심사))"
+    r"|^(?:\S+ 이어 타는 )?(?:이번|오늘)(?:에는|엔|은|에도|에|도|의)?(?=\s|[,，])"
+    r"|^(?:직전\s+)?(?:\d{1,2}착|두 경주)의 기수"
+)
 
 # Match the original title so later edits through the article editor take precedence.
 _ARCHIVE_CARD_TITLES = {
@@ -73,6 +99,73 @@ def is_article_slug(slug: str) -> bool:
 
 def _published_title(slug: str, title: str) -> str:
     return _ARCHIVE_CARD_TITLES.get((slug, title), title)
+
+
+def article_record_points(record: str) -> list[str]:
+    paragraphs = [block.strip() for block in _RECORD_PARAGRAPH_BREAK.split(record) if block.strip()]
+    if len(paragraphs) > 1:
+        return paragraphs
+
+    # Archived records are prose. Group follow-up details with the same event.
+    topics: list[list[str]] = []
+    for chunk in _RECORD_SENTENCE_BREAK.split(record):
+        sentence = chunk.strip()
+        if not sentence:
+            continue
+        if not topics or _RECORD_TOPIC_START.match(sentence):
+            topics.append([])
+        topics[-1].append(sentence)
+    return [" ".join(topic) for topic in topics]
+
+
+@lru_cache(maxsize=64)
+def _prose_name_pattern(names: tuple[str, ...]) -> re.Pattern[str] | None:
+    if not names:
+        return None
+    alternatives = "|".join(map(re.escape, sorted(names, key=len, reverse=True)))
+    ending = r"(?:입니다|이었습니다|이다|이라|이라는|이었던|에서|으로|로|하고|조차|마저)(?!\w)"
+    return re.compile(rf"(?<![^\W\d])(?:{alternatives})(?=$|\W|{_PROSE_PARTICLE.pattern}|{ending})")
+
+
+def _prose_name_parts(text: str, pattern: re.Pattern[str] | None) -> Iterator[tuple[str, str]]:
+    cursor = 0
+    for match in pattern.finditer(text) if pattern else ():
+        yield text[cursor:match.start()], "text"
+        yield match[0], "name"
+        cursor = match.end()
+    yield text[cursor:], "text"
+
+
+def article_prose_parts(
+    text: str, runners: Mapping[str, dict],
+) -> Iterator[tuple[str, str]]:
+    """Yield plain text, saddlecloth references, and roster names for Jinja to escape."""
+    names = _prose_name_pattern(tuple(sorted({horse["name"] for horse in runners.values()
+                                             if horse.get("name")})))
+    cursor = 0
+    for mention in _PROSE_NUMBERS.finditer(text):
+        start, end = mention.span()
+        before, after = text[max(0, start - 32):start], text[end:end + 120]
+        value = mention[0]
+        name = runners.get(value, {}).get("name", "")
+        labeled = _PROSE_HORSE_LABEL.search(before)
+        named = name and after.lstrip().removeprefix("번").lstrip().startswith(name)
+        particle = _PROSE_PARTICLE.match(after.removeprefix("번"))
+        explicit_number = (
+            name and _PROSE_NUMBER_LABEL.match(after) and not before.rstrip().endswith("게이트")
+        )
+        if not named and (
+            _PROSE_NON_HORSE.match(after) or not (labeled or particle or explicit_number)
+        ):
+            continue
+        if "→" in value and not labeled:
+            continue
+        for number in _PROSE_NUMBER.finditer(value):
+            offset = start + number.start()
+            yield from _prose_name_parts(text[cursor:offset], names)
+            yield number[0], "number"
+            cursor = start + number.end()
+    yield from _prose_name_parts(text[cursor:], names)
 
 
 def _article_recommendations(picks: list | None, runners: dict | None) -> dict[str, str]:

@@ -29,7 +29,11 @@
       label: '말별 기록·조교', item: '출전마', minimum: 1,
       fields: [
         text('number', '마번', required), text('name', '마명', required),
-        text('record_label', '기록 항목명', required), text('record', '기록', longText),
+        text('record_label', '기록 항목명', required),
+        text('record', '기록 (항목 사이에 빈 줄)', {
+          ...longText,
+          placeholder: '한 경주의 착순·기록·구간 기록은 한 문단에 묶어 주세요.\n\n다른 경주나 주행심사, 이번 경주 관전 포인트는 빈 줄로 나눠 주세요.',
+        }),
         text('highlight', '한 줄 요약'), text('training_period', '조교 기간'),
         text('training', '조교 기록', { multiline: true }),
         text('entry', '이번 출전', { multiline: true }),

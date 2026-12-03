@@ -25,6 +25,7 @@ from horse_racing.db.models import (
 )
 from horse_racing.web.app import create_app
 from horse_racing.web.database import create_web_session_factory
+from horse_racing.web.race_articles import article_prose_parts, article_record_points
 
 _THIRD_PARTY_DATA = re.compile(
     r"검\s*빛|gumvit|인기도|(?<![가-힣])인기|전문지|전문위원|[0-9]+\s*점\b",
@@ -258,6 +259,59 @@ def test_article_separates_total_training_and_jockey_sessions(article_database):
     assert candle_training == "전체 조교 1회 조재로 기수 직접 조교 1회 확인"
     assert detail.select_one("#horse-10 .race-article-training") is None
     assert "기수 조교는 확인 0회" in detail.select_one("#horse-10 .race-article-facts").get_text()
+
+
+def test_article_groups_legacy_records_by_event(archive_client):
+    slug = "2026-11-29-seoul-1r"
+    detail = BeautifulSoup(archive_client.get(f"/articles/{slug}").content, "html.parser")
+    records = [point.get_text() for point in detail.select("#horse-2 .race-article-bullets > li")]
+    assert [record.split(".", 1)[0] for record in records] == [
+        "수말, 55kg, 푸르칸, 정하백",
+        "9월 10일 건조 1000m 심사 8착, 유보, 진입불량, 푸르칸",
+        "10월 17일 1000m 4번, 안드레, 55kg, 8착 1:05",
+        "11월 5일 다습 1000m 심사는 10착, 연습, 안드레, 바로 앞과 6마신",
+        "11월 6~7일 좌제3중수골 골막염",
+        "11월 15일과 18일 양후지 근육통",
+        "8착의 기수는 안드레다",
+    ]
+    assert "바로 앞과 머리 차이. S1F는" in records[2]
+    assert "G1F는 5·8·3 다음." in records[2]
+    ghost_records = detail.select("#horse-9 .race-article-bullets > li")
+    assert len(ghost_records) == 4
+    assert "S1F 13.9초를 찍고" in ghost_records[1].get_text()
+    assert ghost_records[1].get_text().endswith("우승마와는 2.1초 차였습니다.")
+    original = json.loads((_SEED_DIR / f"{slug}.json").read_text())["runners"]["2"]["record"]
+    assert " ".join(records) == original
+
+
+def test_article_keeps_author_supplied_record_paragraphs():
+    first = "10월 17일 1000m에서 8착했습니다. 11월 1일과 비교하면 S1F가 빨랐습니다."
+    second = "이번에는 초반 자리가 중요합니다. 안쪽에서 경주합니다."
+    assert article_record_points(f"{first}\r\n \r\n{second}") == [first, second]
+
+
+def test_article_prose_uses_silk_colors_for_horse_references(archive_client):
+    text = (
+        "1 세이브퀸, 4·9가 앞서고 5와 3이 따라갑니다. "
+        "1400m, 55.5kg, 0.4초, 1:18.0, S1F 2위, 11월 15일, 3착, 1회, 4두. "
+        "게이트 9번 · 1400m. 추천 8·6·10 / 실제 7→2→6. 고스트불릿이 고스트불릿팀과 만납니다."
+    )
+    runners = {"1": {"name": "세이브퀸"}, "9": {"name": "고스트불릿"}}
+    parts = list(article_prose_parts(text, runners))
+    assert "".join(part for part, _ in parts) == text
+    assert [part for part, kind in parts if kind == "number"] == [
+        "1", "4", "9", "5", "3", "8", "6", "10", "7", "2", "6",
+    ]
+    assert [part for part, kind in parts if kind == "name"] == ["세이브퀸", "고스트불릿"]
+
+    slug = "2026-11-29-seoul-1r"
+    detail = BeautifulSoup(archive_client.get(f"/articles/{slug}").content, "html.parser")
+    lede = detail.select_one(".race-article-lede")
+    assert lede.get_text() == json.loads((_SEED_DIR / f"{slug}.json").read_text())["description"]
+    assert [badge["class"][1] for badge in lede.select(".race-article-prose-number")] == [
+        "silk-5", "silk-1", "silk-4", "silk-9", "silk-5", "silk-3",
+    ]
+    assert detail.select_one("#summary .race-article-prose-name").get_text() == "플라잉우노"
 
 
 def test_reject_invalid_or_excluded_content_before_publishing(tmp_path):

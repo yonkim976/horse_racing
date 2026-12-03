@@ -64,6 +64,8 @@ from horse_racing.web.insights import load_forecast_page
 from horse_racing.web.predictions import load_prediction_ledger
 from horse_racing.web.race_analysis import load_race_analysis_page
 from horse_racing.web.race_articles import (
+    article_prose_parts,
+    article_record_points,
     is_article_slug,
     load_article_paths,
     load_article_summaries,
@@ -300,6 +302,8 @@ def create_app(
     )
     templates = Jinja2Templates(directory=WEB_ROOT / "templates")
     templates.env.globals["search_metadata"] = search_metadata
+    templates.env.globals["article_prose_parts"] = article_prose_parts
+    templates.env.globals["article_record_points"] = article_record_points
     app.mount("/static", StaticFiles(directory=WEB_ROOT / "static"), name="static")
     app.include_router(create_feedback_router(client_key=_client_rate_key))
     app.include_router(create_article_admin_router(templates, session_factory))
