@@ -1,6 +1,6 @@
 {% extends "race_articles/base.html" %}
 
-{% block title %}{{ article.race }} | {{ article.title }} | 마필로그 Mapilog{% endblock %}
+{% block title %}{{ article.date|replace('-', '.') }} {{ article.race }}{% if not article.review %} 경마 분석{% endif %} | {{ article.title }} | 마필로그 Mapilog{% endblock %}
 {% block meta_description %}{{ article.description }}{% endblock %}
 {% block body_class %}race-article-page{% endblock %}
 {% block article_head %}

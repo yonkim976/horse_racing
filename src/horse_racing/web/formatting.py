@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from math import isfinite
 from zoneinfo import ZoneInfo
 
@@ -33,6 +33,13 @@ DIVIDEND_LABELS = {
 }
 
 MAX_NORMAL_FINISH = 89
+
+
+def as_seoul_datetime(timestamp: datetime) -> datetime:
+    # SQLite returns its server-generated UTC timestamps without a timezone.
+    if timestamp.tzinfo is None:
+        timestamp = timestamp.replace(tzinfo=timezone.utc)
+    return timestamp.astimezone(SEOUL)
 
 
 def format_clock(epoch_ms: int | None) -> str:

@@ -20,6 +20,7 @@ from horse_racing.db.models import (
     RaceEntry,
 )
 from horse_racing.services.training_read import training_display_fields
+from horse_racing.web.formatting import as_seoul_datetime
 
 _SLUG = re.compile(ARTICLE_SLUG_PATTERN)
 _VENUE_PREFIX = re.compile(r"^(서울|제주|부산경남|부경|부산|영천)(?:\s+|(?=\d))")
@@ -214,24 +215,49 @@ def load_article_summaries(session: Session, *, include_picks: bool = False) -> 
     return summaries
 
 
-def load_article(session: Session, slug: str) -> dict | None:
-    article = session.scalar(select(RaceArticle.content).where(RaceArticle.slug == slug))
-    if article and article.get("runners"):
+def _ordered_article_content(article: dict) -> dict:
+    if article.get("runners"):
         # JSONB does not preserve object insertion order.
         runners = sorted(article["runners"].items(), key=lambda entry: int(entry[0]))
         return {**article, "runners": dict(runners)}
     return article
 
 
+def load_article(session: Session, slug: str) -> dict | None:
+    article = session.scalar(select(RaceArticle.content).where(RaceArticle.slug == slug))
+    return _ordered_article_content(article) if article is not None else None
+
+
+def _article_race_identity(label: str) -> tuple[int, int] | None:
+    race = label.strip()
+    venue = _VENUE_PREFIX.match(race)
+    if venue and (race_round := _RACE_ROUND.fullmatch(race[venue.end():].strip())):
+        return _MEET_CODES[venue[1]], int(race_round[1])
+    return None
+
+
+def load_race_article_href(
+    session: Session, *, race_date: date, meet_code: int, race_number: int,
+) -> str | None:
+    articles = session.execute(
+        select(RaceArticle.slug, RaceArticle.content["race"].as_string())
+        .where(RaceArticle.race_date == race_date)
+        .order_by(RaceArticle.published_at.desc(), RaceArticle.slug)
+    )
+    for slug, label in articles:
+        if label and _article_race_identity(label) == (meet_code, race_number):
+            return f"/articles/{slug}"
+    return None
+
+
 def _load_article_training(session: Session, article: dict) -> dict:
     runners = article.get("runners")
     if not runners or article.get("review"):
         return {}
-    race = article["race"].strip()
-    venue = _VENUE_PREFIX.match(race)
-    race_round = _RACE_ROUND.fullmatch(race[venue.end():].strip()) if venue else None
-    if not race_round:
+    identity = _article_race_identity(article["race"])
+    if identity is None:
         return {}
+    meet_code, race_number = identity
 
     cutoff = date.fromisoformat(article["date"])
     entries = session.execute(
@@ -242,8 +268,8 @@ def _load_article_training(session: Session, article: dict) -> dict:
         .join(Racecourse, Racecourse.id == Race.racecourse_id)
         .join(Horse, Horse.id == RaceEntry.horse_id)
         .outerjoin(Jockey, Jockey.id == RaceEntry.jockey_id)
-        .where(Race.race_date_local == cutoff, Racecourse.kra_meet_code == _MEET_CODES[venue[1]],
-               Race.race_number == int(race_round[1]))
+        .where(Race.race_date_local == cutoff, Racecourse.kra_meet_code == meet_code,
+               Race.race_number == race_number)
     ).all()
     matched = [entry for entry in entries
                if runners.get(str(entry.horse_number), {}).get("name") == entry.name_ko]
@@ -279,18 +305,18 @@ def _load_article_training(session: Session, article: dict) -> dict:
 
 
 def load_published_article(session: Session, slug: str) -> dict | None:
-    article = load_article(session, slug)
-    if article is None:
+    row = session.execute(
+        select(RaceArticle.content, RaceArticle.published_at, RaceArticle.updated_at)
+        .where(RaceArticle.slug == slug)
+    ).one_or_none()
+    if row is None:
         return None
+    article = _ordered_article_content(row.content)
     return {
         **article,
         "title": _published_title(slug, article["title"]),
+        "author": "마필로그",
+        "published_at": as_seoul_datetime(row.published_at),
+        "updated_at": as_seoul_datetime(row.updated_at),
         "runner_training": _load_article_training(session, article),
     }
-
-
-def load_article_paths(session: Session) -> list[str]:
-    return [
-        f"/articles/{slug}"
-        for slug in session.scalars(select(RaceArticle.slug).order_by(RaceArticle.slug))
-    ]

@@ -19,3 +19,24 @@ def search_metadata(request: Request, *, private: bool = False) -> dict[str, str
         "robots": "noindex,follow" if private or filtered else "index,follow",
         "canonical": PUBLIC_SITE_ORIGIN + request.url.path,
     }
+
+
+def article_structured_data(article: dict, canonical: str) -> dict:
+    organization = {
+        "@type": "Organization",
+        "name": article["author"],
+        "url": PUBLIC_SITE_ORIGIN + "/",
+    }
+    return {
+        "@type": "Article",
+        "@id": canonical + "#article",
+        "url": canonical,
+        "mainEntityOfPage": {"@id": canonical + "#webpage"},
+        "headline": article["title"],
+        "description": article["description"],
+        "inLanguage": "ko",
+        "author": organization,
+        "publisher": organization,
+        "datePublished": article["published_at"].isoformat(timespec="seconds"),
+        "dateModified": article["updated_at"].isoformat(timespec="seconds"),
+    }

@@ -13,6 +13,15 @@
     <div>
       <p class="race-article-meta"><strong>{{ article.race }}{% if not article.review %} 프리뷰{% endif %}</strong><time datetime="{{ article.date }}">{{ article.date_label }}</time></p>
       <h1 data-fit-article-title="24">{{ article.title }}</h1>
+      {% if article.published_at %}
+      <p class="race-article-meta race-article-byline">
+        <span>작성 {{ article.author }}</span>
+        <span>발행 <time datetime="{{ article.published_at.isoformat(timespec='seconds') }}">{{ article.published_at.strftime('%Y.%m.%d %H:%M') }}</time></span>
+        {% if article.updated_at > article.published_at %}
+        <span>수정 <time datetime="{{ article.updated_at.isoformat(timespec='seconds') }}">{{ article.updated_at.strftime('%Y.%m.%d %H:%M') }}</time></span>
+        {% endif %}
+      </p>
+      {% endif %}
       <p class="race-article-lede">{{ prose(article.description) }}</p>
     </div>
     {% if article.start_time %}<div class="race-article-conditions">

@@ -157,6 +157,7 @@
       {% if page.selected_race.status == 'completed' %}<span class="ma-race-status">종료</span>{% endif %}
     </div>
     <p>{{ page.selected_race.start_time }} · {{ page.selected_race.distance }}m · {{ page.selected_race.grade }} · {{ page.selected_race.field_size }}두</p>
+    {% if article_href %}<a class="chip-link" href="{{ article_href }}">이 경주 분석글 보기</a>{% endif %}
     {% if page.prediction_state %}
     <section class="ma-race-summary" aria-label="경주 예측 요약">
       <div class="ma-race-summary-head">

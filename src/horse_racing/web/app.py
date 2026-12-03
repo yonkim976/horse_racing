@@ -67,9 +67,9 @@ from horse_racing.web.race_articles import (
     article_prose_parts,
     article_record_points,
     is_article_slug,
-    load_article_paths,
     load_article_summaries,
     load_published_article,
+    load_race_article_href,
 )
 from horse_racing.web.race_page import load_race_page
 from horse_racing.web.racecourse import build_racecourse_map, jeju_course_checkpoints
@@ -88,10 +88,11 @@ from horse_racing.web.security import (
     resolve_client_ip,
     trusted_forwarded_scheme,
 )
-from horse_racing.web.seo import is_presentation_parameter, search_metadata
+from horse_racing.web.seo import article_structured_data, is_presentation_parameter, search_metadata
 from horse_racing.web.sitemaps import (
     DETAIL_MODELS,
     MAX_PARTITION,
+    load_article_sitemap,
     load_detail_sitemap,
     load_distance_sitemap,
     load_sitemap_index,
@@ -940,7 +941,7 @@ def create_app(
     def article_sitemap() -> Response:
         def load() -> bytes:
             with session_factory() as session:
-                return xml_document(load_article_paths(session))
+                return load_article_sitemap(session)
 
         return sitemap_response(cached(("sitemap-articles",), load, ttl=60.0), max_age=60)
 
@@ -1002,6 +1003,7 @@ def create_app(
                 "active_nav": "articles",
                 "mobile_view": _is_mobile_request(request),
                 "article": article,
+                "article_schema": article_structured_data(article, search_metadata(request)["canonical"]),
             },
             headers={"Cache-Control": "private, no-cache"},
         )
@@ -1119,17 +1121,23 @@ def create_app(
                 horse=[],
                 jockey_id=None,
                 q="",
+                link_race_article=True,
             )
         with session_factory() as session:
             page = load_race_page(session, race_id=race_id)
-        if page is None:
-            raise HTTPException(status_code=404, detail="Not found")
+            if page is None:
+                raise HTTPException(status_code=404, detail="Not found")
+            article_href = load_race_article_href(
+                session, race_date=date.fromisoformat(page.date_iso),
+                meet_code=page.meet_code, race_number=page.race_number,
+            )
         return templates.TemplateResponse(
             request=request,
             name="race_detail.html",
             context={
                 "active_nav": "races",
                 "page": page,
+                "article_href": article_href,
                 "analysis_nav_href": (
                     f"/analysis?date={page.date_iso}&meet={page.meet_code}"
                     f"&race_id={page.id}&tab=forecast"
@@ -1313,6 +1321,7 @@ def create_app(
         horse: list[int],
         jockey_id: int | None,
         q: str,
+        link_race_article: bool = False,
     ) -> HTMLResponse:
         page = _analysis_data(
             race_id=race_id,
@@ -1327,6 +1336,15 @@ def create_app(
             jockey_id=jockey_id,
             q=q,
         )
+        article_href = None
+        if page.selected_race is not None:
+            selected = page.selected_race
+            if link_race_article and race_id == selected.id:
+                with session_factory() as session:
+                    article_href = load_race_article_href(
+                        session, race_date=date.fromisoformat(selected.date),
+                        meet_code=selected.meet_code, race_number=selected.number,
+                    )
         calendar = None
         if template_name == "analysis.html":
             index = calendar_index_data()
@@ -1419,6 +1437,7 @@ def create_app(
                 "active_nav": "analysis",
                 "analysis_tab": analysis_tab,
                 "page": page,
+                "article_href": article_href,
                 "forecast": forecast,
                 "calendar": calendar,
                 "analysis_payload": {

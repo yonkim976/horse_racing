@@ -6,8 +6,9 @@ from xml.etree import ElementTree
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from horse_racing.db.models import Race, Racecourse, RunningTrial
+from horse_racing.db.models import Race, RaceArticle, Racecourse, RunningTrial
 from horse_racing.web.entities import ENTITY_KINDS
+from horse_racing.web.formatting import as_seoul_datetime
 from horse_racing.web.race_scope import active_race_clause
 from horse_racing.web.seo import PUBLIC_SITE_ORIGIN
 
@@ -20,7 +21,9 @@ DETAIL_MODELS = {
 }
 
 
-def xml_document(paths: list[str], *, index: bool = False) -> bytes:
+def xml_document(
+    paths: list[str], *, index: bool = False, lastmod_by_path: dict[str, str] | None = None,
+) -> bytes:
     root = ElementTree.Element(
         "sitemapindex" if index else "urlset",
         xmlns="http://www.sitemaps.org/schemas/sitemap/0.9",
@@ -28,9 +31,20 @@ def xml_document(paths: list[str], *, index: bool = False) -> bytes:
     for path in paths:
         item = ElementTree.SubElement(root, "sitemap" if index else "url")
         ElementTree.SubElement(item, "loc").text = PUBLIC_SITE_ORIGIN + path
-    # No synthetic lastmod: race/entity tables have no reliable timestamp for
-    # all changes to their rendered content (results, histories and profiles).
+        if lastmod_by_path is not None and (lastmod := lastmod_by_path.get(path)):
+            ElementTree.SubElement(item, "lastmod").text = lastmod
     return ElementTree.tostring(root, encoding="utf-8", xml_declaration=True)
+
+
+def load_article_sitemap(session: Session) -> bytes:
+    rows = session.execute(
+        select(RaceArticle.slug, RaceArticle.updated_at).order_by(RaceArticle.slug)
+    )
+    lastmod = {
+        f"/articles/{slug}": as_seoul_datetime(updated_at).isoformat(timespec="seconds")
+        for slug, updated_at in rows
+    }
+    return xml_document(list(lastmod), lastmod_by_path=lastmod)
 
 
 def load_sitemap_index(session: Session) -> bytes:

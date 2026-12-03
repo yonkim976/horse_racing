@@ -17,5 +17,5 @@
     {'@type': 'WebPage', '@id': seo.canonical ~ '#webpage', 'url': seo.canonical,
      'name': seo_title, 'inLanguage': 'ko',
      'isPartOf': {'@id': 'https://mapilog.xyz/#website'}}
-  ]
+  ] + ([article_schema] if article_schema is defined else [])
 }|tojson }}</script>

@@ -1,6 +1,6 @@
 import json
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from time import monotonic
 from xml.etree import ElementTree
@@ -174,6 +174,87 @@ def test_article_archive_contains_every_race_and_excludes_third_party_data(archi
             assert len(detail.select("section[id^=review-]")) == 5
         picks = detail.select("#picks [data-article-horse-link]")
         assert all(detail.select_one(link["href"] + " summary") for link in picks), path
+
+
+def test_article_publication_metadata_on_desktop_mobile_and_sitemap(article_database):
+    writer, reader = article_database
+    slug = "2026-11-29-seoul-1r"
+    articles = load_article_files([_SEED_DIR / f"{slug}.json"])
+    headline = '캔들스스타 </script><script>alert("title")</script>'
+    articles[slug]["title"] = headline
+    with writer.begin() as session:
+        publish_articles(session, articles)
+        row = session.get(RaceArticle, slug)
+        row.published_at = datetime(2026, 12, 1, 19, 27, tzinfo=timezone.utc)
+        row.updated_at = datetime(2026, 12, 2, 20, 37, tzinfo=timezone.utc)
+
+    path = f"/articles/{slug}"
+    canonical = f"https://mapilog.xyz{path}"
+    published = "2026-12-02T04:27:00+09:00"
+    modified = "2026-12-03T05:37:00+09:00"
+    with TestClient(create_app(session_factory=reader)) as client:
+        for layout in ("desktop", "mobile"):
+            response = client.get(f"{path}?layout={layout}")
+            assert response.status_code == 200
+            detail = BeautifulSoup(response.content, "html.parser")
+            assert detail.html["data-layout"] == layout
+            assert detail.title.get_text(strip=True).startswith("2026.11.29 서울 1R 경마 분석 |")
+            assert detail.h1.get_text(strip=True) == headline
+            assert '<script>alert("title")</script>' not in response.text
+            byline = detail.select_one(".race-article-byline")
+            assert byline.get_text(" ", strip=True) == (
+                "작성 마필로그 발행 2026.12.02 04:27 수정 2026.12.03 05:37"
+            )
+            assert [tag["datetime"] for tag in byline.select("time")] == [published, modified]
+            graph = json.loads(detail.select_one('script[type="application/ld+json"]').string)["@graph"]
+            article = next(node for node in graph if node["@type"] == "Article")
+            assert article["mainEntityOfPage"]["@id"] == canonical + "#webpage"
+            assert article["headline"] == headline
+            assert article["author"]["name"] == "마필로그"
+            assert article["datePublished"] == published
+            assert article["dateModified"] == modified
+
+        sitemap = ElementTree.fromstring(client.get("/sitemaps/articles.xml").content)
+        url = sitemap.find("{*}url")
+        assert url.findtext("{*}loc") == canonical
+        assert url.findtext("{*}lastmod") == modified
+
+
+def test_race_details_link_only_to_matching_published_article(article_database):
+    writer, reader = article_database
+    source_slug = "2026-11-29-seoul-1r"
+    document = load_article_files([_SEED_DIR / f"{source_slug}.json"])[source_slug]
+    slug = "seoul-one-analysis"
+    race_day = date(2026, 11, 29)
+    with writer.begin() as session:
+        publish_articles(session, {slug: {**document, "slug": slug, "race": "서울 1경주"}})
+        seoul = Racecourse(kra_meet_code=1, code="seoul", name_ko="서울")
+        yeongcheon = Racecourse(kra_meet_code=4, code="yeongcheon", name_ko="영천")
+        races = [
+            Race(racecourse=course, race_date_local=day, race_number=number, distance_m=1400,
+                 grade="국6등급", status="scheduled")
+            for course, day, number in (
+                (seoul, race_day, 1), (seoul, race_day, 2), (yeongcheon, race_day, 1),
+                (seoul, race_day - timedelta(days=1), 1),
+            )
+        ]
+        session.add_all(races)
+        session.flush()
+        matching_race, *other_races = [race.id for race in races]
+
+    with TestClient(create_app(session_factory=reader)) as client:
+        for layout in ("desktop", "mobile"):
+            for race_id in (matching_race, *other_races):
+                response = client.get(f"/races/{race_id}?layout={layout}")
+                assert response.status_code == 200
+                page = BeautifulSoup(response.content, "html.parser")
+                assert page.html["data-layout"] == layout
+                link = page.select_one(f'main a[href="/articles/{slug}"]')
+                if race_id == matching_race:
+                    assert link is not None, (layout, race_id)
+                    assert link.get_text(strip=True) == "이 경주 분석글 보기"
+                else:
+                    assert link is None
 
 
 def test_publish_and_replace_without_restarting_the_web_app(article_database, monkeypatch):
