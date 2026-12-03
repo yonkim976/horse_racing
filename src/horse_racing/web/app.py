@@ -65,9 +65,9 @@ from horse_racing.web.predictions import load_prediction_ledger
 from horse_racing.web.race_analysis import load_race_analysis_page
 from horse_racing.web.race_articles import (
     is_article_slug,
-    load_article,
     load_article_paths,
     load_article_summaries,
+    load_published_article,
 )
 from horse_racing.web.race_page import load_race_page
 from horse_racing.web.racecourse import build_racecourse_map, jeju_course_checkpoints
@@ -971,7 +971,7 @@ def create_app(
     @app.get("/articles", response_class=HTMLResponse)
     def race_articles(request: Request) -> HTMLResponse:
         with session_factory() as session:
-            articles = load_article_summaries(session)
+            articles = load_article_summaries(session, include_picks=True)
         return templates.TemplateResponse(
             request=request,
             name="race_articles/index.html",
@@ -988,7 +988,7 @@ def create_app(
         if not is_article_slug(slug):
             raise HTTPException(status_code=404, detail="분석글을 찾을 수 없습니다.")
         with session_factory() as session:
-            article = load_article(session, slug)
+            article = load_published_article(session, slug)
         if article is None:
             raise HTTPException(status_code=404, detail="분석글을 찾을 수 없습니다.")
         return templates.TemplateResponse(

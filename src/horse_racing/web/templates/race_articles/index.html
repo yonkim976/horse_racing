@@ -2,6 +2,9 @@
 
 {% block title %}분석글 | 마필로그 Mapilog{% endblock %}
 {% block meta_description %}마필로그의 경주별 예상 전개와 관심마, 경주 후 복기를 읽어보세요.{% endblock %}
+{% block article_head %}
+<script src="{{ url_for('static', path='/js/race-article-dates.js') }}?v=3" defer></script>
+{% endblock %}
 
 {% block content %}
 <section class="race-articles" aria-labelledby="race-articles-title">
@@ -9,30 +12,53 @@
   {% set days = articles|groupby("date")|reverse|list %}
   {% if not days %}<p>등록된 분석글이 없습니다.</p>{% endif %}
   {% if days %}
-  <nav class="race-articles-dates" aria-label="경주일별 분석글">
+  <nav class="race-articles-dates" aria-label="경주일별 분석글" data-article-date-tabs>
+    <a href="#article-days" id="article-tab-all">전체</a>
     {% for date, day_articles in days %}
-    <a href="#day-{{ date }}"><time datetime="{{ date }}">{{ day_articles[0].date_label }}</time></a>
+    <a href="#day-{{ date }}" id="article-tab-{{ date }}"><time datetime="{{ date }}">{{ day_articles[0].date_label }}</time></a>
     {% endfor %}
   </nav>
-  {% for date, day_articles in days %}
-  <section class="race-articles-day" id="day-{{ date }}" aria-labelledby="heading-{{ date }}">
-    <h2 id="heading-{{ date }}"><time datetime="{{ date }}">{{ day_articles[0].date_label }}</time></h2>
-    <ul class="race-articles-list">
-      {% for article in day_articles %}
-      <li>
-        <a class="race-articles-card" href="/articles/{{ article.slug }}">
-          <p class="race-article-meta">
-            <strong>{{ article.race }}</strong>
-            {% if article.start_time %}<time datetime="{{ article.start_time }}">{{ article.start_time }}</time>{% endif %}
-          </p>
-          <h3>{{ article.title }}</h3>
-          <p>{{ article.description }}</p>
-        </a>
-      </li>
-      {% endfor %}
-    </ul>
-  </section>
-  {% endfor %}
+  <div id="article-days">
+    {% for date, day_articles in days %}
+    <section class="race-articles-day" id="day-{{ date }}" aria-labelledby="heading-{{ date }}">
+      <h2 id="heading-{{ date }}"><time datetime="{{ date }}">{{ day_articles[0].date_label }}</time></h2>
+      <div class="race-articles-venues">
+        {% for venue, venue_articles in day_articles|groupby('venue') %}
+        {% set venue_heading = 'venue-' ~ date ~ '-' ~ loop.index %}
+        <section class="race-articles-venue" data-racecourse="{{ venue }}" aria-labelledby="{{ venue_heading }}">
+          <h3 id="{{ venue_heading }}">{{ venue }}</h3>
+          <ul class="race-articles-list">
+            {% for article in venue_articles %}
+            <li>
+              <a class="race-articles-card" href="/articles/{{ article.slug }}">
+                <div class="race-articles-card-head">
+                  <h4>
+                    <span class="race-articles-card-round">{{ article.round_label }}</span>
+                    {% if article.card_title %}<span class="race-articles-card-title">{{ article.card_title }}</span>{% endif %}
+                  </h4>
+                  {% if article.start_time %}<time datetime="{{ article.start_time }}">{{ article.start_time }}</time>{% endif %}
+                </div>
+                {% if article.recommendations %}
+                <div class="race-articles-recommendations">
+                  <p>추천마</p>
+                  <ul class="race-articles-picks" role="list">
+                    {% for number, name in article.recommendations.items() %}
+                    <li><span class="silk-number silk-{{ number }}">{{ number }}</span> {{ name }}</li>
+                    {% endfor %}
+                  </ul>
+                </div>
+                {% endif %}
+                <span class="race-articles-card-cta">글 보러가기 <span aria-hidden="true">→</span></span>
+              </a>
+            </li>
+            {% endfor %}
+          </ul>
+        </section>
+        {% endfor %}
+      </div>
+    </section>
+    {% endfor %}
+  </div>
   {% endif %}
 </section>
 {% endblock %}

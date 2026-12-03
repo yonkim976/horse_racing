@@ -74,7 +74,7 @@
             <dt>{{ group.label }}</dt>
             <dd>
               {% for pick in group.horses %}
-              <p><a class="race-article-horse-link" href="#horse-{{ pick.number }}" data-article-horse-link>{{ pick.number }} {{ article.runners[pick.number].name }}</a>{% if pick.text %} · {{ pick.text }}{% endif %}</p>
+              <p><a class="race-article-horse-link" href="#horse-{{ pick.number }}" data-article-horse-link><span class="silk-number silk-{{ pick.number }}">{{ pick.number }}</span> {{ article.runners[pick.number].name }}</a>{% if pick.text %} · {{ pick.text }}{% endif %}</p>
               {% endfor %}
             </dd>
           </div>
@@ -84,20 +84,32 @@
 
       <section class="race-article-section" id="records">
         <h2>말별 기록·조교</h2>
-        {% if article.training_period %}<p class="race-article-note">조교 집계 기간 {{ article.training_period }}</p>{% endif %}
+        {% set runner_training = article.runner_training|default({}) %}
+        {% if runner_training %}<p class="race-article-note">경주 전 28일간 수집된 일일조교 기록 기준입니다.</p>{% endif %}
+        {% if article.training_period %}<p class="race-article-note">원고 조교 메모 기간 {{ article.training_period }}</p>{% endif %}
         <div class="race-article-runners">
           {% for number, horse in article.runners.items() %}
+          {% set training = runner_training.get(number) %}
           <details id="horse-{{ number }}">
             <summary>
-              <span class="race-article-number">{{ number }}</span>
+              <span class="silk-number silk-{{ number }}">{{ number }}</span>
               <strong>{{ horse.name }}</strong>
               <span class="race-article-highlight">{{ horse.highlight|default('') }}</span>
             </summary>
             <dl class="race-article-facts">
               <div><dt>{{ horse.record_label }}</dt><dd>{{ horse.record }}</dd></div>
-              {% if horse.training %}
+              {% if training %}
               <div>
                 <dt>조교</dt>
+                <dd class="race-article-training">
+                  <span>전체 조교 <strong>{{ training.total }}회</strong></span>
+                  <span>{% if training.jockey %}{{ training.jockey }} {% endif %}기수 직접 조교 <strong>{% if training.direct is not none %}{{ training.direct }}회 확인{% else %}미확인{% endif %}</strong></span>
+                </dd>
+              </div>
+              {% endif %}
+              {% if horse.training %}
+              <div>
+                <dt>조교 메모</dt>
                 <dd>{% if horse.training_period %}<small class="race-article-note">{{ horse.training_period }}</small> · {% endif %}{{ horse.training }}</dd>
               </div>
               {% endif %}
@@ -121,7 +133,7 @@
             <tbody>
               {% for row in article.model.runners %}
               {% set horse = article.runners.get(row.number) %}
-              <tr><th scope="row">{% if horse %}{{ row.number }} {{ horse.name }}{% else %}{{ row.number }}번{% endif %}</th>{% if has_win %}<td>{{ row.win|default('—') }}</td>{% endif %}{% if has_top_three %}<td>{{ row.top_three|default('—') }}</td>{% endif %}</tr>
+              <tr><th scope="row"><span class="silk-number silk-{{ row.number }}">{{ row.number }}</span>{% if horse %} {{ horse.name }}{% endif %}</th>{% if has_win %}<td>{{ row.win|default('—') }}</td>{% endif %}{% if has_top_three %}<td>{{ row.top_three|default('—') }}</td>{% endif %}</tr>
               {% endfor %}
             </tbody>
           </table>

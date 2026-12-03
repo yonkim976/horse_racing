@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 
 from horse_racing.config import Settings
+from horse_racing.db.base import Base
 from horse_racing.db.engine import create_engine_for_url
 from horse_racing.db.models import RaceArticle
 from horse_racing.web import article_admin
@@ -29,7 +30,7 @@ FLOW_COOKIE = "__Host-mapilog-article-pkce"
 def admin(tmp_path, monkeypatch):
     database_url = f"sqlite:///{tmp_path / 'articles.sqlite3'}"
     engine = create_engine_for_url(database_url)
-    RaceArticle.__table__.create(engine)
+    Base.metadata.create_all(engine)
     settings = Settings(
         article_admin_origin=ORIGIN, article_admin_supabase_url="https://auth.example.test",
         article_admin_supabase_key="sb_publishable_test", article_admin_user_ids=OPERATOR,

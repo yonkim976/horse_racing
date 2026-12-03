@@ -1,5 +1,6 @@
 import json
 import re
+from datetime import date, timedelta
 from pathlib import Path
 from time import monotonic
 from xml.etree import ElementTree
@@ -11,8 +12,17 @@ from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 
 from horse_racing.article_publishing import load_article_files, publish_articles
+from horse_racing.db.base import Base
 from horse_racing.db.engine import create_engine_for_url
-from horse_racing.db.models import RaceArticle
+from horse_racing.db.models import (
+    Horse,
+    HorseTraining,
+    Jockey,
+    Race,
+    RaceArticle,
+    Racecourse,
+    RaceEntry,
+)
 from horse_racing.web.app import create_app
 from horse_racing.web.database import create_web_session_factory
 
@@ -29,7 +39,7 @@ _SEED_DIR = Path("src/horse_racing/web/data/race_articles")
 def article_database(tmp_path):
     database_url = f"sqlite:///{tmp_path / 'articles.sqlite3'}"
     engine = create_engine_for_url(database_url)
-    RaceArticle.__table__.create(engine)
+    Base.metadata.create_all(engine)
     writer = sessionmaker(bind=engine)
     reader = create_web_session_factory(database_url)
     return writer, reader
@@ -60,13 +70,25 @@ def test_public_race_article_uses_database_content(archive_client):
         index = BeautifulSoup(listing.text, "html.parser")
         assert index.html["data-layout"] == layout
         assert index.select_one('nav a[href="/articles"][aria-current="page"]')
-        assert index.select_one(f'main a[href="{detail_path}"]')
+        card = index.select_one(f'main a.race-articles-card[href="{detail_path}"]')
+        assert card.select_one(".race-articles-card-round").get_text(strip=True) == "1R"
+        assert card.select_one(".race-articles-card-title").get_text(strip=True) == (
+            "하이캔디의 첫발과 해담이의 첫 코너 자리"
+        )
+        picks = card.select(".race-articles-picks li")
+        assert [pick.get_text(" ", strip=True) for pick in picks] == [
+            "7 하이캔디", "8 해담이", "5 스피드엔젤", "3 오션제니스",
+        ]
+        assert "글 보러가기" in card.select_one(".race-articles-card-cta").get_text()
 
         response = client.get(detail_path, headers=headers)
         assert response.status_code == 200
         assert not _THIRD_PARTY_DATA.search(response.text)
         detail = BeautifulSoup(response.text, "html.parser")
         assert detail.html["data-layout"] == layout
+        assert detail.h1.get_text(strip=True) == card.select_one(
+            ".race-articles-card-title"
+        ).get_text(strip=True)
         assert detail.select_one('link[rel="canonical"]')["href"] == (
             "https://mapilog.xyz" + detail_path
         )
@@ -79,6 +101,9 @@ def test_public_race_article_uses_database_content(archive_client):
         assert len(detail.select(".race-article-runners details:not([open])")) == 11
         horse_links = detail.select("#picks [data-article-horse-link]")
         assert len(horse_links) == 4
+        assert "silk-7" in horse_links[0].select_one(".silk-number")["class"]
+        assert detail.select_one("#horse-11 summary .silk-11")
+        assert detail.select_one(".race-article-model .silk-number")
         assert all(
             detail.select_one(link["href"] + " .race-article-facts") for link in horse_links
         )
@@ -113,6 +138,25 @@ def test_article_archive_contains_every_race_and_excludes_third_party_data(archi
     assert expected <= set(archive)
     dates = [section["id"] for section in index.select(".race-articles-day")]
     assert dates == sorted(dates, reverse=True)
+    friday_venues = index.select("#day-2026-11-27 .race-articles-venue")
+    friday_rounds = {
+        venue.h3.get_text(strip=True): [
+            heading.get_text(strip=True) for heading in venue.select(".race-articles-card-round")
+        ]
+        for venue in friday_venues
+    }
+    assert friday_rounds == {
+        "부산": [f"{n}R" for n in range(1, 11)],
+        "제주": [f"{n}R" for n in range(1, 8)],
+    }
+    review_card = index.select_one(f'a.race-articles-card[href="{review}"]')
+    assert review_card.select_one(".race-articles-card-round").get_text(strip=True) == "7~11R 복기"
+    assert review_card.select_one(".race-articles-card-title").get_text(strip=True) == (
+        "첫 코너의 자리와 직선의 역전"
+    )
+    assert review_card.find_parent("section").h3.get_text(strip=True) == "서울"
+    assert review_card.select_one(".race-articles-picks") is None
+    assert "글 보러가기" in review_card.select_one(".race-articles-card-cta").get_text()
 
     sitemap = client.get("/sitemaps/articles.xml")
     sitemap_root = ElementTree.fromstring(sitemap.content)
@@ -146,19 +190,74 @@ def test_publish_and_replace_without_restarting_the_web_app(article_database, mo
             publish_articles(session, articles)
         now += 21
         assert path in client.get("/articles").text
-        assert articles[slug]["title"] in client.get(path).text
+        assert "하이캔디의 첫발과 해담이의 첫 코너 자리" in client.get(path).text
         assert path in client.get("/sitemaps/articles.xml").text
 
-        revised = {slug: {**articles[slug], "title": "수정한 분석글 제목"}}
+        revised = {slug: {
+            **articles[slug],
+            "title": "수정한 분석글 제목",
+            "description": "수정한 분석글 설명",
+            "picks": [{"label": "관심마", "horses": [
+                {"number": number, "text": ""} for number in ("7", "8", "7", "5", "3", "1", "2")
+            ]}],
+        }}
         with pytest.raises(ValueError, match="--replace"), writer.begin() as session:
             publish_articles(session, revised)
-        assert articles[slug]["title"] in client.get(path).text
+        assert "하이캔디의 첫발과 해담이의 첫 코너 자리" in client.get(path).text
 
         with writer.begin() as session:
             publish_articles(session, revised, replace=True)
         now += 21
         assert revised[slug]["title"] in client.get(path).text
-        assert revised[slug]["title"] in client.get("/articles").text
+        archive = client.get("/articles").text
+        assert revised[slug]["description"] not in archive
+        index = BeautifulSoup(archive, "html.parser")
+        card = index.select_one(f'a.race-articles-card[href="{path}"]')
+        assert card.select_one(".race-articles-card-title").get_text(strip=True) == revised[slug][
+            "title"
+        ]
+        assert [pick["class"] for pick in card.select(".silk-number")] == [
+            ["silk-number", f"silk-{number}"] for number in (7, 8, 5, 3, 1)
+        ]
+
+
+def test_article_separates_total_training_and_jockey_sessions(article_database):
+    writer, reader = article_database
+    slug = "2026-11-29-seoul-1r"
+    race_day = date(2026, 11, 29)
+    with writer.begin() as session:
+        publish_articles(session, load_article_files([_SEED_DIR / f"{slug}.json"]))
+        race = Race(racecourse=Racecourse(kra_meet_code=1, code="seoul", name_ko="서울"),
+                    race_date_local=race_day, race_number=1, distance_m=1400)
+        ghost = Horse(kra_horse_id="ghost", name_ko="고스트불릿")
+        candle = Horse(kra_horse_id="candle", name_ko="캔들스스타")
+        rider = Jockey(kra_jockey_id="101", name_ko="루이스")
+        other = Jockey(kra_jockey_id="102", name_ko="조재로")
+        session.add_all([
+            RaceEntry(race=race, horse=ghost, jockey=rider, horse_number=9),
+            RaceEntry(race=race, horse=candle, jockey=other, horse_number=5),
+        ])
+        for horse, days_before, role, rider_id in (
+            (ghost, 28, "기수", "102"),
+            (ghost, 1, "조교사", "101"),
+            (ghost, 0, "기수", "101"),
+            (ghost, 29, "기수", "101"),
+            (candle, 1, "기수", "102"),
+        ):
+            session.add(HorseTraining(
+                horse=horse, meet_code=1,
+                training_date_local=race_day - timedelta(days=days_before),
+                rider_type=role, rider_id=rider_id, observed_at_ms=1,
+            ))
+
+    with TestClient(create_app(session_factory=reader)) as client:
+        detail = BeautifulSoup(client.get(f"/articles/{slug}").content, "html.parser")
+    ghost_training = detail.select_one("#horse-9 .race-article-training").get_text(" ", strip=True)
+    candle_training = detail.select_one("#horse-5 .race-article-training").get_text(" ", strip=True)
+    assert ghost_training == "전체 조교 2회 루이스 기수 직접 조교 0회 확인"
+    assert candle_training == "전체 조교 1회 조재로 기수 직접 조교 1회 확인"
+    assert detail.select_one("#horse-10 .race-article-training") is None
+    assert "기수 조교는 확인 0회" in detail.select_one("#horse-10 .race-article-facts").get_text()
 
 
 def test_reject_invalid_or_excluded_content_before_publishing(tmp_path):

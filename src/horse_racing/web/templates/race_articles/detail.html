@@ -2,6 +2,7 @@
 
 {% block title %}{{ article.race }} | {{ article.title }} | 마필로그 Mapilog{% endblock %}
 {% block meta_description %}{{ article.description }}{% endblock %}
+{% block body_class %}race-article-page{% endblock %}
 {% block article_head %}
 {% if article.runners %}
 <script src="{{ url_for('static', path='/js/race-article.js') }}?v=1" defer></script>
