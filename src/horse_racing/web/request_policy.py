@@ -69,7 +69,7 @@ def _category(path: str) -> str | None:
         return "detail"
     if path == "/horses/list":
         return "entity-list"
-    if path in {"/", "/api/race-follow"}:
+    if path in {"/", "/schedule", "/api/race-follow"}:
         return "dashboard"
     if path == "/api/calendar":
         return "calendar"
@@ -123,7 +123,7 @@ def _query_keys(path: str) -> frozenset[str] | None:
         return _ENTITY_KEYS
     if re.fullmatch(r"/racecourses/(seoul|jeju|busan|yeongcheon)/distances(?:/[^/]+)?", path):
         return _DISTANCE_KEYS
-    if path == "/":
+    if path in {"/", "/schedule"}:
         return _HOME_KEYS
     if path == "/m/analysis":
         return None  # legacy redirect preserves its original query parameters
@@ -244,7 +244,7 @@ def _validate(request: Request) -> Response | None:
         raw_id = params.get("race_id")
         if raw_id is not None and not _valid_positive_integer(raw_id):
             return _bad_request("race_id 값이 올바르지 않습니다.")
-    elif path == "/":
+    elif path in {"/", "/schedule"}:
         raw_meet = params.get("meet", "")
         if raw_meet and (not raw_meet.isascii() or raw_meet not in {"1", "2", "3", "4"}):
             return _bad_request("경마장 값은 1부터 4까지 지정해 주세요.")

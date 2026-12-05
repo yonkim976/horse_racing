@@ -320,10 +320,10 @@ def test_home_reuses_calendar_index_and_fetches_only_requested_month(
     phone = {"user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)"}
 
     with TestClient(_app_module.create_app(session_factory=session_factory)) as client:
-        default_home = client.get("/")
-        august_home = client.get("/?date=2026-08-21")
-        september_home = client.get("/?date=2026-09-20")
-        mobile_home = client.get("/?date=2026-08-21", headers=phone)
+        default_home = client.get("/schedule")
+        august_home = client.get("/schedule?date=2026-08-21")
+        september_home = client.get("/schedule?date=2026-09-20")
+        mobile_home = client.get("/schedule?date=2026-08-21", headers=phone)
         august_api = client.get("/api/calendar?month=2026-08")
         invalid_month = client.get("/api/calendar?month=2026-13")
         repeated_month = client.get(
@@ -336,7 +336,7 @@ def test_home_reuses_calendar_index_and_fetches_only_requested_month(
     assert mobile_home.status_code == 200
     assert 'class="mobile-app mobile-home"' in mobile_home.text
     assert "data-easy-toggle" in mobile_home.text
-    assert "dashboard.js?v=37" in mobile_home.text
+    assert "dashboard.js?v=38" in mobile_home.text
 
     calendar_script = re.search(
         r'<script id="race-calendar-data"[^>]*>(.*?)</script>',
@@ -383,14 +383,15 @@ def test_explicit_layout_home_responses_cache_by_view_and_set_cookies_per_reques
     def session_factory() -> Session:
         return Session(engine, expire_on_commit=False)
 
-    original_loader = _app_module.load_dashboard
-    rendered_layouts: list[bool] = []
+    original_loader = _app_module.load_home_data
+    render_count = 0
 
     def counted_loader(session: Session, **kwargs):
-        rendered_layouts.append(kwargs["mobile_view"])
+        nonlocal render_count
+        render_count += 1
         return original_loader(session, **kwargs)
 
-    monkeypatch.setattr(_app_module, "load_dashboard", counted_loader)
+    monkeypatch.setattr(_app_module, "load_home_data", counted_loader)
     phone = {"user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)"}
 
     with TestClient(_app_module.create_app(session_factory=session_factory)) as client:
@@ -455,5 +456,5 @@ def test_explicit_layout_home_responses_cache_by_view_and_set_cookies_per_reques
     # Mobile, desktop, and automatic mobile each use a separate internal key;
     # repeated requests hit the local response cache. Authorization and an
     # unrelated cookie continue to bypass that cache.
-    assert rendered_layouts == [True, False, True, True, True, True, True]
+    assert render_count == 7
     engine.dispose()

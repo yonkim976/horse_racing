@@ -38,10 +38,10 @@
     <link rel="stylesheet" href="{{ url_for('static', path='/css/insights.css') }}?v=3">
     <link rel="stylesheet" href="{{ url_for('static', path='/css/site-footer.css') }}?v=3">
     <script src="{{ url_for('static', path='/js/venue-slider.js') }}?v=3" defer></script>
-    <script src="{{ url_for('static', path='/js/dashboard.js') }}?v=42" defer></script>
+    <script src="{{ url_for('static', path='/js/dashboard.js') }}?v=43" defer></script>
     <script src="{{ url_for('static', path='/js/insights.js') }}?v=1" defer></script>
     {% block extra_head %}{% endblock %}
-    <link rel="stylesheet" href="{{ url_for('static', path='/css/desktop-readability.css') }}?v=31">
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/desktop-readability.css') }}?v=32">
   </head>
   <body class="{% block body_class %}{% endblock %}">
     {% include "_gtm_body.html" %}
@@ -54,21 +54,10 @@
           <img class="brand-wordmark brand-logo-white" src="{{ url_for('static', path='/images/brand/mapilog-wordmark-white.svg') }}" alt="" aria-hidden="true">
         </a>
         <nav class="site-nav" aria-label="주요 메뉴">
-          <a href="/" class="{% if active_nav == 'races' %}active{% endif %}">경주</a>
-          <a href="{{ analysis_nav_href|default('/analysis') }}" data-analysis-nav class="{% if active_nav == 'analysis' %}active{% endif %}">경주 분석</a>
+          <a href="/"{% if active_nav == 'home' %} class="active" aria-current="page"{% endif %}>홈</a>
+          <a href="/analysis"{% if active_nav == 'analysis' %} class="active" aria-current="page"{% endif %}>경주 예측</a>
           <a href="/articles"{% if active_nav == 'articles' %} class="active" aria-current="page"{% endif %}>분석글</a>
-          <a href="/racecourses/seoul/distances" class="{% if active_nav == 'distances' %}active{% endif %}">거리별 분석</a>
-          <details class="site-nav-dropdown" data-entity-nav>
-            <summary class="{% if active_nav in ['horses', 'jockeys', 'trainers', 'owners'] %}active{% endif %}">
-              말·관계자
-              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
-            </summary>
-            <div class="site-nav-menu">
-              {% for key, label in [('horses', '말 정보'), ('jockeys', '기수 정보'), ('trainers', '조교사 정보'), ('owners', '마주 정보')] %}
-              <a href="/{{ key }}" class="{% if active_nav == key %}active{% endif %}" {% if active_nav == key %}aria-current="page"{% endif %}>{{ label }}</a>
-              {% endfor %}
-            </div>
-          </details>
+          <a href="/schedule"{% if active_nav in ['races', 'distances', 'horses', 'jockeys', 'trainers', 'owners'] %} class="active" aria-current="{{ 'page' if request.url.path in ['/', '/schedule'] else 'location' }}"{% endif %}>일정·기록</a>
         </nav>
         <div class="header-actions">
           {% with feedback_launcher_in_header = true %}

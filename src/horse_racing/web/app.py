@@ -10,7 +10,7 @@ import random
 import re
 from collections.abc import Callable
 from dataclasses import asdict
-from datetime import date
+from datetime import date, timedelta
 from io import StringIO
 from pathlib import Path
 from threading import Lock
@@ -58,6 +58,7 @@ from horse_racing.web.entities import (
 )
 from horse_racing.web.feedback import create_feedback_router
 from horse_racing.web.formatting import now_seoul_ms, today_seoul
+from horse_racing.web.home_page import load_home_data
 from horse_racing.web.horse_directory import GRADE_LABELS as HORSE_GRADE_LABELS
 from horse_racing.web.horse_directory import ORIGIN_LABELS
 from horse_racing.web.insights import load_forecast_page
@@ -109,6 +110,7 @@ _PUBLIC_CONTACT_EMAIL_RE = re.compile(
 )
 _SITEMAP_PATHS = (
     "/",
+    "/schedule",
     "/guide",
     "/analysis",
     "/articles",
@@ -146,6 +148,7 @@ _CRAWLER_REQUESTS_PER_BURST = 10
 _TRUSTED_PROXY_CIDRS = parse_trusted_proxy_cidrs(os.getenv("TRUSTED_PROXY_CIDRS"))
 _MAX_RESPONSE_BYTES = 2 * 1024 * 1024
 _MAX_RESPONSE_CACHE_ENTRY_BYTES = 512 * 1024
+_RESPONSE_CACHE_TTL_SECONDS = 20.0
 _ORIGIN_TOKEN_HEADER = "x-mapilog-origin-token"
 _ORIGIN_CLIENT_IP_HEADERS = frozenset({"cf-connecting-ip", "x-mapilog-client-ip"})
 
@@ -161,7 +164,7 @@ def _diagnostic_path(path: str) -> str:
     """Keep logs low-cardinality and omit user supplied identifiers."""
     if path.startswith("/articles/"):
         return "/articles/{slug}"
-    if path in {"/", "/analysis", "/m/analysis", "/forecast", "/validation",
+    if path in {"/", "/schedule", "/analysis", "/m/analysis", "/forecast", "/validation",
                 "/api/analysis/export.csv", "/predictions", "/api/predictions",
                 "/data-status", "/api/calendar", "/articles", "/robots.txt",
                 "/health", "/health/ready"}:
@@ -221,7 +224,7 @@ def _client_rate_key(request: Request) -> str:
 
 def _layout_aware_request(request: Request) -> bool:
     path = request.url.path
-    return path in {"/", "/analysis", "/articles", "/guide", "/privacy"} or bool(
+    return path in {"/", "/schedule", "/analysis", "/articles", "/guide", "/privacy"} or bool(
         re.fullmatch(r"/(?:races|articles)/[^/]+", path)
     )
 
@@ -630,7 +633,7 @@ def create_app(
             ))
 
         cacheable = request.method == "GET" and (
-            path in {"/", "/m", "/analysis", "/m/analysis", "/articles"}
+            path in {"/", "/schedule", "/m", "/analysis", "/m/analysis", "/articles"}
             or path == "/api/calendar"
             or path.startswith(("/races/", "/articles/"))
             or path == "/sitemap-index.xml"
@@ -779,7 +782,8 @@ def create_app(
             ):
                 headers = dict(response.headers)
                 cache_value = (response.status_code, headers, body)
-                response_cache.set(response_key, cache_value, ttl=20.0)
+                ttl = getattr(request.state, "response_cache_ttl", _RESPONSE_CACHE_TTL_SECONDS)
+                response_cache.set(response_key, cache_value, ttl=ttl)
                 response = Response(content=body, status_code=response.status_code, headers=headers)
             else:
                 raw_headers = [
@@ -977,6 +981,27 @@ def create_app(
     def race_articles(request: Request) -> HTMLResponse:
         with session_factory() as session:
             articles = load_article_summaries(session, include_picks=True)
+        today = today_seoul()
+        friday = today + timedelta(days=4 - today.weekday())
+        weekdays = (
+            ("금요일", ("부산", "제주")),
+            ("토요일", ("서울", "제주")),
+            ("일요일", ("서울", "영천")),
+        )
+        weekend = [
+            {"day": friday + timedelta(days=offset), "label": label, "venues": venues}
+            for offset, (label, venues) in enumerate(weekdays)
+        ]
+        article_dates = {article["date"] for article in articles if article["date"]}
+        weekend_dates = [tab["day"].isoformat() for tab in weekend]
+        published_weekend = [day for day in weekend_dates if day in article_dates]
+        published_to_date = [day for day in published_weekend if day <= today.isoformat()]
+        if published_to_date:
+            default_day = published_to_date[-1]
+        elif published_weekend:
+            default_day = published_weekend[0]
+        else:
+            default_day = max(today, friday).isoformat()
         return templates.TemplateResponse(
             request=request,
             name="race_articles/index.html",
@@ -984,6 +1009,10 @@ def create_app(
                 "active_nav": "articles",
                 "mobile_view": _is_mobile_request(request),
                 "articles": articles,
+                "weekend": weekend,
+                "article_days": sorted(article_dates.union(weekend_dates), reverse=True),
+                "archive_days": sorted(day for day in article_dates if day < friday.isoformat()),
+                "default_day": default_day,
             },
             headers={"Cache-Control": "private, no-cache"},
         )
@@ -1024,7 +1053,7 @@ def create_app(
             },
         )
 
-    @app.get("/", response_class=HTMLResponse, response_model=None)
+    @app.get("/schedule", response_class=HTMLResponse)
     def dashboard(
         request: Request,
         race_date: Annotated[date | None, Query(alias="date")] = None,
@@ -1044,6 +1073,7 @@ def create_app(
                 selected_trial_id=trial_id,
                 mobile_view=mobile_view,
                 calendar_index=calendar_index,
+                home_path=request.url.path,
             )
         return templates.TemplateResponse(
             request=request,
@@ -1051,9 +1081,33 @@ def create_app(
             context={
                 "active_nav": "races",
                 "dashboard": data,
-                "analysis_nav_href": (
-                    data.selected_race.analysis_href if data.selected_race else "/analysis"
-                ),
+            },
+        )
+
+    @app.get("/", response_class=HTMLResponse)
+    def home(
+        request: Request,
+        race_date: Annotated[date | None, Query(alias="date")] = None,
+        meet: Annotated[str | None, Query()] = None,
+        race_id: Annotated[int | None, Query()] = None,
+        trial_id: Annotated[int | None, Query()] = None,
+    ) -> HTMLResponse:
+        if race_date is not None or meet or race_id is not None or trial_id is not None:
+            return dashboard(request, race_date, meet, race_id, trial_id)
+
+        with session_factory() as session:
+            data = load_home_data(session, today=today_seoul(), now_ms=now_seoul_ms())
+        if data.next_change_ms is not None:
+            request.state.response_cache_ttl = max(0, min(
+                _RESPONSE_CACHE_TTL_SECONDS, (data.next_change_ms - now_seoul_ms()) / 1000,
+            ))
+        return templates.TemplateResponse(
+            request=request,
+            name="home_dashboard.html",
+            context={
+                "active_nav": "home",
+                "mobile_view": _is_mobile_request(request),
+                "home": data,
             },
         )
 
@@ -1101,7 +1155,7 @@ def create_app(
 
     @app.get("/m", response_class=HTMLResponse)
     def legacy_mobile_dashboard(request: Request) -> RedirectResponse:
-        return _permanent_redirect(_legacy_mobile_target(request, "/"))
+        return _permanent_redirect(_legacy_mobile_target(request, "/schedule"))
 
     @app.get("/races/{race_id}", response_class=HTMLResponse)
     def race_detail(request: Request, race_id: int) -> HTMLResponse:
@@ -1138,10 +1192,6 @@ def create_app(
                 "active_nav": "races",
                 "page": page,
                 "article_href": article_href,
-                "analysis_nav_href": (
-                    f"/analysis?date={page.date_iso}&meet={page.meet_code}"
-                    f"&race_id={page.id}&tab=forecast"
-                ),
             },
         )
 
@@ -1434,7 +1484,7 @@ def create_app(
             headers={"X-Analysis-Fragment": "workspace"} if fragment else None,
             context={
                 "layout": "_analysis_fragment_base.html" if fragment else layout,
-                "active_nav": "analysis",
+                "active_nav": "races" if link_race_article else "analysis",
                 "analysis_tab": analysis_tab,
                 "page": page,
                 "article_href": article_href,

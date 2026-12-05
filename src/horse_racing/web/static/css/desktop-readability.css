@@ -617,6 +617,7 @@ html[data-layout="desktop"][data-theme] body
   a[href]:not(:where(.brand, .detail-link, .button-primary, .race-video-button)):is(:hover, :focus-visible)
   :is(span, strong, small, b, em, time):not(:where(
     [class*="silk-"], .silk-number, .ra-stone, .runner-number,
+    .race-articles-dates a[aria-selected="true"] time,
     .status, .horse-status-badge, .source-kind, .event-type,
     .equipment-added, .equipment-removed, .trial-judgement,
     .trial-pass-text, .trial-fail-text, .placing, .benchmark-status

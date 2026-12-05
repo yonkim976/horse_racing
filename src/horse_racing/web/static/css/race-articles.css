@@ -32,36 +32,141 @@ html[data-layout="desktop"] .race-article-page .race-article { width: 100%; }
   gap: 12px;
 }
 
+.race-articles-date-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+
 .race-articles-dates {
   display: flex;
+  flex: 1 1 auto;
   gap: 4px;
-  margin-top: 16px;
   padding: 4px;
-  overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface-1);
-  scrollbar-width: thin;
 }
 
 .race-articles-dates a {
   display: inline-flex;
-  flex: 0 0 auto;
+  flex: 1 1 0;
   align-items: center;
+  justify-content: center;
+  gap: 6px;
   min-height: 40px;
-  padding: 6px 14px;
+  padding: 5px 8px;
   border-radius: var(--radius-sm);
   color: var(--muted);
   font-weight: 650;
   white-space: nowrap;
 }
 
+.race-articles-weekday,
+.race-articles-tab-regions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.race-articles-region-badge {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 18px;
+  block-size: 18px;
+  border: 1px solid color-mix(in srgb, var(--article-venue-color) 30%, var(--surface-1));
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--article-venue-color) 14%, var(--surface-1));
+  color: color-mix(in srgb, var(--article-venue-color) 58%, var(--ink-strong));
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 1;
+  text-decoration: none;
+}
+
+.race-articles-dates time {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+
 .race-articles-dates a:hover { background: var(--row-hover); }
 .race-articles-dates a[aria-selected="true"] {
+  --desktop-link-hover: var(--ink-strong);
+  background: var(--accent-soft);
+  color: var(--ink-strong);
+}
+
+.race-articles-dates a[aria-selected="true"] time {
+  background: color-mix(in srgb, var(--gold) 15%, var(--surface-1));
+  color: color-mix(in srgb, var(--gold) 68%, var(--ink-strong));
+}
+
+.race-articles-dates a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.race-articles-archive-button,
+.race-articles-empty-day button {
+  min-height: 42px;
+  padding: 7px 12px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-sm);
   background: var(--accent-soft);
   color: var(--accent-strong);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 750;
+  white-space: nowrap;
+  cursor: pointer;
 }
-.race-articles-dates a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.race-articles-calendar .calendar-heading { margin-bottom: 12px; }
+
+.race-articles-calendar-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+
+.race-articles-calendar-controls select {
+  padding: 7px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  color: var(--ink);
+  font: inherit;
+}
+
+.race-articles-calendar p.race-articles-calendar-note {
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.race-articles-empty-day {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  color: var(--muted);
+}
+
+[data-layout="mobile"] .race-articles-date-toolbar { flex-wrap: wrap; gap: 7px; }
+[data-layout="mobile"] .race-articles-dates a {
+  flex-direction: column;
+  gap: 1px;
+  padding-inline: 4px;
+  font-size: 13px;
+}
 
 .race-articles-day {
   margin-top: 28px;
@@ -84,10 +189,10 @@ html[data-layout="desktop"] .race-article-page .race-article { width: 100%; }
 
 .race-articles-venue:only-child { grid-column: 1 / -1; }
 
-.race-articles-venue[data-racecourse="서울"] { --article-venue-color: #0ea5e9; }
-.race-articles-venue[data-racecourse="제주"] { --article-venue-color: #ef5947; }
-.race-articles-venue[data-racecourse="부산"] { --article-venue-color: #10b981; }
-.race-articles-venue[data-racecourse="영천"] { --article-venue-color: #7a60b7; }
+.race-articles [data-racecourse="서울"] { --article-venue-color: #0ea5e9; }
+.race-articles [data-racecourse="제주"] { --article-venue-color: #ef5947; }
+.race-articles [data-racecourse="부산"] { --article-venue-color: #10b981; }
+.race-articles [data-racecourse="영천"] { --article-venue-color: #7a60b7; }
 
 .race-articles-venue > h3 {
   margin: 0 0 12px;

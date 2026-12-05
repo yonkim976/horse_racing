@@ -31,6 +31,7 @@ from horse_racing.db.models import (
     PredictionRun,
     PredictionSettlement,
     Race,
+    RaceArticle,
     Racecourse,
     RaceEntry,
     RaceResult,
@@ -799,11 +800,11 @@ def test_dashboard_renders_schedule_and_result(tmp_path: Path) -> None:
     app = create_app(seeded_session(tmp_path))
 
     with TestClient(app) as client:
-        response = client.get("/?date=2026-08-21&meet=2")
+        response = client.get("/schedule?date=2026-08-21&meet=2")
 
     assert response.status_code == 200
-    assert "<title>마필로그 | Mapilog 경마 분석 및 예측</title>" in response.text
-    assert 'property="og:title" content="마필로그 | Mapilog 경마 분석 및 예측"' in response.text
+    assert "<title>경주 일정과 결과 | 마필로그</title>" in response.text
+    assert 'property="og:title" content="경주 일정과 결과 | 마필로그"' in response.text
     assert 'property="og:site_name" content="마필로그 Mapilog"' in response.text
     assert (
         'property="og:description" content="한국 경마 일정과 결과를 확인하고 '
@@ -841,6 +842,55 @@ def test_dashboard_renders_schedule_and_result(tmp_path: Path) -> None:
     assert "출전제외" in response.text
     assert "제6등급" in response.text
     assert "silk-1" in response.text
+
+
+def test_home_lists_upcoming_races_and_article_recommendations(tmp_path: Path, monkeypatch) -> None:
+    factory = seeded_session(tmp_path)
+    day = date(2026, 8, 21)
+    with factory() as session:
+        for number, minute in enumerate((0, 10, 20, 30, 40, 50), start=7):
+            session.add(Race(
+                racecourse_id=1, race_date_local=day, race_number=number,
+                scheduled_at_ms=_seoul_ms(14, minute), distance_m=1000,
+                grade="제6등급", field_size=10, status="scheduled",
+            ))
+        session.add(RaceArticle(
+            slug="2026-08-21-jeju-7r", race_date=day,
+            content={
+                "date": str(day), "race": "제주 7R", "title": "제주 7R 전개 분석",
+                "description": "초반 자리싸움이 관건입니다.",
+                "picks": [{"horses": [{"number": number} for number in "352461"]}],
+                "runners": {number: {"name": f"추천 {number}번마"} for number in "123456"},
+            },
+        ))
+        session.commit()
+
+    now_ms = _seoul_ms(14) + 59_000
+    monkeypatch.setattr("horse_racing.web.app.today_seoul", lambda: day)
+    monkeypatch.setattr("horse_racing.web.app.now_seoul_ms", lambda: now_ms)
+    with TestClient(create_app(factory)) as client:
+        desktop = client.get("/")
+        now_ms += 1_000
+        mobile = client.get("/", headers=PHONE_HEADERS)
+
+    assert desktop.status_code == mobile.status_code == 200
+    assert "<h2>제주 7R</h2>" in desktop.text
+    assert 'href="/analysis?date=2026-08-21&amp;meet=2&amp;race_id=' in desktop.text
+    assert 'href="/articles/2026-08-21-jeju-7r">분석글 읽기' in desktop.text
+    assert 'href="/schedule?date=2026-08-21">전체 일정' in desktop.text
+    assert '<span class="home-race-count">5경주</span>' in desktop.text
+    assert '<span class="home-race-more-closed">2경주 더 보기</span>' in desktop.text
+    extra_races = desktop.text.split('<details class="home-race-more">', 1)[1]
+    assert "제주 12경주 예측 보기" in extra_races
+    assert 'data-layout="mobile"' in mobile.text
+    assert "<h2>제주 8R</h2>" in mobile.text
+    assert ">분석글 읽기<" not in mobile.text
+    assert '<span class="home-race-more-closed">1경주 더 보기</span>' in mobile.text
+    for response in (desktop, mobile):
+        picks = response.text.split('class="home-story-picks"', 1)[1].split("</ul>", 1)[0]
+        assert re.findall(r'class="silk-number silk-(\d+)"', picks) == list("35246")
+        assert "추천 3번마" in picks
+        assert "추천 1번마" not in picks
 
 
 def test_scheduled_entry_table_has_preview_columns_and_completed_table_keeps_results(
@@ -1106,7 +1156,7 @@ def test_race_detail_page_shows_results_and_sections(tmp_path: Path) -> None:
     assert 'data-course-explorer data-distance="900"' in response.text
     assert 'class="course-record-layout"' not in response.text
     assert 'class="course-method"' not in response.text
-    assert "제주 경주로 · 900m 주행 경로" in response.text
+    assert 'role="group" aria-label="제주 900m 주행 경로와 측정 지점"' in response.text
     assert "출전마 및 결과" in response.text
     assert "구간기록 · 전개" in response.text
     assert 'aria-label="전개 구간 경주로 위치"' in response.text
@@ -2034,7 +2084,7 @@ def test_layout_cookie_overrides_user_agent(tmp_path: Path) -> None:
         desktop = client.get("/", headers={**PHONE_HEADERS, "cookie": "hr-layout=desktop"})
 
     assert 'data-layout="mobile"' in mobile.text
-    assert 'class="mobile-app mobile-home"' in mobile.text
+    assert 'class="mobile-app home-dashboard"' in mobile.text
     assert 'data-layout="desktop"' in desktop.text
     assert "mobile-app" not in desktop.text
     assert mobile.headers["cache-control"] == "private, no-store"
@@ -2091,8 +2141,8 @@ def test_mobile_home_lists_races_without_desktop_chrome_copy(tmp_path: Path) -> 
     app = create_app(seeded_session(tmp_path))
 
     with TestClient(app) as client:
-        page = client.get("/?date=2026-08-21&meet=2", headers=PHONE_HEADERS)
-        desktop = client.get("/?date=2026-08-21&meet=2")
+        page = client.get("/schedule?date=2026-08-21&meet=2", headers=PHONE_HEADERS)
+        desktop = client.get("/schedule?date=2026-08-21&meet=2")
         css = client.get("/static/css/mobile.css")
         trials = client.get("/?date=2026-08-13&meet=2", headers=PHONE_HEADERS)
         mobile = client.get(
@@ -2107,15 +2157,15 @@ def test_mobile_home_lists_races_without_desktop_chrome_copy(tmp_path: Path) -> 
         '<meta name="naver-site-verification" '
         'content="a71202c329d9767a2c3589e8637e278720be227f">'
     ) in page.text
-    assert '<link rel="canonical" href="https://mapilog.xyz/">' in page.text
-    assert "mobile.css?v=84" in page.text
+    assert '<link rel="canonical" href="https://mapilog.xyz/schedule">' in page.text
+    assert "mobile.css?v=85" in page.text
     assert 'data-easy-toggle' in page.text
     assert "큰글씨 모드" in page.text
     assert "mapilog-favicon-final.svg" in page.text
     assert "mapilog-favicon.png" in page.text
-    assert "<title>마필로그 | Mapilog 경마 분석 및 예측</title>" in page.text
-    assert 'property="og:title" content="마필로그 | Mapilog 경마 분석 및 예측"' in page.text
-    assert 'aria-label="Mapilog 경주 목록 홈"' in page.text
+    assert "<title>경주 일정과 결과 | 마필로그</title>" in page.text
+    assert 'property="og:title" content="경주 일정과 결과 | 마필로그"' in page.text
+    assert 'aria-label="마필로그 홈"' in page.text
     assert 'class="mobile-beta-badge">BETA<' in page.text
     assert "mapilog-wordmark-color.svg" in page.text
     assert "mapilog-wordmark-white.svg" in page.text
@@ -2157,13 +2207,16 @@ def test_mobile_home_lists_races_without_desktop_chrome_copy(tmp_path: Path) -> 
     assert ">제주<" in page.text
     assert "position: sticky" in css.text
     assert 'data-mobile-menu' not in page.text
-    assert "경주 분석" in page.text
+    assert "경주 예측" in page.text
     tabbar = page.text.split('class="mobile-tabbar"', 1)[1].split("</nav>", 1)[0]
     assert 'href="/"' in tabbar
     assert 'href="/analysis"' in tabbar
-    assert "더비온" in tabbar
-    assert "data-open-derbyon" in tabbar
-    assert "m.kra.co.kr/comp/view/kraAppList.do" in tabbar
+    assert 'href="/articles"' in tabbar
+    assert 'href="/schedule"' in tabbar
+    records = page.text.split('aria-label="기록 바로가기">', 1)[1].split("</nav>", 1)[0]
+    assert "더비온" in records
+    assert "data-open-derbyon" in records
+    assert "m.kra.co.kr/comp/view/kraAppList.do" in records
     assert 'href="/forecast"' not in tabbar
     assert 'href="/validation"' not in tabbar
     assert "주행심사 · 예측 대상 제외" in trials.text
@@ -2229,7 +2282,8 @@ def test_phones_render_equivalent_mobile_pages_on_canonical_urls(
 
     with TestClient(app) as client:
         for path in (
-            "/?date=2026-08-21&meet=2",
+            "/",
+            "/schedule?date=2026-08-21&meet=2",
             "/analysis?race_id=1",
             "/races/1",
         ):
@@ -2237,7 +2291,7 @@ def test_phones_render_equivalent_mobile_pages_on_canonical_urls(
             assert response.status_code == 200, path
             assert 'class="mobile-app ' in response.text
             assert "dashboard.css?v=78" in response.text
-            assert "mobile.css?v=84" in response.text
+            assert "mobile.css?v=85" in response.text
             assert {part.strip().lower() for part in response.headers["vary"].split(",")} == {
                 "user-agent", "accept-encoding"
             }
@@ -2265,7 +2319,7 @@ def test_phones_render_equivalent_mobile_pages_on_canonical_urls(
             "/m/analysis?race_id=1&entry=1", headers=headers, follow_redirects=False
         )
         assert legacy_home.status_code == 301
-        assert legacy_home.headers["location"] == "/?date=2026-08-21"
+        assert legacy_home.headers["location"] == "/schedule?date=2026-08-21"
         assert legacy_analysis.status_code == 301
         assert legacy_analysis.headers["location"] == "/races/1#entry-1"
         assert legacy_analysis.headers["cache-control"] == "public, max-age=3600"
@@ -2290,7 +2344,8 @@ def test_tablets_keep_desktop_pages_while_android_phones_use_mobile(tmp_path: Pa
         for user_agent in user_agents:
             response = client.get("/", headers={"user-agent": user_agent}, follow_redirects=False)
             assert response.status_code == 200
-            assert "RACE CALENDAR" in response.text
+            assert 'data-layout="desktop"' in response.text
+            assert "다가오는 경주" in response.text
 
         phone = client.get(
             "/",
@@ -2300,7 +2355,7 @@ def test_tablets_keep_desktop_pages_while_android_phones_use_mobile(tmp_path: Pa
             follow_redirects=False,
         )
         assert phone.status_code == 200
-        assert 'class="mobile-app mobile-home"' in phone.text
+        assert 'class="mobile-app home-dashboard"' in phone.text
         assert {part.strip().lower() for part in phone.headers["vary"].split(",")} == {
             "user-agent", "accept-encoding"
         }
@@ -2723,7 +2778,7 @@ def test_mobile_puts_current_race_first_on_today(tmp_path: Path, monkeypatch) ->
     app = create_app(factory)
     with TestClient(app) as client:
         page = client.get("/?date=2026-08-21", headers=PHONE_HEADERS)
-        default_home = client.get("/", headers=PHONE_HEADERS)
+        default_home = client.get("/schedule", headers=PHONE_HEADERS)
 
     first_round = page.text.split('class="mobile-round is-current"', 1)[1]
     current_round = first_round.split('class="mobile-round"', 1)[0]
@@ -2933,7 +2988,7 @@ def test_mobile_defaults_to_today_not_latest_card(tmp_path: Path, monkeypatch) -
     monkeypatch.setattr("horse_racing.web.dashboard.now_seoul_ms", lambda: _seoul_ms(9, 0))
     app = create_app(factory)
     with TestClient(app) as client:
-        page = client.get("/", headers=PHONE_HEADERS)
+        page = client.get("/schedule", headers=PHONE_HEADERS)
 
     assert "8월 21일" in page.text
     assert "바람의별" in page.text

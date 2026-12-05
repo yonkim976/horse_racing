@@ -176,6 +176,35 @@ def test_article_archive_contains_every_race_and_excludes_third_party_data(archi
         assert all(detail.select_one(link["href"] + " summary") for link in picks), path
 
 
+def test_article_weekend_tabs_include_unpublished_days_and_keep_archive_links(
+    archive_client, monkeypatch,
+):
+    monkeypatch.setattr("horse_racing.web.app.today_seoul", lambda: date(2026, 12, 2))
+    response = archive_client.get("/articles")
+    assert response.status_code == 200
+    page = BeautifulSoup(response.content, "html.parser")
+    tabs = page.select_one("[data-article-date-tabs]")
+    assert tabs["data-default-day"] == "2026-12-04"
+    assert [(link.strong.text, link["href"]) for link in tabs.select("a")] == [
+        ("금요일", "#day-2026-12-04"),
+        ("토요일", "#day-2026-12-05"),
+        ("일요일", "#day-2026-12-06"),
+    ]
+    assert [
+        [(badge.text, badge["data-racecourse"]) for badge in link.select("abbr")]
+        for link in tabs.select("a")
+    ] == [
+        [("부", "부산"), ("제", "제주")],
+        [("서", "서울"), ("제", "제주")],
+        [("서", "서울"), ("영", "영천")],
+    ]
+    assert len(page.select(".race-articles-empty-day")) == 3
+    assert json.loads(page.select_one("#article-archive-dates").string) == [
+        "2026-11-22", "2026-11-27", "2026-11-28", "2026-11-29",
+    ]
+    assert page.select_one("#day-2026-11-27 .race-articles-card")
+
+
 def test_article_publication_metadata_on_desktop_mobile_and_sitemap(article_database):
     writer, reader = article_database
     slug = "2026-11-29-seoul-1r"

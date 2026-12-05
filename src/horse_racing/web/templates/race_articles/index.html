@@ -3,25 +3,61 @@
 {% block title %}분석글 | 마필로그 Mapilog{% endblock %}
 {% block meta_description %}마필로그의 경주별 예상 전개와 관심마, 경주 후 복기를 읽어보세요.{% endblock %}
 {% block article_head %}
-<script src="{{ url_for('static', path='/js/race-article-dates.js') }}?v=3" defer></script>
+<script src="{{ url_for('static', path='/js/race-article-dates.js') }}?v=4" defer></script>
 {% endblock %}
 
 {% block content %}
 <section class="race-articles" aria-labelledby="race-articles-title">
   <h1 id="race-articles-title">분석글</h1>
-  {% set days = articles|groupby("date")|reverse|list %}
-  {% if not days %}<p>등록된 분석글이 없습니다.</p>{% endif %}
-  {% if days %}
-  <nav class="race-articles-dates" aria-label="경주일별 분석글" data-article-date-tabs>
-    <a href="#article-days" id="article-tab-all">전체</a>
-    {% for date, day_articles in days %}
-    <a href="#day-{{ date }}" id="article-tab-{{ date }}"><time datetime="{{ date }}">{{ day_articles[0].date_label }}</time></a>
-    {% endfor %}
-  </nav>
+  <div class="race-articles-date-toolbar">
+    <nav class="race-articles-dates" aria-label="이번 주 분석글" data-article-date-tabs data-default-day="{{ default_day }}">
+      {% for tab in weekend %}
+      <a href="#day-{{ tab.day }}" id="article-tab-{{ tab.day }}">
+        <span class="race-articles-weekday">
+          <span class="race-articles-tab-regions" role="img" aria-label="{{ tab.venues|join(', ') }}">
+            {% for venue in tab.venues %}
+            <abbr class="race-articles-region-badge" data-racecourse="{{ venue }}" title="{{ venue }}" aria-hidden="true">{{ venue[0] }}</abbr>
+            {% endfor %}
+          </span>
+          <strong>{{ tab.label }}</strong>
+        </span>
+        <time datetime="{{ tab.day }}">{{ tab.day.month }}.{{ '%02d'|format(tab.day.day) }}</time>
+      </a>
+      {% endfor %}
+    </nav>
+    {% if archive_days %}
+    <button class="race-articles-archive-button" type="button" aria-haspopup="dialog"
+      aria-controls="article-archive-calendar" data-article-archive-open hidden>이전 글 달력</button>
+    {% endif %}
+  </div>
+  {% if archive_days %}
+  <dialog class="calendar-modal race-articles-calendar" id="article-archive-calendar" aria-labelledby="article-calendar-title">
+    <div class="calendar-dialog">
+      <div class="calendar-heading">
+        <h2 id="article-calendar-title">이전 분석글 날짜 선택</h2>
+        <form method="dialog">
+          <button class="calendar-close" type="submit" aria-label="달력 닫기">×</button>
+        </form>
+      </div>
+      <div class="race-articles-calendar-controls">
+        <label for="article-calendar-month">연월</label>
+        <select id="article-calendar-month" autofocus></select>
+      </div>
+      <div class="calendar-weekdays" aria-hidden="true">
+        <span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span><span>일</span>
+      </div>
+      <div class="calendar-grid" data-article-calendar-grid></div>
+      <p class="race-articles-calendar-note">분석글이 있는 날짜만 선택할 수 있습니다.</p>
+    </div>
+  </dialog>
+  {% endif %}
+  {% set by_day = dict(articles|groupby('date')) %}
   <div id="article-days">
-    {% for date, day_articles in days %}
+    {% for date in article_days %}
+    {% set day_articles = by_day.get(date, []) %}
     <section class="race-articles-day" id="day-{{ date }}" aria-labelledby="heading-{{ date }}">
-      <h2 id="heading-{{ date }}"><time datetime="{{ date }}">{{ day_articles[0].date_label }}</time></h2>
+      <h2 id="heading-{{ date }}"><time datetime="{{ date }}">{{ day_articles[0].date_label if day_articles else date|replace('-', '.') }}</time></h2>
+      {% if day_articles %}
       <div class="race-articles-venues">
         {% for venue, venue_articles in day_articles|groupby('venue') %}
         {% set venue_heading = 'venue-' ~ date ~ '-' ~ loop.index %}
@@ -56,9 +92,17 @@
         </section>
         {% endfor %}
       </div>
+      {% else %}
+      <div class="race-articles-empty-day">
+        <p>이 날짜에 발행된 분석글이 아직 없습니다.</p>
+        {% if archive_days %}
+        <button type="button" data-article-archive-open hidden>이전 글 달력 보기 <span aria-hidden="true">→</span></button>
+        {% endif %}
+      </div>
+      {% endif %}
     </section>
     {% endfor %}
   </div>
-  {% endif %}
+  <script id="article-archive-dates" type="application/json">{{ archive_days|tojson }}</script>
 </section>
 {% endblock %}

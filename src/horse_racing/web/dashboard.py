@@ -374,7 +374,10 @@ def load_dashboard(
     if debut_ids:
         form_by_horse.update(_recent_trial_form_by_horse(session, debut_ids, selected_date))
     win_probs = latest_win_probabilities(session, [race.id for race in races])
-    race_rows = [_race_row(race, filter_query, form_by_horse, win_probs) for race in races]
+    race_rows = [
+        _race_row(race, filter_query, form_by_horse, win_probs, home_path)
+        for race in races
+    ]
     default_race_order = _order_mobile_races(
         race_rows,
         now_ms=now_seoul_ms(),
@@ -764,6 +767,7 @@ def _race_row(
     filter_query: str,
     form_by_horse: dict[int, str],
     win_probs: dict[int, float],
+    home_path: str,
 ) -> RaceRow:
     winner_entry = next(
         (
@@ -832,7 +836,7 @@ def _race_row(
     meet_code = race.racecourse.kra_meet_code
     return RaceRow(
         id=race.id,
-        href=f"/?{query}",
+        href=f"{home_path}?{query}",
         detail_href=f"/races/{race.id}",
         analysis_href=f"/races/{race.id}",
         course_name=race.racecourse.name_ko,

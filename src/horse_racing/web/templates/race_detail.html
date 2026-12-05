@@ -28,7 +28,7 @@
 {% macro pane_attrs(key) %}data-race-detail-pane="{{ key }}" aria-labelledby="race-detail-tab-{{ key }}"{% if detail_tab != key %} hidden{% endif %}{% endmacro %}
 <section class="page-intro compact-intro">
   <nav class="crumb-nav" aria-label="경주 이동">
-    <a class="back-link" href="/?{{ page.back_query }}">← 목록</a>
+    <a class="back-link" href="/schedule?{{ page.back_query }}">← 목록</a>
     {% if page.prev_race_id %}
       <a class="chip-link" href="/races/{{ page.prev_race_id }}">이전 경주</a>
     {% else %}

@@ -1,0 +1,35 @@
+.schedule-records-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block: 0 14px;
+}
+
+.schedule-records-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-1);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.schedule-records-nav a:hover {
+  border-color: var(--accent-line);
+  color: var(--accent-strong);
+}
+
+.mobile-app .schedule-records-nav {
+  gap: 4px;
+  margin: 8px 12px;
+}
+
+.mobile-app .schedule-records-nav a {
+  min-height: 36px;
+  padding: 0 9px;
+  font-size: 12px;
+}

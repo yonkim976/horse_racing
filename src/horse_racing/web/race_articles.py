@@ -183,11 +183,17 @@ def _article_recommendations(picks: list | None, runners: dict | None) -> dict[s
     return recommendations
 
 
-def load_article_summaries(session: Session, *, include_picks: bool = False) -> list[dict]:
+def load_article_summaries(
+    session: Session, *, include_picks: bool = False, limit: int | None = None,
+    latest_first: bool = False,
+) -> list[dict]:
     fields = ("date", "date_label", "race", "start_time", "title", "description")
     statement = select(
         RaceArticle.slug, *(RaceArticle.content[key].as_string().label(key) for key in fields),
-    ).order_by(
+    )
+    if latest_first:
+        statement = statement.order_by(RaceArticle.published_at.desc())
+    statement = statement.order_by(
         RaceArticle.race_date.desc(), RaceArticle.start_time.asc().nulls_last(), RaceArticle.slug,
     )
     if include_picks:
@@ -195,6 +201,8 @@ def load_article_summaries(session: Session, *, include_picks: bool = False) -> 
             RaceArticle.content["picks"].label("picks"),
             RaceArticle.content["runners"].label("runners"),
         )
+    if limit is not None:
+        statement = statement.limit(limit)
     summaries = []
     for row in session.execute(statement).mappings():
         summary = dict(row)

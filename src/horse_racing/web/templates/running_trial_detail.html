@@ -7,7 +7,7 @@
 {% block content %}
 <section class="page-intro compact-intro">
   <nav class="crumb-nav" aria-label="주행심사 이동">
-    <a class="back-link" href="/?{{ page.back_query }}">← 통합 달력</a>
+    <a class="back-link" href="/schedule?{{ page.back_query }}">← 통합 달력</a>
     {% if page.prev_trial_id %}<a class="chip-link trial-chip" href="/running-trials/{{ page.prev_trial_id }}">이전 심사</a>{% else %}<span class="chip-link disabled">이전 심사</span>{% endif %}
     {% if page.next_trial_id %}<a class="chip-link trial-chip" href="/running-trials/{{ page.next_trial_id }}">다음 심사</a>{% else %}<span class="chip-link disabled">다음 심사</span>{% endif %}
   </nav>

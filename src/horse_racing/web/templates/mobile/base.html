@@ -38,16 +38,16 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&display=swap">
     <link rel="stylesheet" href="{{ url_for('static', path='/css/dashboard.css') }}?v=78">
     <link rel="stylesheet" href="{{ url_for('static', path='/css/insights.css') }}?v=3">
-    <link rel="stylesheet" href="{{ url_for('static', path='/css/mobile.css') }}?v=84">
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/mobile.css') }}?v=85">
     <link rel="stylesheet" href="{{ url_for('static', path='/css/site-footer.css') }}?v=3">
-    <script src="{{ url_for('static', path='/js/dashboard.js') }}?v=37" defer></script>
+    <script src="{{ url_for('static', path='/js/dashboard.js') }}?v=38" defer></script>
     <script src="{{ url_for('static', path='/js/insights.js') }}?v=1" defer></script>
     {% block extra_head %}{% endblock %}
   </head>
   <body class="mobile-app {% block body_class %}{% endblock %}">
     {% include "_gtm_body.html" %}
     <header class="mobile-topbar">
-      <a class="mobile-brand" href="/" aria-label="Mapilog 경주 목록 홈">
+      <a class="mobile-brand" href="/" aria-label="마필로그 홈">
         <img class="mobile-brand-logo mobile-brand-logo-color" src="{{ url_for('static', path='/images/brand/mapilog-wordmark-color.svg') }}" alt="Mapilog">
         <img class="mobile-brand-logo mobile-brand-logo-white" src="{{ url_for('static', path='/images/brand/mapilog-wordmark-white.svg') }}" alt="" aria-hidden="true">
         <span class="mobile-beta-badge">BETA</span>
@@ -70,10 +70,10 @@
     </main>
     {% include "_site_footer.html" %}
     <nav class="mobile-tabbar" aria-label="모바일 주요 메뉴">
-      <a href="/" {% if active_nav == 'races' %}aria-current="page"{% endif %}>경주</a>
-      <a href="/analysis" {% if active_nav == 'analysis' %}aria-current="page"{% endif %}>경주 분석</a>
+      <a href="/"{% if active_nav == 'home' %} aria-current="page"{% endif %}>홈</a>
+      <a href="/analysis"{% if active_nav == 'analysis' %} aria-current="page"{% endif %}>경주 예측</a>
       <a href="/articles"{% if active_nav == 'articles' %} aria-current="page"{% endif %}>분석글</a>
-      <a href="https://m.kra.co.kr/comp/view/kraAppList.do" data-open-derbyon rel="noopener noreferrer" aria-label="더비온 앱 열기">더비온</a>
+      <a href="/schedule"{% if active_nav == 'races' %} aria-current="{{ 'page' if request.url.path in ['/', '/schedule'] else 'location' }}"{% endif %}>일정·기록</a>
     </nav>
     {% include "_feedback.html" %}
   </body>
