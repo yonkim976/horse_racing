@@ -1,3 +1,4 @@
+{% set preoff = article_preoff_status(article) %}
 {% macro prose(text) -%}
   {%- for part, kind in article_prose_parts(text, article.runners|default({}, true)) -%}
     {%- if kind == 'number' -%}
@@ -20,6 +21,12 @@
         {% if article.updated_at > article.published_at %}
         <span>수정 <time datetime="{{ article.updated_at.isoformat(timespec='seconds') }}">{{ article.updated_at.strftime('%Y.%m.%d %H:%M') }}</time></span>
         {% endif %}
+      </p>
+      {% endif %}
+      {% if preoff %}
+      <p class="race-article-update" data-stage="{{ preoff.stage }}">
+        <strong>{{ preoff.label }}</strong>
+        <span><time datetime="{{ article.date }}T{{ preoff.clock }}:00+09:00">{{ preoff.clock }}</time> {{ preoff.clock_label }}</span>
       </p>
       {% endif %}
       <p class="race-article-lede">{{ prose(article.description) }}</p>
@@ -51,7 +58,15 @@
       <section class="race-article-section" id="summary">
         <h2>핵심 요약</h2>
         <ul class="race-article-bullets">
-          {% for item in article.summary %}<li>{% if item.lead %}<strong>{{ prose(item.lead) }}</strong> {% endif %}{{ prose(item.text) }}</li>{% endfor %}
+          {% for item in article.summary %}
+            {% if not (loop.first and article.summary|length > 1 and preoff and preoff.stage == "planned") %}
+            <li>
+              {% if item.lead %}<strong>{{ prose(item.lead) }}</strong> {% endif %}
+              {% if loop.first and preoff and preoff.changes %}{{ prose(preoff.changes) }} {% endif %}
+              {{ prose(item.text) }}
+            </li>
+            {% endif %}
+          {% endfor %}
         </ul>
       </section>
 

@@ -249,6 +249,45 @@ def test_article_publication_metadata_on_desktop_mobile_and_sitemap(article_data
         assert url.findtext("{*}lastmod") == modified
 
 
+def test_article_preoff_status_follows_same_article_revision(article_database, monkeypatch):
+    writer, reader = article_database
+    slug = "2026-11-29-seoul-1r"
+    article = load_article_files([_SEED_DIR / f"{slug}.json"])[slug]
+    article["summary"].insert(0, {
+        "lead": "사전 분석",
+        "text": "출발 25분 전인 10:10에 그때까지 확인된 주로·마체중·출전 변경을 이 글에 반영할 예정입니다.",
+    })
+    now = monotonic()
+    monkeypatch.setattr("horse_racing.web.security.monotonic", lambda: now)
+    with writer.begin() as session:
+        publish_articles(session, {slug: article})
+    path = f"/articles/{slug}"
+    with TestClient(create_app(session_factory=reader)) as client:
+        preview = BeautifulSoup(client.get(path).content, "html.parser")
+        status = preview.select_one(".race-article-byline + .race-article-update")
+        assert status["data-stage"] == "planned"
+        assert status.get_text(" ", strip=True) == "사전 분석 10:10 반영 예정"
+        assert status.time["datetime"] == "2026-11-29T10:10:00+09:00"
+        assert "반영할 예정" not in preview.select_one("#summary").get_text()
+
+        message = "10:11 한국마사회 공개 자료 확인. 다습 주로, 함수율 11% · 마체중 10/10두 확인."
+        article["summary"][0] = {"lead": "출발 전 업데이트", "text": message}
+        article["variables"] = [
+            {"lead": "기수·부담중량 변경", "text": "5 캔들스스타의 부담중량은 53kg으로 변경됐습니다."},
+        ]
+        with writer.begin() as session:
+            publish_articles(session, {slug: article}, replace=True)
+        now += 21
+        for layout in ("desktop", "mobile"):
+            detail = BeautifulSoup(client.get(path + f"?layout={layout}").content, "html.parser")
+            status = detail.select_one(".race-article-byline + .race-article-update")
+            assert status["data-stage"] == "checked"
+            assert status.get_text(" ", strip=True) == "출발 전 업데이트 10:11 확인"
+            first = detail.select_one("#summary li").get_text(" ", strip=True)
+            assert "부담중량은 53kg으로 변경됐습니다." in first
+            assert message in first
+
+
 def test_race_details_link_only_to_matching_published_article(article_database):
     writer, reader = article_database
     source_slug = "2026-11-29-seoul-1r"

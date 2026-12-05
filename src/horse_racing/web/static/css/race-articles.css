@@ -320,6 +320,30 @@ html[data-layout="desktop"] .race-article-page .race-article { width: 100%; }
 
 .race-article-meta strong { color: var(--accent-strong); }
 .race-article-hero h1 { margin: 8px 0 10px; }
+.race-article-hero .race-article-update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 9px;
+  margin: 8px 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.race-article-update strong {
+  padding: 2px 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  background: var(--surface-2);
+}
+
+.race-article-update[data-stage="checked"] strong {
+  border-color: var(--accent-line);
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+
 .race-article-lede { max-width: 42em; line-height: 1.65; }
 
 .race-article-conditions {

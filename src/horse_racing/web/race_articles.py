@@ -102,6 +102,41 @@ def _published_title(slug: str, title: str) -> str:
     return _ARCHIVE_CARD_TITLES.get((slug, title), title)
 
 
+_ARTICLE_CLOCK = r"(?:[01]\d|2[0-3]):[0-5]\d"
+_PLANNED_ARTICLE_UPDATE = re.compile(rf"^출발 25분 전인 ({_ARTICLE_CLOCK})에 ")
+_CHECKED_ARTICLE_UPDATE = re.compile(
+    rf"^({_ARTICLE_CLOCK}) 한국마사회 (?:공개 )?자료 확인( 시도)?\."
+)
+_ARTICLE_CHANGE_LEADS = frozenset({"출전 변경 확인", "기수·부담중량 변경"})
+
+
+def article_preoff_status(article: Mapping) -> dict[str, str] | None:
+    """Read the publication status from the first editorial summary item."""
+    summary = article.get("summary")
+    if article.get("review") or not summary:
+        return None
+    first = summary[0]
+    label, message = first.get("lead"), first.get("text", "")
+    if label == "사전 분석" and (planned := _PLANNED_ARTICLE_UPDATE.match(message)):
+        return {
+            "stage": "planned", "label": label, "clock": planned[1],
+            "clock_label": "반영 예정", "changes": "",
+        }
+    if label == "출발 전 업데이트" and (checked := _CHECKED_ARTICLE_UPDATE.match(message)):
+        changes = " ".join(
+            item["text"] for item in (article.get("variables") or ())
+            if item.get("lead") in _ARTICLE_CHANGE_LEADS
+        )
+        return {
+            "stage": "checked" if not checked[2] else "pending",
+            "label": label if not checked[2] else "사전 분석",
+            "clock": checked[1],
+            "clock_label": "확인" if not checked[2] else "확인 시도",
+            "changes": changes,
+        }
+    return None
+
+
 def article_record_points(record: str) -> list[str]:
     paragraphs = [block.strip() for block in _RECORD_PARAGRAPH_BREAK.split(record) if block.strip()]
     if len(paragraphs) > 1:
