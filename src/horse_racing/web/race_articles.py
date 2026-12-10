@@ -2,7 +2,7 @@
 
 import re
 from collections import defaultdict
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from datetime import date, timedelta
 from functools import lru_cache
 
@@ -14,21 +14,31 @@ from horse_racing.db.models import (
     Horse,
     HorseTraining,
     Jockey,
+    JockeyChange,
     Race,
     RaceArticle,
     Racecourse,
     RaceEntry,
 )
 from horse_racing.services.training_read import training_display_fields
-from horse_racing.web.formatting import as_seoul_datetime
+from horse_racing.web.entry_preview import load_previous_starts
+from horse_racing.web.formatting import age_years, as_seoul_datetime
 
 _SLUG = re.compile(ARTICLE_SLUG_PATTERN)
 _VENUE_PREFIX = re.compile(r"^(서울|제주|부산경남|부경|부산|영천)(?:\s+|(?=\d))")
 _MEET_CODES = {"서울": 1, "제주": 2, "부산경남": 3, "부경": 3, "부산": 3, "영천": 4}
+_SHORT_ORIGINS = {
+    "한국": "한", "미국": "미", "일본": "일", "호주": "호", "뉴질랜드": "뉴",
+    "캐나다": "캐", "영국": "영", "아일랜드": "아일", "프랑스": "프",
+}
 _RACE_ROUND = re.compile(r"(\d{1,2})\s*(?:R|경주)", re.IGNORECASE)
-_PROSE_NUMBER = re.compile(r"1[0-8]|[1-9]")
+_SADDLECLOTH = r"(?:1[0-8]|[1-9])"
+_PROSE_NUMBER = re.compile(_SADDLECLOTH)
 _PROSE_NUMBERS = re.compile(
-    r"(?<![\w./:+~−-])(?:1[0-8]|[1-9])(?:\s*[·→]\s*(?:1[0-8]|[1-9]))*(?!\d)"
+    r"(?<!\w)최종\s+(?:추천(?:\s+순서)?|\d{1,2}두(?:\s*\+\s*[12])?)\s*[:·]\s*"
+    rf"(?P<final>{_SADDLECLOTH}(?:\s*→\s*{_SADDLECLOTH})+"
+    rf"(?:\s*\+\s*{_SADDLECLOTH}(?:\s*[·+]\s*{_SADDLECLOTH})*)?)(?!\d)"
+    rf"|(?<![\w./:+~−–-])(?P<number>{_SADDLECLOTH}(?:\s*[·→–-]\s*{_SADDLECLOTH})*)(?!\d)"
 )
 _PROSE_PARTICLE = re.compile(
     r"(?:이랑|에게|한테|보다|까지|부터|이|가|은|는|을|를|와|과|도|만|의|에)(?!\w)"
@@ -36,8 +46,9 @@ _PROSE_PARTICLE = re.compile(
 _PROSE_HORSE_LABEL = re.compile(
     r"(?:마번|중심마|관심마|주요 상대|복병|추천|실제|확정)(?:은|는|이|가)?\s*[:·]?\s*$"
 )
+_PROSE_BET_CONTEXT = re.compile(r"(?:복승|쌍승|복연승|삼복승|삼쌍승)(?=$|[\s은는이가을를·:])")
 _PROSE_NON_HORSE = re.compile(
-    r"^(?:[.,:/~−-]\d|\s*(?:kg|km|m|초|분|위|착|등|월|일|두|회|세|마신|%)(?![a-zA-Z]))",
+    r"^(?:[.,:/~−–-]\d|\s*(?:kg|km|m|초|분|위|착|등|월|일|두|회|세|마신|배|%)(?![a-zA-Z]))",
     re.IGNORECASE,
 )
 _PROSE_NUMBER_LABEL = re.compile(r"번\s*[·:]")
@@ -180,21 +191,12 @@ def article_prose_parts(
                                              if horse.get("name")})))
     cursor = 0
     for mention in _PROSE_NUMBERS.finditer(text):
-        start, end = mention.span()
-        before, after = text[max(0, start - 32):start], text[end:end + 120]
-        value = mention[0]
-        name = runners.get(value, {}).get("name", "")
-        labeled = _PROSE_HORSE_LABEL.search(before)
-        named = name and after.lstrip().removeprefix("번").lstrip().startswith(name)
-        particle = _PROSE_PARTICLE.match(after.removeprefix("번"))
-        explicit_number = (
-            name and _PROSE_NUMBER_LABEL.match(after) and not before.rstrip().endswith("게이트")
-        )
-        if not named and (
-            _PROSE_NON_HORSE.match(after) or not (labeled or particle or explicit_number)
+        start, end = mention.span(mention.lastgroup)
+        value = mention[mention.lastgroup]
+        after = text[end:end + 120]
+        if mention.lastgroup != "final" and not _is_prose_horse_reference(
+            text[max(0, start - 120):start], value, after, runners,
         ):
-            continue
-        if "→" in value and not labeled:
             continue
         for number in _PROSE_NUMBER.finditer(value):
             offset = start + number.start()
@@ -204,18 +206,53 @@ def article_prose_parts(
     yield from _prose_name_parts(text[cursor:], names)
 
 
-def _article_recommendations(picks: list | None, runners: dict | None) -> dict[str, str]:
-    recommendations: dict[str, str] = {}
+def _is_prose_horse_reference(
+    before: str, value: str, after: str, runners: Mapping[str, dict],
+) -> bool:
+    if "–" in value or "-" in value:
+        clause = before.rsplit("\n", 1)[-1].rsplit(". ", 1)[-1]
+        return bool(_PROSE_BET_CONTEXT.search(clause)) and not _PROSE_NON_HORSE.match(after)
+    before = before[-32:]
+    name = runners.get(value, {}).get("name", "")
+    if name and after.lstrip().removeprefix("번").lstrip().startswith(name):
+        return True
+    if _PROSE_NON_HORSE.match(after):
+        return False
+    labeled = _PROSE_HORSE_LABEL.search(before)
+    if "→" in value:
+        return bool(labeled)
+    explicit_number = (
+        name and _PROSE_NUMBER_LABEL.match(after) and not before.rstrip().endswith("게이트")
+    )
+    return bool(labeled or explicit_number or _PROSE_PARTICLE.match(after.removeprefix("번")))
+
+
+def _pick_names(picks: Iterable[dict], runners: dict, limit: int) -> dict[str, str]:
+    names: dict[str, str] = {}
+    for pick in picks:
+        number = pick["number"]
+        horse = runners.get(number)
+        if horse and horse.get("name"):
+            names[number] = horse["name"]
+            if len(names) == limit:
+                break
+    return names
+
+
+def _article_recommendations(
+    picks: list | None, runners: dict | None, recommendation: dict | None,
+) -> dict[str, dict[str, str]]:
     runners = runners or {}
-    for group in picks or ():
-        for pick in group["horses"]:
-            number = pick["number"]
-            horse = runners.get(number)
-            if horse and horse.get("name"):
-                recommendations[number] = horse["name"]
-                if len(recommendations) == 5:
-                    return recommendations
-    return recommendations
+    if recommendation:
+        final = recommendation["final"]
+        extras = recommendation.get("extras", [])
+    else:
+        final = (pick for group in picks or () for pick in group["horses"])
+        extras = []
+    return {
+        "recommendations": _pick_names(final, runners, 5),
+        "additional_recommendations": _pick_names(extras, runners, 2),
+    }
 
 
 def load_article_summaries(
@@ -235,6 +272,7 @@ def load_article_summaries(
         statement = statement.add_columns(
             RaceArticle.content["picks"].label("picks"),
             RaceArticle.content["runners"].label("runners"),
+            RaceArticle.content["recommendation"].label("recommendation"),
         )
     if limit is not None:
         statement = statement.limit(limit)
@@ -242,9 +280,9 @@ def load_article_summaries(
     for row in session.execute(statement).mappings():
         summary = dict(row)
         if include_picks:
-            summary["recommendations"] = _article_recommendations(
-                summary.pop("picks"), summary.pop("runners"),
-            )
+            summary.update(_article_recommendations(
+                summary.pop("picks"), summary.pop("runners"), summary.pop("recommendation"),
+            ))
         race = (row["race"] or "").strip()
         match = _VENUE_PREFIX.match(race)
         venue = match.group(1) if match else "기타"
@@ -293,32 +331,138 @@ def load_race_article_href(
     return None
 
 
-def _load_article_training(session: Session, article: dict) -> dict:
-    runners = article.get("runners")
-    if not runners or article.get("review"):
-        return {}
-    identity = _article_race_identity(article["race"])
+def _runner_profile(entry, race_date: date) -> str:
+    country = (entry.origin_country or "").partition("(")[0].strip()
+    sex = (entry.sex or "").strip()
+    age = age_years(entry.birth_date, race_date)
+    return " ".join(part for part in (
+        _SHORT_ORIGINS.get(country, country), str(age) if age is not None else "",
+        sex[:1] if sex.startswith(("수", "암", "거")) else sex,
+    ) if part and part != "—")
+
+
+def _runner_race_day_info(entry) -> list[str]:
+    info = []
+    if entry.jockey:
+        info.append(f"기수 {entry.jockey}")
+    if entry.carried_weight_kg is not None:
+        info.append(f"부중 {entry.carried_weight_kg:g}kg")
+    if entry.body_weight_kg is not None:
+        delta = entry.body_weight_change_kg
+        suffix = f" ({delta:+d})" if delta else " (0)" if delta == 0 else ""
+        info.append(f"마체중 {entry.body_weight_kg}kg{suffix}")
+    return info
+
+
+def _runner_notice_labels(entry, notices: list[JockeyChange]) -> list[str]:
+    info = []
+    jockey_notices = []
+    for notice in notices:
+        if notice.jockey_before_id and notice.jockey_after_id:
+            jockey_changed = notice.jockey_before_id != notice.jockey_after_id
+        else:
+            jockey_changed = notice.jockey_before_name != notice.jockey_after_name
+        if jockey_changed and notice.jockey_after_name:
+            jockey_notices.append(notice)
+    if jockey_notices:
+        notice = next((row for row in jockey_notices if entry.kra_jockey_id
+                       and row.jockey_after_id == entry.kra_jockey_id), jockey_notices[0])
+        before = f"{notice.jockey_before_name} → " if notice.jockey_before_name else ""
+        info.append(f"기수 변경 {before}{notice.jockey_after_name}")
+    for notice in notices:
+        before_kg, after_kg = notice.carried_weight_before_kg, notice.carried_weight_after_kg
+        if (before_kg is not None and after_kg is not None and before_kg != after_kg
+                and entry.carried_weight_kg in (None, after_kg)):
+            info.append(f"부중 변경 {before_kg:g}kg → {after_kg:g}kg")
+            break
+    return info
+
+
+def _runner_previous_changes(entry, previous) -> list[str]:
+    if previous is None:
+        return []
+    changes = []
+    if previous.jockey and entry.jockey and previous.kra_jockey_id != entry.kra_jockey_id:
+        changes.append(f"기수 {previous.jockey} → {entry.jockey}")
+    if previous.weight is not None and entry.carried_weight_kg is not None:
+        if previous.weight != entry.carried_weight_kg:
+            changes.append(f"부중 {previous.weight:g}kg → {entry.carried_weight_kg:g}kg")
+    return changes
+
+
+def _load_article_race_card(session: Session, race_date: date, race_label: str, runners=None):
+    identity = _article_race_identity(race_label)
     if identity is None:
-        return {}
+        return [], {}
     meet_code, race_number = identity
 
-    cutoff = date.fromisoformat(article["date"])
     entries = session.execute(
-        select(RaceEntry.horse_number, RaceEntry.horse_id, Horse.name_ko,
-               Jockey.name_ko.label("jockey"), Jockey.kra_jockey_id)
+        select(
+            RaceEntry.horse_number, RaceEntry.horse_id, Horse.name_ko,
+            Horse.origin_country, Horse.birth_date, Horse.sex,
+            RaceEntry.carried_weight_kg, RaceEntry.body_weight_kg, RaceEntry.body_weight_change_kg,
+            Jockey.name_ko.label("jockey"), Jockey.kra_jockey_id,
+        )
         .select_from(RaceEntry)
         .join(Race, Race.id == RaceEntry.race_id)
         .join(Racecourse, Racecourse.id == Race.racecourse_id)
         .join(Horse, Horse.id == RaceEntry.horse_id)
         .outerjoin(Jockey, Jockey.id == RaceEntry.jockey_id)
-        .where(Race.race_date_local == cutoff, Racecourse.kra_meet_code == meet_code,
+        .where(Race.race_date_local == race_date, Racecourse.kra_meet_code == meet_code,
                Race.race_number == race_number)
+        .order_by(RaceEntry.horse_number)
     ).all()
-    matched = [entry for entry in entries
-               if runners.get(str(entry.horse_number), {}).get("name") == entry.name_ko]
-    if not matched:
-        return {}
+    if runners is not None:
+        entries = [entry for entry in entries
+                   if runners.get(str(entry.horse_number), {}).get("name") == entry.name_ko]
+    if not entries:
+        return [], {}
 
+    entry_ids = {entry.horse_number: entry.horse_id for entry in entries}
+    previous = load_previous_starts(session, list(entry_ids.values()), race_date)
+    notices = defaultdict(list)
+    for notice in session.scalars(select(JockeyChange).where(
+        JockeyChange.meet_code == meet_code, JockeyChange.race_date_local == race_date,
+        JockeyChange.race_number == race_number, JockeyChange.horse_number.in_(entry_ids),
+    ).order_by(JockeyChange.observed_at_ms.desc(), JockeyChange.id.desc())):
+        if notice.horse_id in (None, entry_ids[notice.horse_number]):
+            notices[notice.horse_number].append(notice)
+
+    card = {
+        str(entry.horse_number): {
+            "name": entry.name_ko,
+            "profile": _runner_profile(entry, race_date),
+            "race_day": _runner_race_day_info(entry),
+            "previous_changes": _runner_previous_changes(entry, previous.get(entry.horse_id)),
+            "notices": _runner_notice_labels(entry, notices[entry.horse_number]),
+        }
+        for entry in entries
+    }
+    return entries, card
+
+
+def load_article_editor_race_card(session: Session, race_date: date, race_label: str) -> dict:
+    return _load_article_race_card(session, race_date, race_label)[1]
+
+
+def _article_runner_card(session: Session, article: dict):
+    if not article.get("runners") or article.get("review"):
+        return [], {}
+    return _load_article_race_card(
+        session, date.fromisoformat(article["date"]), article["race"], article["runners"],
+    )
+
+
+def load_published_article_runner_card(session: Session, slug: str) -> dict | None:
+    article = load_article(session, slug)
+    return _article_runner_card(session, article)[1] if article is not None else None
+
+
+def load_article_runner_details(session: Session, article: dict) -> dict:
+    matched, summaries = _article_runner_card(session, article)
+    if not matched:
+        return summaries
+    cutoff = date.fromisoformat(article["date"])
     start = cutoff - timedelta(days=28)
     records = session.scalars(select(HorseTraining).where(
         HorseTraining.horse_id.in_([entry.horse_id for entry in matched]),
@@ -330,7 +474,6 @@ def _load_article_training(session: Session, article: dict) -> dict:
     for record in records:
         by_horse[record.horse_id].append(record)
 
-    summaries = {}
     for entry in matched:
         rows = by_horse[entry.horse_id]
         direct = None
@@ -341,7 +484,7 @@ def _load_article_training(session: Session, article: dict) -> dict:
                      or row.rider_id == entry.kra_jockey_id)
                 for row in rows
             )
-        summaries[str(entry.horse_number)] = {
+        summaries[str(entry.horse_number)]["training"] = {
             "total": len(rows), "jockey": entry.jockey, "direct": direct,
         }
     return summaries
@@ -361,5 +504,5 @@ def load_published_article(session: Session, slug: str) -> dict | None:
         "author": "마필로그",
         "published_at": as_seoul_datetime(row.published_at),
         "updated_at": as_seoul_datetime(row.updated_at),
-        "runner_training": _load_article_training(session, article),
+        "runner_details": load_article_runner_details(session, article),
     }

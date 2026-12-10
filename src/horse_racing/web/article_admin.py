@@ -4,10 +4,11 @@ import hashlib
 import json
 import logging
 from collections.abc import Callable
+from datetime import date
 from urllib.parse import parse_qs
 
-from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import RedirectResponse, Response
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
@@ -16,6 +17,7 @@ from starlette.concurrency import run_in_threadpool
 
 from horse_racing.article_publishing import (
     MAX_ARTICLE_BYTES,
+    RACE_TYPES,
     publish_articles,
     validate_article_json,
 )
@@ -29,7 +31,13 @@ from horse_racing.web.article_admin_auth import (
     csrf_token,
     valid_csrf,
 )
-from horse_racing.web.race_articles import is_article_slug, load_article, load_article_summaries
+from horse_racing.web.race_articles import (
+    is_article_slug,
+    load_article,
+    load_article_editor_race_card,
+    load_article_runner_details,
+    load_article_summaries,
+)
 
 _MAX_FORM_BYTES = 3 * MAX_ARTICLE_BYTES + 4096
 _LOG = logging.getLogger(__name__)
@@ -152,8 +160,23 @@ def create_article_admin_router(
         return render(
             request, "edit", status, csrf=csrf_token(token), slug=slug, draft=draft,
             revision=revision, article=article, error=error, can_publish=writer is not None,
+            max_article_bytes=MAX_ARTICLE_BYTES, race_types=RACE_TYPES,
             editor_path=f"{ADMIN_ARTICLES}/{slug}/edit" if slug else ADMIN_ARTICLES + "/new",
         )
+
+    def preview_article(article: dict) -> dict:
+        try:
+            with reader() as session:
+                return {**article, "runner_details": load_article_runner_details(session, article)}
+        except SQLAlchemyError:
+            _LOG.warning("Current runner details are unavailable for article preview")
+            return article
+
+    @router.get("/articles/race-card")
+    def race_card(request: Request, race_date: date, race: str = Query(max_length=30)) -> Response:
+        auth_config().require_operator(request)
+        with reader() as session:
+            return JSONResponse(load_article_editor_race_card(session, race_date, race))
 
     @router.get("/articles/new")
     @router.get("/articles/{slug}/edit")
@@ -200,7 +223,8 @@ def create_article_admin_router(
                 error=str(error), status=422,
             )
         if action == "preview":
-            return render_editor(request, token, slug, article, revision, article=article)
+            preview = await run_in_threadpool(preview_article, article)
+            return render_editor(request, token, slug, article, revision, article=preview)
         if writer is None:
             return render_editor(request, token, slug, article, revision, status=503,
                                  error="발행용 DB가 설정되지 않았습니다.")

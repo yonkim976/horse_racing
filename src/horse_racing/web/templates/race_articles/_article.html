@@ -1,4 +1,5 @@
 {% set preoff = article_preoff_status(article) %}
+{% set recommendation = article.recommendation %}
 {% macro prose(text) -%}
   {%- for part, kind in article_prose_parts(text, article.runners|default({}, true)) -%}
     {%- if kind == 'number' -%}
@@ -6,6 +7,14 @@
     {%- elif kind == 'name' -%}<strong class="race-article-prose-name">{{ part }}</strong>
     {%- else -%}{{ part }}{%- endif -%}
   {%- endfor -%}
+{%- endmacro %}
+{% macro horse_link(number) -%}
+  <a class="race-article-horse-link" href="#horse-{{ number }}" data-article-horse-link><span class="silk-number silk-{{ number }}">{{ number }}</span> {{ article.runners[number].name }}</a>
+{%- endmacro %}
+{% macro source_links(sources) -%}
+  {% if sources %}<ul class="race-article-reference-links" aria-label="출처">
+    {% for source in sources %}<li><a href="{{ source.url }}" rel="noreferrer">{{ source.label }}</a></li>{% endfor %}
+  </ul>{% endif %}
 {%- endmacro %}
 
 <article class="race-articles race-article">
@@ -46,9 +55,14 @@
           <li><a href="#review-{{ loop.index }}">{{ section.label }}</a></li>
           {% endfor %}
         {% else %}
+          {% if recommendation %}<li><a href="#race-type">경주 성격</a></li>{% endif %}
           {% if article.pace %}<li><a href="#pace">예상 전개</a></li>{% endif %}
+          {% if recommendation %}
+            <li><a href="#picks">최종 5두</a></li>
+            {% if recommendation.extras %}<li><a href="#additional-picks">추가마</a></li>{% endif %}
+          {% endif %}
           {% if article.variables %}<li><a href="#variables">전개 변수</a></li>{% endif %}
-          {% if article.picks %}<li><a href="#picks">관심마</a></li>{% endif %}
+          {% if article.picks and not recommendation %}<li><a href="#picks">관심마</a></li>{% endif %}
           {% if article.runners %}<li><a href="#records">기록·조교</a></li>{% endif %}
         {% endif %}
       </ul>
@@ -78,19 +92,49 @@
       </section>
       {% endfor %}
       {% else %}
-      <section class="race-article-section">
-        <h2>{{ article.body_title }}</h2>
+      <section class="race-article-section"{% if recommendation %} id="race-type"{% endif %}>
+        <h2>{{ '경주 성격' if recommendation else article.body_title }}</h2>
+        {% if recommendation %}<p class="race-article-race-type">{{ recommendation.race_type }}</p>{% endif %}
         {% for paragraph in article.paragraphs %}<p>{{ prose(paragraph) }}</p>{% endfor %}
+        {% if recommendation %}{{ source_links(recommendation.sources) }}{% endif %}
       </section>
 
       {% if article.pace %}<section class="race-article-section" id="pace">
         <h2>예상 전개</h2>
         <dl class="race-article-pairs">
           {% for step in article.pace %}
-          <div><dt>{{ step.phase }}</dt><dd>{{ prose(step.text) }}</dd></div>
+          <div><dt>{{ step.phase }}</dt><dd>{{ prose(step.text) }}{{ source_links(step.sources) }}</dd></div>
           {% endfor %}
         </dl>
       </section>{% endif %}
+
+      {% if recommendation %}
+      <section class="race-article-section" id="picks">
+        <h2>최종 5두와 선정 이유</h2>
+        <ol class="race-article-selections">
+          {% for pick in recommendation.final %}
+          <li>
+            <div class="race-article-selection-heading">
+              {{ horse_link(pick.number) }}
+              <span class="race-article-selection-role">{{ pick.role }}{% if pick.center %} · {{ pick.center }}{% endif %}</span>
+            </div>
+            <p>{{ prose(pick.text) }}</p>
+            {{ source_links(pick.sources) }}
+          </li>
+          {% endfor %}
+        </ol>
+      </section>
+      {% if recommendation.extras %}
+      <section class="race-article-section" id="additional-picks">
+        <h2>추가마와 선정 이유</h2>
+        <ul class="race-article-selections">
+          {% for pick in recommendation.extras %}
+          <li>{{ horse_link(pick.number) }}<p>{{ prose(pick.text) }}</p>{{ source_links(pick.sources) }}</li>
+          {% endfor %}
+        </ul>
+      </section>
+      {% endif %}
+      {% endif %}
 
       {% if article.variables %}<section class="race-article-section" id="variables">
         <h2>전개를 가를 변수</h2>
@@ -99,7 +143,7 @@
         </ul>
       </section>{% endif %}
 
-      {% if article.picks %}<section class="race-article-section" id="picks">
+      {% if article.picks and not recommendation %}<section class="race-article-section" id="picks">
         <h2>관심마 정리</h2>
         <dl class="race-article-pairs">
           {% for group in article.picks %}
@@ -107,7 +151,7 @@
             <dt>{{ group.label }}</dt>
             <dd>
               {% for pick in group.horses %}
-              <p><a class="race-article-horse-link" href="#horse-{{ pick.number }}" data-article-horse-link><span class="silk-number silk-{{ pick.number }}">{{ pick.number }}</span> {{ article.runners[pick.number].name }}</a>{% if pick.text %} · {{ prose(pick.text) }}{% endif %}</p>
+              <p>{{ horse_link(pick.number) }}{% if pick.text %} · {{ prose(pick.text) }}{% endif %}</p>
               {% endfor %}
             </dd>
           </div>
@@ -117,17 +161,28 @@
 
       <section class="race-article-section" id="records">
         <h2>말별 기록·조교</h2>
-        {% set runner_training = article.runner_training|default({}) %}
-        {% if runner_training %}<p class="race-article-note">경주 전 28일간 수집된 일일조교 기록 기준입니다.</p>{% endif %}
+        {% set runner_details = article.runner_details|default({}) %}
+        {% if runner_details %}<p class="race-article-note">경주 전 28일간 수집된 일일조교 기록 기준입니다.</p>{% endif %}
         {% if article.training_period %}<p class="race-article-note">원고 조교 메모 기간 {{ article.training_period }}</p>{% endif %}
-        <div class="race-article-runners">
+        <div class="race-article-runners"{% if not article_preview %} data-runner-card-url="/api/articles/{{ article.slug }}/runners" data-race-date="{{ article.date }}"{% endif %}>
           {% for number, horse in article.runners.items() %}
-          {% set training = runner_training.get(number) %}
+          {% set runner = runner_details.get(number, {}) %}
+          {% set training = runner.get('training') %}
           <details id="horse-{{ number }}">
             <summary>
               <span class="silk-number silk-{{ number }}">{{ number }}</span>
-              <strong>{{ horse.name }}</strong>
-              <span class="race-article-highlight">{{ prose(horse.highlight|default('')) }}</span>
+              <span class="race-article-runner-identity">
+                <strong data-runner-name>{{ horse.name }}</strong>
+                <small data-runner-profile{% if not runner.profile %} hidden{% endif %}>{{ runner.profile|default('') }}</small>
+                <small data-runner-race-day{% if not runner.race_day %} hidden{% endif %}>{{ runner.race_day|default([])|join(' · ') }}</small>
+              </span>
+              <span class="race-article-runner-comparison" data-runner-previous-changes{% if not runner.previous_changes %} hidden{% endif %}>
+                직전 대비 · {{ runner.previous_changes|default([])|join(' · ') }}
+              </span>
+              <span class="race-article-runner-comparison" data-runner-notices{% if not runner.notices %} hidden{% endif %}>
+                당일 공지 · {{ runner.notices|default([])|join(' · ') }}
+              </span>
+              {% if horse.highlight %}<span class="race-article-highlight">{{ prose(horse.highlight) }}</span>{% endif %}
             </summary>
             <dl class="race-article-facts">
               <div>

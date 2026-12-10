@@ -5,9 +5,10 @@ import re
 import sys
 from datetime import date, time
 from pathlib import Path
-from typing import Annotated, NotRequired, TypedDict
+from typing import Annotated, Literal, NotRequired, TypedDict, get_args
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
@@ -24,6 +25,28 @@ _THIRD_PARTY_DATA = re.compile(
 NonemptyText = Annotated[str, Field(min_length=1)]
 RunnerNumber = Annotated[str, Field(pattern=r"^[1-9][0-9]?$")]
 Probability = Annotated[str, Field(pattern=r"^(?:\d{1,2}(?:\.\d+)?|100(?:\.0+)?)%$")]
+Reason = Annotated[str, Field(pattern=r"\S")]
+RaceType = Literal[
+    "강축 1두 · 후착 혼전", "복승 중심 2두 · 3착권 혼전", "우승권 혼전", "입상권 전체 혼전",
+]
+RACE_TYPES = get_args(RaceType)
+
+
+def _https_source(value: str) -> str:
+    if any(character.isspace() or ord(character) < 32 or character == "\\" for character in value):
+        raise ValueError("출처는 올바른 HTTPS 주소여야 합니다.")
+    url = urlsplit(value)
+    if url.scheme != "https" or not url.hostname or url.username is not None:
+        raise ValueError("출처는 올바른 HTTPS 주소여야 합니다.")
+    return value
+
+
+class SourceLink(TypedDict):
+    label: Reason
+    url: Annotated[str, Field(max_length=2048), AfterValidator(_https_source)]
+
+
+SourceLinks = Annotated[list[SourceLink], Field(max_length=6)]
 
 
 class Bullet(TypedDict):
@@ -34,6 +57,25 @@ class Bullet(TypedDict):
 class Phase(TypedDict):
     phase: NonemptyText
     text: NonemptyText
+    sources: NotRequired[SourceLinks]
+
+
+class SelectionReason(TypedDict):
+    number: RunnerNumber
+    text: Reason
+    sources: NotRequired[SourceLinks]
+
+
+class FinalSelection(SelectionReason):
+    role: Literal["우승 도전", "입상 도전"]
+    center: NotRequired[Literal["축", "복승 중심"]]
+
+
+class Recommendation(TypedDict):
+    race_type: RaceType
+    final: Annotated[list[FinalSelection], Field(min_length=5, max_length=5)]
+    extras: NotRequired[Annotated[list[SelectionReason], Field(max_length=2)]]
+    sources: NotRequired[SourceLinks]
 
 
 class Pick(TypedDict):
@@ -90,6 +132,7 @@ class ArticleDocument(BaseModel):
     pace: list[Phase] | None = None
     variables: list[Bullet] | None = None
     picks: list[PickGroup] | None = None
+    recommendation: Recommendation | None = None
     training_period: str | None = None
     runners: dict[RunnerNumber, Runner] | None = None
     model: ArticleModel | None = None
@@ -130,7 +173,30 @@ def validate_article_json(raw: bytes) -> dict:
     for group in document.picks or ():
         if any(pick["number"] not in (document.runners or {}) for pick in group["horses"]):
             raise ValueError("관심마 번호에 해당하는 상세 기록이 없습니다.")
+    if document.recommendation:
+        _validate_recommendation(document, document.recommendation)
     return content
+
+
+def _validate_recommendation(document: ArticleDocument, recommendation: Recommendation) -> None:
+    if document.review or document.picks:
+        raise ValueError("추천 5두 형식을 사용할 때는 경주 복기와 기존 관심마 항목을 비워 주세요.")
+    phases = document.pace or []
+    if len(phases) != 3 or any(
+        not item["phase"].startswith(phase) or not item["text"].strip()
+        for item, phase in zip(phases, ("초반", "중반", "직선"), strict=True)
+    ):
+        raise ValueError("예상 전개를 초반, 중반, 직선 순서로 입력해 주세요.")
+    final = recommendation["final"]
+    extras = recommendation.get("extras", [])
+    numbers = [pick["number"] for pick in [*final, *extras]]
+    if len(set(numbers)) != len(numbers) or not set(numbers) <= (document.runners or {}).keys():
+        raise ValueError("추천마와 추가마에는 출전마에 등록된 서로 다른 마번을 입력해 주세요.")
+    centers = [pick["center"] for pick in final if "center" in pick]
+    if len(centers) > 2 or ("축" in centers and len(centers) != 1):
+        raise ValueError("중심마는 축 1두 또는 복승 중심 최대 2두로 표시해 주세요.")
+    if len(extras) > 1 and len(centers) != 2:
+        raise ValueError("추가마 2두는 복승 중심마가 2두일 때 넣을 수 있습니다.")
 
 
 def load_article_files(paths: list[Path]) -> dict[str, dict]:

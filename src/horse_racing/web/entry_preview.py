@@ -1,13 +1,21 @@
 from __future__ import annotations
 
 from calendar import monthrange
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from horse_racing.db.models import EntryEquipment, HorseTraining, Race, RaceEntry, RaceResult
+from horse_racing.db.models import (
+    EntryEquipment,
+    HorseTraining,
+    Jockey,
+    Race,
+    RaceEntry,
+    RaceResult,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,16 +31,16 @@ def month_before(day: date) -> date:
     return date(year, month, min(day.day, monthrange(year, month)[1]))
 
 
-def load_entry_previews(session: Session, race: Race) -> dict[int, EntryPreview]:
-    """Batch current equipment and pre-race history, without looking past race day."""
-    if race.status in {"completed", "cancelled"} or not race.entries:
+def load_previous_starts(session: Session, horse_ids: Collection[int], race_date: date) -> dict:
+    """Read the latest official start for each horse before the given race day."""
+    if not horse_ids:
         return {}
-    horse_ids = [entry.horse_id for entry in race.entries]
     ranked = (
         select(
             RaceEntry.horse_id.label("horse_id"),
             Race.race_date_local.label("day"),
             RaceEntry.carried_weight_kg.label("weight"),
+            RaceEntry.jockey_id,
             func.row_number().over(
                 partition_by=RaceEntry.horse_id,
                 order_by=(Race.race_date_local.desc(), Race.race_number.desc(), Race.id.desc()),
@@ -42,7 +50,7 @@ def load_entry_previews(session: Session, race: Race) -> dict[int, EntryPreview]
         .join(RaceResult, RaceResult.race_entry_id == RaceEntry.id)
         .where(
             RaceEntry.horse_id.in_(horse_ids),
-            Race.race_date_local < race.race_date_local,
+            Race.race_date_local < race_date,
             Race.status != "cancelled",
             RaceEntry.scratched.is_(False),
             or_(
@@ -52,12 +60,24 @@ def load_entry_previews(session: Session, race: Race) -> dict[int, EntryPreview]
             ),
         )
     ).subquery()
-    previous = {
+    return {
         row.horse_id: row for row in session.execute(
-            select(ranked.c.horse_id, ranked.c.day, ranked.c.weight)
+            select(
+                ranked.c.horse_id, ranked.c.day, ranked.c.weight,
+                Jockey.name_ko.label("jockey"), Jockey.kra_jockey_id,
+            )
+            .outerjoin(Jockey, Jockey.id == ranked.c.jockey_id)
             .where(ranked.c.recency == 1)
         )
     }
+
+
+def load_entry_previews(session: Session, race: Race) -> dict[int, EntryPreview]:
+    """Batch current equipment and pre-race history, without looking past race day."""
+    if race.status in {"completed", "cancelled"} or not race.entries:
+        return {}
+    horse_ids = [entry.horse_id for entry in race.entries]
+    previous = load_previous_starts(session, horse_ids, race.race_date_local)
     training = dict(session.execute(
         select(HorseTraining.horse_id, func.count(HorseTraining.id))
         .where(

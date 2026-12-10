@@ -1,4 +1,40 @@
 (() => {
+  const importForm = document.querySelector('#article-import');
+  if (importForm) {
+    const picker = document.querySelector('#article-import-file');
+    const button = document.querySelector('#article-import-button');
+    const feedback = document.querySelector('#article-import-error');
+    const maxBytes = Number(importForm.dataset.maxBytes);
+
+    function showError(message) {
+      feedback.textContent = message;
+      feedback.hidden = false;
+      button.disabled = false;
+    }
+
+    button.addEventListener('click', () => picker.click());
+    picker.addEventListener('change', async () => {
+      const file = picker.files[0];
+      if (!file) return;
+      picker.value = '';
+      feedback.hidden = true;
+      button.disabled = true;
+      if (file.size > maxBytes) {
+        showError(`원고 크기는 ${maxBytes / 1024} KiB 이하여야 합니다.`);
+        return;
+      }
+      try {
+        importForm.elements.document.value = new TextDecoder('utf-8', { fatal: true })
+          .decode(await file.arrayBuffer());
+      } catch {
+        showError('UTF-8 JSON 파일을 읽을 수 없습니다.');
+        return;
+      }
+      importForm.submit();
+    });
+    button.disabled = false;
+  }
+
   const form = document.querySelector('#editor');
   const container = document.querySelector('#article-fields');
   const feedback = document.querySelector('#editor-error');
@@ -9,12 +45,19 @@
   const longText = { multiline: true, required: true };
   const bullets = [text('lead', '강조 문구'), text('text', '내용', longText)];
   const paragraphs = [{ ...longText, label: '문단' }];
+  const sources = {
+    key: 'sources', item: '출처', maximum: 6,
+    fields: [text('label', '링크 이름', required), text('url', '출처 URL', { ...required, type: 'url' })],
+  };
+  const number = text('number', '마번', { ...required, pattern: '[1-9][0-9]?' });
+  const reason = text('text', '선정 이유', longText);
+  const raceTypes = JSON.parse(document.querySelector('#article-race-types').textContent);
   const groups = {
     summary: { label: '핵심 요약', item: '요약', fields: bullets, minimum: 1 },
     paragraphs: { label: '본문', item: '문단', fields: paragraphs, minimum: 1 },
     pace: {
       label: '예상 전개', item: '구간', minimum: 1,
-      fields: [text('phase', '구간', required), text('text', '예상 전개', longText)],
+      fields: [text('phase', '구간', required), text('text', '예상 전개', longText), sources],
     },
     variables: { label: '전개를 가를 변수', item: '변수', fields: bullets },
     picks: {
@@ -24,6 +67,20 @@
         fields: [text('number', '마번', required),
           text('text', '선정 이유', { multiline: true, allowEmpty: true })],
       }],
+    },
+    recommendation: {
+      label: '최종 추천과 추가마',
+      fields: [
+        text('race_type', '경주 성격', { ...required, options: raceTypes }),
+        sources,
+        {
+          key: 'final', item: '최종 추천마', minimum: 5, maximum: 5,
+          fields: [number,
+            text('role', '도전 구분', { ...required, options: ['우승 도전', '입상 도전'] }),
+            text('center', '중심 구분', { options: ['축', '복승 중심'] }), reason, sources],
+        },
+        { key: 'extras', item: '추가마·복병', maximum: 2, fields: [number, reason, sources] },
+      ],
     },
     runners: {
       label: '말별 기록·조교', item: '출전마', minimum: 1,
@@ -63,10 +120,15 @@
   function input(parent, spec, value) {
     const label = element('label', parent, '', 'article-admin-field');
     element('span', label, spec.label);
-    const node = element(spec.multiline ? 'textarea' : 'input', label);
-    if (spec.multiline) node.rows = 3;
+    const tag = spec.options ? 'select' : spec.multiline ? 'textarea' : 'input';
+    const node = element(tag, label);
+    if (spec.options) {
+      element('option', node, spec.required ? '선택해 주세요' : '선택 안 함').value = '';
+      for (const option of spec.options) element('option', node, option).value = option;
+    } else if (spec.multiline) node.rows = 3;
     else node.type = spec.type || 'text';
     node.value = typeof value === 'string' ? value : '';
+    if (spec.key) node.dataset.field = spec.key;
     node.required = Boolean(spec.required);
     node.readOnly = Boolean(spec.readOnly);
     if (spec.placeholder) node.placeholder = spec.placeholder;
@@ -84,7 +146,7 @@
   function fields(parent, specs, data) {
     const readers = specs.map(spec => {
       const initial = data?.[spec.key];
-      if (spec.fields) return [spec.key, repeat(parent, spec, initial)];
+      if (spec.fields) return [spec.key, repeat(parent, spec, initial).read];
       const node = input(parent, spec, initial);
       return [spec.key, () => readInput(node, spec, initial)];
     });
@@ -97,13 +159,18 @@
     add.type = 'button';
     const rows = new Map();
 
-    function syncRemoveButtons() {
-      for (const row of rows.values()) row.remove.disabled = rows.size <= (spec.minimum || 0);
+    const minimum = spec.minimum || 0;
+    const maximum = spec.maximum ?? Infinity;
+    add.hidden = minimum === maximum;
+
+    function syncButtons() {
+      add.disabled = rows.size >= maximum;
+      for (const row of rows.values()) row.remove.disabled = rows.size <= minimum;
     }
 
     function addRow(data, focus = false) {
       const row = element('fieldset', stack, '', 'article-admin-row');
-      element('legend', row, spec.item);
+      element('legend', row, minimum === maximum ? `${spec.item} ${rows.size + 1}` : spec.item);
       const inner = element('div', row, '', 'article-admin-row-fields');
       const read = spec.scalar
         ? (() => {
@@ -115,21 +182,28 @@
       const remove = element('button', row, '삭제', 'article-admin-remove');
       remove.type = 'button';
       remove.setAttribute('aria-label', `${spec.item} 삭제`);
-      rows.set(row, { read, remove });
+      const meta = spec.showRaceCard ? element('p', row, '', 'article-admin-muted') : null;
+      if (meta) meta.hidden = true;
+      rows.set(row, { read, remove, meta });
       remove.addEventListener('click', () => {
         rows.delete(row);
         row.remove();
-        syncRemoveButtons();
+        syncButtons();
         add.focus();
       });
-      syncRemoveButtons();
-      if (focus) inner.querySelector('input, textarea')?.focus();
+      syncButtons();
+      if (focus) inner.querySelector('input, textarea, select')?.focus();
     }
 
     if (Array.isArray(initial)) initial.forEach(data => addRow(data));
-    if (!rows.size && spec.minimum) addRow();
-    add.addEventListener('click', () => addRow(undefined, true));
-    return () => rows.size ? [...rows.values()].map(row => row.read()) : (initial === null ? null : undefined);
+    while (rows.size < minimum) addRow();
+    add.addEventListener('click', () => {
+      if (rows.size < maximum) addRow(undefined, true);
+    });
+    return {
+      rows, addRow,
+      read: () => rows.size ? [...rows.values()].map(row => row.read()) : (initial === null ? null : undefined),
+    };
   }
 
   function section(label, open = false) {
@@ -149,6 +223,12 @@
   }
   type.value = draft.review?.length ? 'review' : 'preview';
   type.disabled = editing;
+  const pickFormatLabel = element('label', basic, '', 'article-admin-field');
+  element('span', pickFormatLabel, '추천 형식');
+  const pickFormat = element('select', pickFormatLabel);
+  element('option', pickFormat, '최종 5두와 추가마·복병').value = 'recommendation';
+  element('option', pickFormat, '기존 관심마 형식').value = 'legacy';
+  pickFormat.value = draft.recommendation || !draft.slug ? 'recommendation' : 'legacy';
 
   const slug = input(basic, text('slug', '공개 주소', {
     maxLength: 120, pattern: '[a-z0-9]+(?:-[a-z0-9]+)*', readOnly: editing,
@@ -165,36 +245,146 @@
   ], draft);
 
   const summary = repeat(section(groups.summary.label, true).body, groups.summary, draft.summary);
+  const raceTypeSection = section('경주 성격', true);
+  const raceTypeFields = fields(
+    raceTypeSection.body, groups.recommendation.fields.slice(0, 2), draft.recommendation,
+  );
   const body = section('본문', true);
-  const bodyFields = fields(body.body, [text('body_title', '본문 제목', required)], draft);
+  const bodyFields = fields(body.body, [text('body_title', '본문 제목', required)], {
+    ...draft, body_title: draft.body_title ?? (pickFormat.value === 'recommendation' ? '경주 성격' : ''),
+  });
   const bodyParagraphs = repeat(body.body, { ...groups.paragraphs, scalar: true }, draft.paragraphs);
   const phaseSection = section(groups.pace.label);
-  const pace = repeat(phaseSection.body, groups.pace, draft.pace);
+  const pace = repeat(phaseSection.body, groups.pace, draft.pace ?? (
+    pickFormat.value === 'recommendation' ? ['초반', '중반', '직선'].map(phase => ({ phase })) : null
+  ));
   const variableSection = section(groups.variables.label);
   const variables = repeat(variableSection.body, groups.variables, draft.variables);
   const pickSection = section(groups.picks.label);
   const picks = repeat(pickSection.body, groups.picks, draft.picks);
+  const recommendationSection = section(groups.recommendation.label);
+  element('p', recommendationSection.body,
+    '축과 복승 중심마를 포함해 추천 순서대로 5두를 입력해 주세요. 추가마는 1두까지, 복승 중심이 2두면 최대 2두입니다.');
+  const recommendation = fields(
+    recommendationSection.body, groups.recommendation.fields.slice(2), draft.recommendation,
+  );
   const runnerSection = section(groups.runners.label);
+  element('p', runnerSection.body,
+    '경주일과 경주를 입력한 뒤 출마표를 불러오세요. 말 기본 정보, 기수·부중의 직전 대비 변경과 당일 공지, 마체중은 DB에서 자동으로 표시합니다.',
+    'article-admin-muted');
+  const loadCard = element('button', runnerSection.body, 'DB 출마표 불러오기', 'article-admin-button');
+  loadCard.type = 'button';
+  const cardFeedback = element('p', runnerSection.body, '', 'article-admin-muted');
+  cardFeedback.setAttribute('role', 'status');
+  cardFeedback.hidden = true;
   const runnerMeta = fields(runnerSection.body, [text('training_period', '조교 집계 기간')], draft);
-  const runners = repeat(runnerSection.body, groups.runners, Object.entries(draft.runners || {})
+  const runners = repeat(runnerSection.body, { ...groups.runners, showRaceCard: true }, Object.entries(draft.runners || {})
     .map(([number, data]) => ({ number, ...data })));
+  const raceInputs = basic.querySelectorAll('[data-field="date"], [data-field="race"]');
+  let raceCard = {};
+  let cardRequest;
+
+  function showRaceCard() {
+    for (const row of runners.rows.values()) {
+      const { number, name } = row.read();
+      const runner = raceCard[number];
+      row.meta.textContent = runner?.name === name
+        ? [
+            runner.profile, ...runner.race_day,
+            ...(runner.previous_changes?.length ? ['직전 대비', ...runner.previous_changes] : []),
+            ...(runner.notices?.length ? ['당일 공지', ...runner.notices] : []),
+          ].filter(Boolean).join(' · ')
+        : '';
+      row.meta.hidden = !row.meta.textContent;
+    }
+  }
+
+  for (const node of raceInputs) {
+    node.addEventListener('input', () => {
+      cardRequest?.abort();
+      cardFeedback.hidden = true;
+      raceCard = {};
+      showRaceCard();
+    });
+  }
+  runnerSection.body.addEventListener('input', event => {
+    if (event.target.matches('[data-field="number"], [data-field="name"]')) showRaceCard();
+  });
+
+  loadCard.addEventListener('click', async () => {
+    const { date, race } = baseFields();
+    cardFeedback.hidden = false;
+    if (!date || !race) {
+      cardFeedback.textContent = '기본 정보에서 경주일과 경주를 입력해 주세요. 예: 부산 1R';
+      return;
+    }
+    const request = new AbortController();
+    cardRequest = request;
+    loadCard.disabled = true;
+    cardFeedback.textContent = '출마표를 불러오는 중입니다.';
+    try {
+      const query = new URLSearchParams({ race_date: date, race });
+      const response = await fetch(`/admin/articles/race-card?${query}`, { signal: request.signal });
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (request.signal.aborted) return;
+      raceCard = data;
+      const used = new Set();
+      const blanks = [];
+      for (const [field, row] of runners.rows) {
+        const { number, name } = row.read();
+        if (number) used.add(number);
+        else if (!name) blanks.push(field);
+      }
+      for (const [number, { name }] of Object.entries(raceCard)) {
+        if (used.has(number)) continue;
+        const blank = blanks.shift();
+        if (blank) {
+          blank.querySelector('[data-field="number"]').value = number;
+          blank.querySelector('[data-field="name"]').value = name;
+          const label = blank.querySelector('[data-field="record_label"]');
+          label.value ||= '최근 기록';
+        } else {
+          runners.addRow({ number, name, record_label: '최근 기록' });
+        }
+      }
+      showRaceCard();
+      const count = Object.keys(raceCard).length;
+      const mismatched = [...runners.rows.values()].some(row => {
+        const { number, name } = row.read();
+        return number && raceCard[number]?.name !== name;
+      });
+      cardFeedback.textContent = count
+        ? `출마표 ${count}두 확인.${mismatched ? ' 기존 원고에 출마표와 다른 마번·마명이 있습니다.' : ''}`
+        : '해당 경주의 출마표가 DB에 없습니다. 경주일과 경주명을 확인해 주세요.';
+    } catch {
+      if (!request.signal.aborted) cardFeedback.textContent = '출마표를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.';
+    } finally {
+      loadCard.disabled = false;
+    }
+  });
 
   const modelSection = section(groups.model.label);
   const modelNote = fields(modelSection.body, [text('note', '모델 설명', { multiline: true })], draft.model);
   const modelRows = repeat(modelSection.body, groups.model, draft.model?.runners);
   const reviewSection = section(groups.review.label, true);
   const review = repeat(reviewSection.body, groups.review, draft.review);
-  const previewSections = [body, phaseSection, variableSection, pickSection, runnerSection, modelSection];
+  const previewSections = [body, phaseSection, variableSection, runnerSection, modelSection];
+
+  function toggleSection({ panel }, hidden) {
+    panel.hidden = hidden;
+    panel.querySelectorAll('input, textarea, select').forEach(node => { node.disabled = hidden; });
+  }
 
   function updateSections() {
-    previewSections.forEach(({ panel }) => {
-      panel.hidden = type.value === 'review';
-      panel.querySelectorAll('input, textarea').forEach(node => { node.disabled = panel.hidden; });
-    });
-    reviewSection.panel.hidden = type.value !== 'review';
-    reviewSection.panel.querySelectorAll('input, textarea').forEach(node => {
-      node.disabled = reviewSection.panel.hidden;
-    });
+    const isReview = type.value === 'review';
+    const structured = pickFormat.value === 'recommendation';
+    pickFormatLabel.hidden = isReview;
+    previewSections.forEach(panel => toggleSection(panel, isReview));
+    toggleSection(raceTypeSection, isReview || !structured);
+    toggleSection(pickSection, isReview || structured);
+    toggleSection(recommendationSection, isReview || !structured);
+    toggleSection(reviewSection, !isReview);
   }
 
   function defaultSlug({ date, race }) {
@@ -205,6 +395,7 @@
   }
 
   type.addEventListener('change', updateSections);
+  pickFormat.addEventListener('change', updateSections);
   form.addEventListener('invalid', event => {
     let panel = event.target.closest('details');
     while (panel) {
@@ -214,7 +405,7 @@
   }, true);
   form.addEventListener('submit', event => {
     feedback.hidden = true;
-    const article = { ...baseFields(), ...metadata(), slug: slug.value.trim(), summary: summary() };
+    const article = { ...baseFields(), ...metadata(), slug: slug.value.trim(), summary: summary.read() };
     article.date_label ||= article.date;
     article.slug ||= defaultSlug(article);
     if (!article.slug) {
@@ -225,9 +416,9 @@
       return;
     }
     if (type.value === 'review') {
-      article.review = review();
+      article.review = review.read();
     } else {
-      const runnerRows = runners();
+      const runnerRows = runners.read();
       if (new Set(runnerRows.map(row => row.number)).size !== runnerRows.length) {
         event.preventDefault();
         feedback.textContent = '말별 기록에 같은 마번이 두 번 있습니다.';
@@ -237,11 +428,14 @@
         return;
       }
       Object.assign(article, bodyFields(), runnerMeta(), {
-        paragraphs: bodyParagraphs(), pace: pace(), variables: variables(), picks: picks(),
+        paragraphs: bodyParagraphs.read(), pace: pace.read(), variables: variables.read(),
         runners: Object.fromEntries(runnerRows.map(({ number, ...record }) => [number, record])),
       });
+      if (pickFormat.value === 'recommendation') {
+        article.recommendation = { ...raceTypeFields(), ...recommendation() };
+      } else article.picks = picks.read();
       const note = modelNote().note;
-      const rows = modelRows();
+      const rows = modelRows.read();
       if (note || rows?.length) article.model = { note, runners: rows || [] };
     }
     form.elements.document.value = JSON.stringify(article);

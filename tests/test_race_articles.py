@@ -18,10 +18,12 @@ from horse_racing.db.models import (
     Horse,
     HorseTraining,
     Jockey,
+    JockeyChange,
     Race,
     RaceArticle,
     Racecourse,
     RaceEntry,
+    RaceResult,
 )
 from horse_racing.web.app import create_app
 from horse_racing.web.database import create_web_session_factory
@@ -379,13 +381,38 @@ def test_article_separates_total_training_and_jockey_sessions(article_database):
         publish_articles(session, load_article_files([_SEED_DIR / f"{slug}.json"]))
         race = Race(racecourse=Racecourse(kra_meet_code=1, code="seoul", name_ko="서울"),
                     race_date_local=race_day, race_number=1, distance_m=1400)
-        ghost = Horse(kra_horse_id="ghost", name_ko="고스트불릿")
-        candle = Horse(kra_horse_id="candle", name_ko="캔들스스타")
+        ghost = Horse(kra_horse_id="ghost", name_ko="고스트불릿", origin_country="한국(포)",
+                      birth_date=date(2024, 3, 1), sex="암말")
+        candle = Horse(kra_horse_id="candle", name_ko="캔들스스타", origin_country="미국",
+                       birth_date=date(2023, 1, 1), sex="거세마")
         rider = Jockey(kra_jockey_id="101", name_ko="루이스")
         other = Jockey(kra_jockey_id="102", name_ko="조재로")
+        ghost_entry = RaceEntry(
+            race=race, horse=ghost, jockey=rider, horse_number=9, carried_weight_kg=55,
+        )
+        prior = Race(racecourse=race.racecourse, race_date_local=race_day - timedelta(days=21),
+                     race_number=1, distance_m=1200)
+        skipped = Race(racecourse=race.racecourse, race_date_local=race_day - timedelta(days=7),
+                       race_number=1, distance_m=1400)
         session.add_all([
-            RaceEntry(race=race, horse=ghost, jockey=rider, horse_number=9),
-            RaceEntry(race=race, horse=candle, jockey=other, horse_number=5),
+            ghost_entry,
+            RaceEntry(race=race, horse=candle, jockey=other, horse_number=5, carried_weight_kg=53),
+            RaceResult(finish_position=5, race_entry=RaceEntry(
+                race=prior, horse=ghost, jockey=rider, horse_number=1, carried_weight_kg=54.5,
+            )),
+            RaceResult(finish_position=3, race_entry=RaceEntry(
+                race=prior, horse=candle, jockey=rider, horse_number=2, carried_weight_kg=53,
+            )),
+            RaceResult(finish_position=94, race_entry=RaceEntry(
+                race=skipped, horse=ghost, jockey=other, horse_number=1, carried_weight_kg=56,
+            )),
+            JockeyChange(
+                horse=ghost, meet_code=1, race_date_local=race_day,
+                race_number=1, horse_number=9, observed_at_ms=1,
+                jockey_before_id="102", jockey_before_name="조재로",
+                jockey_after_id="101", jockey_after_name="루이스",
+                carried_weight_before_kg=55.5, carried_weight_after_kg=55,
+            ),
         ])
         for horse, days_before, role, rider_id in (
             (ghost, 28, "기수", "102"),
@@ -401,13 +428,43 @@ def test_article_separates_total_training_and_jockey_sessions(article_database):
             ))
 
     with TestClient(create_app(session_factory=reader)) as client:
-        detail = BeautifulSoup(client.get(f"/articles/{slug}").content, "html.parser")
+        url = f"/articles/{slug}?layout=mobile"
+        card_url = f"/api/articles/{slug}/runners"
+        detail = BeautifulSoup(client.get(url).content, "html.parser")
+        before = client.get(card_url)
+        assert before.headers["cache-control"] == "no-store"
+        assert before.json()["9"]["race_day"] == ["기수 루이스", "부중 55kg"]
+        assert before.json()["9"]["previous_changes"] == ["부중 54.5kg → 55kg"]
+        assert before.json()["5"]["previous_changes"] == ["기수 루이스 → 조재로"]
+        assert before.json()["9"]["notices"] == [
+            "기수 변경 조재로 → 루이스", "부중 변경 55.5kg → 55kg",
+        ]
+        with writer.begin() as session:
+            entry = session.scalar(select(RaceEntry).where(RaceEntry.horse_number == 9))
+            entry.body_weight_kg = 472
+            entry.body_weight_change_kg = -4
+        fresh = client.get(card_url).json()
+        assert fresh["9"]["race_day"][-1] == "마체중 472kg (-4)"
+        assert fresh["5"]["race_day"] == ["기수 조재로", "부중 53kg"]
+        assert "10" not in fresh
+        mobile = BeautifulSoup(client.get(url).content, "html.parser")
     ghost_training = detail.select_one("#horse-9 .race-article-training").get_text(" ", strip=True)
     candle_training = detail.select_one("#horse-5 .race-article-training").get_text(" ", strip=True)
     assert ghost_training == "전체 조교 2회 루이스 기수 직접 조교 0회 확인"
     assert candle_training == "전체 조교 1회 조재로 기수 직접 조교 1회 확인"
     assert detail.select_one("#horse-10 .race-article-training") is None
     assert "기수 조교는 확인 0회" in detail.select_one("#horse-10 .race-article-facts").get_text()
+    assert detail.select_one("#horse-9 summary small").get_text(strip=True) == "한 2 암"
+    assert detail.select_one("#horse-9 summary strong + small")
+    assert detail.select_one("#horse-5 summary small").get_text(strip=True) == "미 3 거"
+    current = detail.select_one("#horse-9 summary [data-runner-name] ~ [data-runner-race-day]")
+    assert current.get_text(strip=True) == "기수 루이스 · 부중 55kg"
+    previous = detail.select_one("#horse-9 summary [data-runner-previous-changes]")
+    assert previous.get_text(strip=True) == "직전 대비 · 부중 54.5kg → 55kg"
+    notice = detail.select_one("#horse-9 summary [data-runner-notices]")
+    assert notice.get_text(strip=True) == "당일 공지 · 기수 변경 조재로 → 루이스 · 부중 변경 55.5kg → 55kg"
+    assert detail.select_one("#horse-10 [data-runner-previous-changes]")["hidden"] == ""
+    assert "마체중 472kg (-4)" in mobile.select_one("#horse-9 summary").get_text(" ", strip=True)
 
 
 def test_article_groups_legacy_records_by_event(archive_client):
@@ -444,12 +501,20 @@ def test_article_prose_uses_silk_colors_for_horse_references(archive_client):
         "1 세이브퀸, 4·9가 앞서고 5와 3이 따라갑니다. "
         "1400m, 55.5kg, 0.4초, 1:18.0, S1F 2위, 11월 15일, 3착, 1회, 4두. "
         "게이트 9번 · 1400m. 추천 8·6·10 / 실제 7→2→6. 고스트불릿이 고스트불릿팀과 만납니다."
+        "\n사전 모델의 복승 확률은 3–10이 12.3%, 10–8이 10.8%입니다. "
+        "실제 복승 배당 범위는 3–10배이며 12월 10일 09:00에 확인합니다. "
+        "최종 5두 안에서 1~3착이 나오는 흐름을 봅니다."
+        "\n최종 5두 + 1 · 10 → 8 → 3 → 9 → 11 + 7"
+        "\n최종 5두 + 2 · 10 → 8 → 3 → 9 → 11 + 7·2"
     )
     runners = {"1": {"name": "세이브퀸"}, "9": {"name": "고스트불릿"}}
     parts = list(article_prose_parts(text, runners))
     assert "".join(part for part, _ in parts) == text
     assert [part for part, kind in parts if kind == "number"] == [
         "1", "4", "9", "5", "3", "8", "6", "10", "7", "2", "6",
+        "3", "10", "10", "8",
+        "10", "8", "3", "9", "11", "7",
+        "10", "8", "3", "9", "11", "7", "2",
     ]
     assert [part for part, kind in parts if kind == "name"] == ["세이브퀸", "고스트불릿"]
 

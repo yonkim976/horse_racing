@@ -65,7 +65,7 @@ _HOME_KEYS = frozenset({"date", "meet", "race_id", "trial_id", "layout"})
 def _category(path: str) -> str | None:
     if path in {"/sitemap-index.xml", "/articles"} or path.startswith(
         ("/sitemaps/", "/articles/"),
-    ):
+    ) or re.fullmatch(r"/api/articles/[^/]+/runners", path):
         return "detail"
     if path == "/horses/list":
         return "entity-list"

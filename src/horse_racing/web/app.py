@@ -71,6 +71,7 @@ from horse_racing.web.race_articles import (
     is_article_slug,
     load_article_summaries,
     load_published_article,
+    load_published_article_runner_card,
     load_race_article_href,
 )
 from horse_racing.web.race_page import load_race_page
@@ -637,7 +638,7 @@ def create_app(
         cacheable = request.method == "GET" and (
             path in {"/", "/schedule", "/m", "/analysis", "/m/analysis", "/articles"}
             or path == "/api/calendar"
-            or path.startswith(("/races/", "/articles/"))
+            or path.startswith("/races/")
             or path == "/sitemap-index.xml"
             or (path.startswith("/sitemaps/") and path != "/sitemaps/articles.xml")
             or bool(re.fullmatch(r"/(horses|jockeys|trainers|owners)(?:/[^/]+)?", path))
@@ -1037,6 +1038,18 @@ def create_app(
                 "article_schema": article_structured_data(article, search_metadata(request)["canonical"]),
             },
             headers={"Cache-Control": "private, no-cache"},
+        )
+
+    @app.get("/api/articles/{slug}/runners", include_in_schema=False)
+    def article_runner_card(slug: str) -> JSONResponse:
+        if not is_article_slug(slug):
+            raise HTTPException(status_code=404, detail="분석글을 찾을 수 없습니다.")
+        with session_factory() as session:
+            runners = load_published_article_runner_card(session, slug)
+        if runners is None:
+            raise HTTPException(status_code=404, detail="분석글을 찾을 수 없습니다.")
+        return JSONResponse(
+            runners, headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"},
         )
 
     @app.get("/privacy", response_class=HTMLResponse)

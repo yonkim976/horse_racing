@@ -1,12 +1,30 @@
 {% extends "article_admin/base.html" %}
 {% block title %}{{ '분석글 수정' if slug else '새 분석글' }}{% endblock %}
 {% block head %}
-<script src="/static/js/article-admin.js?v=2" defer></script>
-{% if article and article.runners %}<script src="/static/js/race-article.js?v=1" defer></script>{% endif %}
+<script src="/static/js/article-admin.js?v=6" defer></script>
+{% if article and article.runners %}<script src="/static/js/race-article.js?v=3" defer></script>{% endif %}
 {% endblock %}
 {% block content %}
 <a class="article-admin-back" href="/admin/articles">← 분석글 관리</a>
-<div class="article-admin-heading"><h1>{{ '분석글 수정' if slug else '새 분석글' }}</h1></div>
+<div class="article-admin-heading">
+  <h1>{{ '분석글 수정' if slug else '새 분석글' }}</h1>
+  {% if not slug %}
+  <form id="article-import" method="post" action="{{ editor_path }}#preview"
+        data-max-bytes="{{ max_article_bytes }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <input type="hidden" name="revision" value="{{ revision }}">
+    <input type="hidden" name="action" value="preview">
+    <input type="hidden" name="document">
+    <input id="article-import-file" type="file" accept=".json,application/json" hidden>
+    <button class="article-admin-button" type="button" id="article-import-button" disabled>
+      JSON 불러와 미리보기
+    </button>
+  </form>
+  {% endif %}
+</div>
+{% if not slug %}
+<p id="article-import-error" class="article-admin-error" role="alert" hidden></p>
+{% endif %}
 {% if error %}<p class="article-admin-error" role="alert">{{ error }}</p>{% endif %}
 {% if not can_publish %}<p class="article-admin-error" role="status">발행용 DB 연결이 필요합니다.</p>{% endif %}
 {% if article %}
@@ -31,6 +49,7 @@
   <input type="hidden" name="revision" value="{{ revision }}">
   <input type="hidden" name="document">
   <script type="application/json" id="article-draft">{{ draft|tojson }}</script>
+  <script type="application/json" id="article-race-types">{{ race_types|tojson }}</script>
   <div id="article-fields" class="article-admin-card" data-editing="{{ 'true' if slug else 'false' }}"></div>
   <p class="article-admin-error" id="editor-error" role="alert" hidden></p>
   <noscript><p class="article-admin-error">분석글을 편집하려면 JavaScript를 켜 주세요.</p></noscript>

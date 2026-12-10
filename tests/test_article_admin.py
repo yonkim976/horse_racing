@@ -1,6 +1,8 @@
 import base64
 import hashlib
 import json
+from copy import deepcopy
+from datetime import date
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -13,7 +15,7 @@ from sqlalchemy.orm import sessionmaker
 from horse_racing.config import Settings
 from horse_racing.db.base import Base
 from horse_racing.db.engine import create_engine_for_url
-from horse_racing.db.models import RaceArticle
+from horse_racing.db.models import Horse, Jockey, Race, RaceArticle, Racecourse, RaceEntry
 from horse_racing.web import article_admin
 from horse_racing.web.app import create_app
 from horse_racing.web.article_admin_auth import ArticleAdminAuth
@@ -117,6 +119,33 @@ def test_google_pkce_and_server_side_operator_permission(admin):
     assert client.get("/admin/articles/new").headers["location"] == "/admin/login"
 
 
+def test_editor_race_card_requires_operator_and_reads_entry_values(admin):
+    client, database, _ = admin
+    params = {"race_date": "2026-12-11", "race": "부산 1R"}
+    url = "/admin/articles/race-card"
+    assert client.get(url, params=params).status_code == 303
+    login(client)
+    assert client.get(url, params=params).json() == {}
+    with database.begin() as session:
+        session.add(RaceEntry(
+            race=Race(racecourse=Racecourse(kra_meet_code=3, code="busan", name_ko="부산"),
+                      race_date_local=date(2026, 12, 11), race_number=1, distance_m=1200),
+            horse=Horse(kra_horse_id="901", name_ko="싱크러시", origin_country="한국",
+                        birth_date=date(2024, 5, 3), sex="암말"),
+            jockey=Jockey(kra_jockey_id="301", name_ko="서승운"),
+            horse_number=2, carried_weight_kg=54,
+        ))
+    response = client.get(url, params=params)
+    assert response.headers["cache-control"] == "private, no-store"
+    assert response.json() == {
+        "2": {
+            "name": "싱크러시", "profile": "한 2 암", "race_day": ["기수 서승운", "부중 54kg"],
+            "previous_changes": [], "notices": [],
+        },
+    }
+    assert client.get(url, params={**params, "race": "부산 2R"}).json() == {}
+
+
 def test_preview_publish_and_edit_share_public_markup_and_database(admin):
     client, database, _ = admin
     login(client)
@@ -127,7 +156,15 @@ def test_preview_publish_and_edit_share_public_markup_and_database(admin):
     article["title"] = "운영자 샘플 <script>"
     slug = article["slug"]
     public = f"/articles/{slug}"
-    payload = {**fields(client.get(new)), "document": json.dumps(article), "action": "preview"}
+    editor = BeautifulSoup(client.get(new).content, "html.parser")
+    import_form = editor.select_one("#article-import")
+    assert import_form["action"] == new + "#preview"
+    assert import_form.select_one('input[type="file"]')["accept"] == ".json,application/json"
+    payload = {
+        node["name"]: node.get("value", "") for node in import_form.select("input[name]")
+    }
+    assert payload["action"] == "preview"
+    payload["document"] = json.dumps(article)
     cross_site = client.post(new, headers={"origin": "https://other.test"}, data=payload)
     assert cross_site.status_code == 403
     wrong_token = client.post(new, headers=ORIGIN_HEADER, data={**payload, "csrf": "wrong"})
@@ -166,3 +203,81 @@ def test_preview_publish_and_edit_share_public_markup_and_database(admin):
         assert saved.status_code == expected
     with database() as session:
         assert session.get(RaceArticle, slug).content == update
+
+
+def test_structured_recommendations_preview_and_publish_seven_horses(admin):
+    client, _, _ = admin
+    login(client)
+    editor_path = "/admin/articles/new"
+    editor = BeautifulSoup(client.get(editor_path).content, "html.parser")
+    race_types = json.loads(editor.select_one("#article-race-types").string)
+    assert len(race_types) == 4 and "우승권 혼전" in race_types
+    form = fields(client.get(editor_path))
+    article = json.loads(Path("docs/race_article_recommendation_example.json").read_bytes())
+
+    def submit(document, action="preview"):
+        return client.post(editor_path, headers=ORIGIN_HEADER, data={
+            **form, "document": json.dumps(document), "action": action,
+        })
+
+    example = submit(article)
+    assert example.status_code == 200
+    example_page = BeautifulSoup(example.content, "html.parser")
+    assert example_page.select_one('#additional-picks a[href="#horse-7"]').get_text(
+        " ", strip=True,
+    ) == "7 고트맨"
+    assert "최종 5두 + 1" not in example.text
+    with_two = deepcopy(article)
+    with_two["recommendation"]["extras"].append({"number": "6", "text": "두 번째 추가마 예시"})
+    preview = submit(with_two)
+    assert preview.status_code == 200
+    page = BeautifulSoup(preview.content, "html.parser")
+    assert [element['id'] for element in page.select(
+        '#race-type, #pace, #picks, #additional-picks',
+    )] == ['race-type', 'pace', 'picks', 'additional-picks']
+    assert [n.get_text(strip=True) for n in page.select('#pace dt')] == ['초반', '중반', '직선']
+    assert [link['href'] for link in page.select('#picks [data-article-horse-link]')] == [
+        '#horse-10', '#horse-8', '#horse-3', '#horse-9', '#horse-11',
+    ]
+    additional_links = page.select('#additional-picks [data-article-horse-link]')
+    assert [link['href'] for link in additional_links] == ['#horse-7', '#horse-6']
+    assert not page.select('.race-article-final-order')
+    assert page.select_one('#picks .race-article-reference-links a')['href'].startswith(
+        'https://race.kra.co.kr/',
+    )
+
+    result = submit(with_two, action="publish")
+    assert result.status_code == 303
+    public = f"/articles/{article['slug']}"
+    published = BeautifulSoup(client.get(public).content, "html.parser")
+    assert published.select_one('#picks') == page.select_one('#picks')
+    archive = BeautifulSoup(client.get('/articles').content, "html.parser")
+    card = archive.select_one(f'a.race-articles-card[href="{public}"]')
+    assert [len(group.select('li')) for group in card.select('.race-articles-picks')] == [5, 2]
+
+
+@pytest.mark.parametrize("invalid", ["duplicate", "one_center", "three_extras", "unsafe_source"])
+def test_structured_recommendations_reject_invalid_submission(admin, invalid):
+    client, database, _ = admin
+    login(client)
+    editor_path = "/admin/articles/new"
+    draft = json.loads(Path("docs/race_article_recommendation_example.json").read_bytes())
+    recommendation = draft["recommendation"]
+    if invalid == "duplicate":
+        recommendation["extras"][0]["number"] = recommendation["final"][0]["number"]
+    elif invalid == "one_center":
+        recommendation["final"][1].pop("center")
+        recommendation["extras"].append({"number": "6", "text": "두 번째 추가마 예시"})
+    elif invalid == "three_extras":
+        recommendation["extras"].extend([
+            {"number": "6", "text": "두 번째 추가마 예시"},
+            {"number": "5", "text": "세 번째 추가마 예시"},
+        ])
+    else:
+        recommendation["final"][0]["sources"][0]["url"] = "javascript:alert(1)"
+    response = client.post(editor_path, headers=ORIGIN_HEADER, data={
+        **fields(client.get(editor_path)), "document": json.dumps(draft), "action": "publish",
+    })
+    assert response.status_code == 422
+    with database() as session:
+        assert session.get(RaceArticle, draft["slug"]) is None

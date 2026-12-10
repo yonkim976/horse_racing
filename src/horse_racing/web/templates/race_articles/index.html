@@ -84,6 +84,16 @@
                   </ul>
                 </div>
                 {% endif %}
+                {% if article.additional_recommendations %}
+                <div class="race-articles-recommendations">
+                  <p>추가마</p>
+                  <ul class="race-articles-picks race-articles-extra-picks" role="list">
+                    {% for number, name in article.additional_recommendations.items() %}
+                    <li><span class="silk-number silk-{{ number }}">{{ number }}</span> {{ name }}</li>
+                    {% endfor %}
+                  </ul>
+                </div>
+                {% endif %}
                 <span class="race-articles-card-cta">글 보러가기 <span aria-hidden="true">→</span></span>
               </a>
             </li>

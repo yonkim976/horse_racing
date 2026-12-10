@@ -266,10 +266,14 @@ html[data-layout="desktop"] .race-article-page .race-article { width: 100%; }
   font-weight: 600;
 }
 
-.race-articles-picks .silk-number {
+.race-articles-picks .silk-number,
+.race-article .silk-number {
+  display: inline-grid;
   width: 22px;
   height: 22px;
+  padding-block-end: 2px;
   box-shadow: none;
+  vertical-align: middle;
 }
 
 .race-articles-card-cta {
@@ -430,6 +434,44 @@ html[data-layout="desktop"] .race-article-page .race-article { width: 100%; }
 .race-article-horse-link { text-decoration: underline; text-underline-offset: 3px; }
 .race-article-note, .race-article-source p { color: var(--muted); font-size: 13px; }
 
+.race-article-race-type { color: var(--accent-strong); font-weight: 750; }
+
+.race-article-selections {
+  margin: 0;
+  padding-inline-start: 1.5em;
+}
+
+ul.race-article-selections { padding-inline-start: 0; list-style: none; }
+.race-article-selections > li { padding: 12px 0; border-bottom: 1px solid var(--border); }
+.race-article-selections > li::marker { color: var(--muted); font-weight: 700; }
+.race-article-selections > li > p { margin: 6px 0 0; }
+
+.race-article-selection-heading,
+.race-article-reference-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.race-article-selection-role {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.race-article-reference-links {
+  margin: 5px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.race-article-reference-links a { color: var(--accent-strong); text-decoration: underline; }
+
 .race-article-runners,
 .race-article-model {
   margin-top: 10px;
@@ -452,7 +494,7 @@ html[data-layout="desktop"] .race-article-page .race-article { width: 100%; }
 
 .race-article-runners summary {
   display: grid;
-  grid-template-columns: 28px minmax(112px, auto) minmax(0, 1fr) 10px;
+  grid-template-columns: 28px minmax(0, 1fr) 10px;
   align-items: center;
   gap: 4px 9px;
   min-height: 44px;
@@ -461,6 +503,8 @@ html[data-layout="desktop"] .race-article-page .race-article { width: 100%; }
 
 .race-article-runners summary::-webkit-details-marker { display: none; }
 .race-article-runners summary::after {
+  grid-column: 3;
+  grid-row: 1;
   content: "";
   width: 6px;
   height: 6px;
@@ -471,15 +515,9 @@ html[data-layout="desktop"] .race-article-page .race-article { width: 100%; }
 
 .race-article-runners details[open] > summary::after { transform: rotate(225deg); }
 
-.race-article .silk-number {
-  display: inline-grid;
-  width: 22px;
-  height: 22px;
-  box-shadow: none;
-  vertical-align: middle;
-}
-
-.race-article-runners summary .silk-number {
+.race-article-runners summary > .silk-number {
+  grid-column: 1;
+  grid-row: 1;
   width: 28px;
   height: 28px;
 }
@@ -493,11 +531,44 @@ html[data-layout="desktop"] .race-article-page .race-article { width: 100%; }
   font-size: .86em;
 }
 
-.race-article-prose-number > span { transform: translateY(1px); }
-
 .race-article-prose-name { font-weight: 700; }
 
-.race-article-highlight { color: var(--muted); font-size: 13px; font-weight: 400; }
+.race-article-runner-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  grid-column: 2;
+  grid-row: 1;
+  gap: 2px 8px;
+  overflow-wrap: anywhere;
+}
+
+.race-article-runner-identity small {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.race-article-runner-identity [data-runner-race-day] {
+  white-space: normal;
+  word-break: keep-all;
+}
+
+.race-article-runner-comparison {
+  grid-column: 2;
+  color: var(--accent-strong);
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.race-article-highlight {
+  grid-column: 2;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
 .race-article .race-article-facts { padding: 0 13px 12px 50px; font-size: 14px; }
 
 .race-article-facts > div {
@@ -579,8 +650,5 @@ html[data-layout="desktop"] .race-article-page .race-article { width: 100%; }
   }
 
   .race-article-pairs > div { grid-template-columns: minmax(0, 1fr); }
-  .race-article-runners summary { grid-template-columns: 28px minmax(0, 1fr) 10px; }
-  .race-article-highlight { grid-column: 2; grid-row: 2; }
-  .race-article-runners summary::after { grid-column: 3; grid-row: 1 / span 2; }
   .race-article .race-article-facts { padding-left: 13px; }
 }
