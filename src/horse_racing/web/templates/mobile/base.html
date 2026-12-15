@@ -36,12 +36,12 @@
     {% include "_web_fonts.html" %}
     <link rel="stylesheet" href="{{ url_for('static', path='/css/dashboard.css') }}?v=79">
     <link rel="stylesheet" href="{{ url_for('static', path='/css/insights.css') }}?v=4">
-    <link rel="stylesheet" href="{{ url_for('static', path='/css/mobile.css') }}?v=86">
-    <link rel="stylesheet" href="{{ url_for('static', path='/css/site-footer.css') }}?v=3">
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/mobile.css') }}?v=87">
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/site-footer.css') }}?v=4">
     <script src="{{ url_for('static', path='/js/dashboard.js') }}?v=46" defer></script>
     <script src="{{ url_for('static', path='/js/insights.js') }}?v=1" defer></script>
     {% if mapilog_page or active_nav == 'home' %}
-    <link rel="stylesheet" href="{{ url_for('static', path='/css/mapilog-shell.css') }}?v=4">
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/mapilog-shell.css') }}?v=5">
     <script src="{{ url_for('static', path='/js/racing-info.js') }}?v=1" defer></script>
     {% endif %}
     {% block extra_head %}{% endblock %}
@@ -55,7 +55,6 @@
       <a class="mobile-brand" href="/" aria-label="마필로그 홈">
         <img class="mobile-brand-logo mobile-brand-logo-color" src="{{ url_for('static', path='/images/brand/mapilog-wordmark-color.svg') }}" alt="Mapilog">
         <img class="mobile-brand-logo mobile-brand-logo-white" src="{{ url_for('static', path='/images/brand/mapilog-wordmark-white.svg') }}" alt="" aria-hidden="true">
-        <span class="mobile-beta-badge">BETA</span>
       </a>
       <div class="mobile-topbar-actions">
         {% block topbar_actions %}{% endblock %}

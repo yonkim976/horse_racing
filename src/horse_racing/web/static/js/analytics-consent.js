@@ -131,4 +131,11 @@
   });
   window.addEventListener("pageshow", event => { if (event.persisted) sync(); });
   sync();
+
+  // Leave just enough room to scroll the footer above the consent notice.
+  if ("ResizeObserver" in window) {
+    new ResizeObserver(() => {
+      if (!notice.hidden) document.body.style.setProperty("--stats-notice-height", notice.offsetHeight + "px");
+    }).observe(notice);
+  }
 })();

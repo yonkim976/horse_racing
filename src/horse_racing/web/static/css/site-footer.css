@@ -1,60 +1,65 @@
 .site-footer {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 22px 0 30px;
-  color: var(--muted);
-  font: 400 12px/1.55 var(--font-sans);
-  letter-spacing: 0;
-}
-
-.site-footer-copy {
   display: grid;
-  gap: 4px;
-  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px 28px;
+  padding: 24px 0 32px;
+  color: var(--muted);
+  font: 450 13px/1.6 var(--font-sans);
+  letter-spacing: -.015em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
-.site-footer-copy strong {
-  color: var(--ink);
-  font-size: 13px;
-}
-
-.site-footer-beta {
-  color: var(--faint);
-}
+html[data-easy="1"] .site-footer { font-size: 15px; }
+.site-footer-copy strong { color: var(--ink); font-size: 1.15em; }
+.site-footer-copy p { margin: 0; text-wrap: balance; }
+.site-footer-copy p:first-of-type { margin-top: 6px; }
 
 .site-footer nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 18px;
-  flex-shrink: 0;
+  gap: 0 22px;
+  margin-block: -10px;
 }
 
-.site-footer nav a {
+.site-footer nav :is(a, button):not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--ink);
-  text-decoration: underline;
-  text-decoration-color: var(--border-strong);
-  text-underline-offset: 3px;
+  font: inherit;
+  font-weight: 550;
+  text-decoration: none;
+  text-align: left;
+  cursor: pointer;
 }
 
-.site-footer nav a:hover {
+.site-footer nav a[href="/privacy"]:not([hidden]) { font-weight: 750; }
+.site-footer nav :is(a, button):is(:hover, :focus-visible) {
   color: var(--accent-strong);
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
-.mobile-app .site-footer {
+.mobile-app:not(.mapilog-page, .home-dashboard) .site-footer {
   width: calc(100% - 28px);
-  margin-inline: auto;
   padding-bottom: calc(90px + env(safe-area-inset-bottom));
 }
 
-@media (max-width: 560px) {
-  :where(html:not([data-layout="desktop"])) {
-  .site-footer {
-    gap: 14px;
-    flex-direction: column;
-    font-size: 12px;
-  }
+@media (max-width: 970px) {
+  .site-footer { grid-template-columns: minmax(0, 1fr); padding-block: 20px 24px; }
+  .site-footer nav { margin-block: 0 -8px; }
+}
 
+@media (max-width: 540px) {
+  .site-footer { gap: 8px; }
+  .site-footer nav {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    column-gap: 12px;
   }
 }

@@ -924,6 +924,22 @@ def test_home_shows_entry_notice_until_wednesday_evening(tmp_path: Path, monkeyp
         assert "업데이트 예정" not in page.text
 
 
+@pytest.mark.parametrize("headers", [{}, PHONE_HEADERS, {"user-agent": "Mozilla/5.0 (Linux; Android 14) Chrome/130.0 Mobile"}])
+def test_home_channel_and_video_links(tmp_path: Path, headers) -> None:
+    from bs4 import BeautifulSoup
+
+    with TestClient(create_app(seeded_session(tmp_path))) as client:
+        home = BeautifulSoup(client.get("/", headers=headers).text, "html.parser")
+    channel = home.select_one("#mapilog-tv .mag-between a")
+    assert channel["href"] == "https://www.youtube.com/channel/UCfqTvLflbPMjGtOhljrM9XA"
+    assert "YouTube에서 보기" in channel.get_text()
+    videos = home.select('#mapilog-tv .mag-playlist a[href^="https://youtu.be/"]')
+    assert videos
+    for link in [channel, *videos]:
+        assert link["target"] == "_blank"
+        assert {"noopener", "noreferrer"} <= set(link["rel"])
+
+
 def test_home_waits_for_actual_entries_and_accepts_early_cards(tmp_path: Path, monkeypatch) -> None:
     factory = seeded_session(tmp_path)
     wednesday = datetime(2026, 12, 16, 16, tzinfo=ZoneInfo("Asia/Seoul"))
@@ -2398,7 +2414,7 @@ def test_mobile_home_lists_races_without_desktop_chrome_copy(tmp_path: Path) -> 
         'content="a71202c329d9767a2c3589e8637e278720be227f">'
     ) in page.text
     assert '<link rel="canonical" href="https://mapilog.xyz/schedule">' in page.text
-    assert "mobile.css?v=86" in page.text
+    assert "mobile.css?v=87" in page.text
     assert 'data-easy-toggle' in page.text
     assert "큰글씨 모드" in page.text
     assert "mapilog-favicon-final.svg" in page.text
@@ -2409,7 +2425,7 @@ def test_mobile_home_lists_races_without_desktop_chrome_copy(tmp_path: Path) -> 
     assert 'class="mag-header"' in page.text
     assert 'class="mag-tv"' not in page.text
     assert 'data-theme-toggle' in page.text
-    assert "BETA · 시험 운영 중" in page.text
+    assert "BETA" not in page.text and "시험 운영" not in page.text
     assert "mapilog-wordmark-color.svg" in page.text
     assert "mapilog-wordmark-white.svg" in page.text
     assert 'class="mobile-app mobile-home ' in page.text
@@ -2535,7 +2551,7 @@ def test_phones_render_equivalent_mobile_pages_on_canonical_urls(
             assert response.status_code == 200, path
             assert 'class="mobile-app ' in response.text
             assert "dashboard.css?v=79" in response.text
-            assert "mobile.css?v=86" in response.text
+            assert "mobile.css?v=87" in response.text
             assert {part.strip().lower() for part in response.headers["vary"].split(",")} == {
                 "user-agent", "accept-encoding"
             }

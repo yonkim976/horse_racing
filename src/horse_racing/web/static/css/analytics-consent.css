@@ -50,13 +50,11 @@ html[data-easy="1"] :is(.stats-notice,.stats-dialog) { font-size:17px; }
 .stats-option a { color:var(--stats-action); text-decoration:underline; text-underline-offset:3px; }
 .stats-dialog .stats-bottom { position:sticky; bottom:0; padding:14px 0 18px; background:var(--stats-bg); }
 .stats-dialog .stats-error { color:var(--stats-ink); border-left:3px solid currentColor; padding-left:10px; margin:0 0 10px; font-weight:650; }
-.site-footer .stats-link, .public-info .stats-link {
+.public-info .stats-link {
   color:var(--ink); padding:0; border:0; background:none; cursor:pointer;
   font:inherit; text-decoration:underline; text-underline-offset:3px;
 }
 .public-info .stats-link { color:var(--green); font-weight:700; min-height:44px; }
-.site-footer:has(.stats-link) { flex-wrap:wrap; }
-.site-footer:has(.stats-link) nav { flex-shrink:1; }
 :is(.stats-notice,.stats-dialog) :focus-visible, .stats-link:focus-visible { outline:3px solid currentColor; outline-offset:3px; }
 html:has(.stats-dialog[open]) { overflow:hidden; }
 @media (max-width:970px) {
@@ -74,9 +72,10 @@ html:has(.stats-dialog[open]) { overflow:hidden; }
   body .stats-notice:not([hidden]) { max-height:48dvh; overflow-y:auto; }
 }
 /* Keep the footer and its controls reachable before a choice is made. */
-body:has(.stats-notice:not([hidden]))::after { content:""; display:block; height:205px; }
-@media (max-width:970px) {
-  body:has(.stats-notice:not([hidden]))::after { height:300px; }
+body:has(.stats-notice:not([hidden]))::after {
+  content:"";
+  display:block;
+  height:calc(var(--stats-notice-height, 280px) + 20px);
 }
 @media (max-width:360px) {
   .stats-notice:not([hidden]) { padding:12px; }

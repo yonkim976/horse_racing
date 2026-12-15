@@ -71,7 +71,8 @@ def test_public_policy_copy_does_not_show_internal_draft_or_unavailable_features
     assert "href=\"/feedback\"" not in footer
     assert 'href="/guide"' in footer
     assert 'href="/privacy"' in footer
-    assert "마필로그 운영자" in footer
+    assert "한국마사회 공개 자료" in footer
+    assert "경주 결과를 보장하지 않습니다" in footer
 
 
 def test_mobile_prediction_copy_keeps_probability_and_history_meanings_clear() -> None:
@@ -130,6 +131,12 @@ def test_final_public_pages_render_without_database_access(monkeypatch) -> None:
         page = BeautifulSoup(response.text, "html.parser")
         assert page.select_one("body.mapilog-page .mag-header")
         assert page.select_one("main#mag-main .public-info")
+        assert not re.search(r"BETA|베타|시험 운영|시범 운영|디자인 시안|검토용|초안", page.get_text())
+        footer = page.select_one("footer.site-footer")
+        assert [link["href"] for link in footer.select("nav a")] == ["/guide", "/privacy"]
+        for control in ("feedback", "stats"):
+            opener = footer.select_one(f"button[data-{control}-open]")
+            assert page.find("dialog", id=opener["aria-controls"])
         assert not page.select('script[src*="googletagmanager.com"]')
         links = [a["href"] for a in page.select(".info-index a")]
         sections = page.select(".info-section")
@@ -143,6 +150,7 @@ def test_final_public_pages_render_without_database_access(monkeypatch) -> None:
     assert "우승 확률" in guide.text and "입상 확률" in guide.text
     assert 'href="/racing-guide"' in guide.text and 'href="/#mapilog-tv"' in guide.text
     assert "3위 안에 들 확률" in guide.text
+    assert "‘거리별 분석’" in guide.text and "‘합류부’ 버튼" not in guide.text
     assert "개인정보처리방침" in privacy.text
     assert privacy.text.count('href="mailto:mapilog999@gmail.com">mapilog999@gmail.com</a>') == 2
     assert "게시 전 검토본" not in privacy.text

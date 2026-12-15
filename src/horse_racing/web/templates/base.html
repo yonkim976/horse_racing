@@ -39,17 +39,17 @@
     <link rel="stylesheet" href="{{ url_for('static', path='/css/dashboard.css') }}?v=79">
     <link rel="stylesheet" href="{{ url_for('static', path='/css/distance-sections.css') }}?v=4">
     <link rel="stylesheet" href="{{ url_for('static', path='/css/insights.css') }}?v=4">
-    <link rel="stylesheet" href="{{ url_for('static', path='/css/site-footer.css') }}?v=3">
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/site-footer.css') }}?v=4">
     <script src="{{ url_for('static', path='/js/venue-slider.js') }}?v=3" defer></script>
     <script src="{{ url_for('static', path='/js/dashboard.js') }}?v=46" defer></script>
     <script src="{{ url_for('static', path='/js/insights.js') }}?v=1" defer></script>
     {% if mapilog_page or active_nav == 'home' %}
-    <link rel="stylesheet" href="{{ url_for('static', path='/css/mapilog-shell.css') }}?v=4">
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/mapilog-shell.css') }}?v=5">
     <script src="{{ url_for('static', path='/js/racing-info.js') }}?v=1" defer></script>
     {% endif %}
     {% block extra_head %}{% endblock %}
     {% if active_nav not in ['articles', 'horses', 'jockeys', 'trainers', 'owners', 'distances', 'guide', 'privacy', 'notes', 'racing-guide', 'stories', 'error'] and not analysis_workspace|default(false) %}
-    <link rel="stylesheet" href="{{ url_for('static', path='/css/desktop-readability.css') }}?v=33">
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/desktop-readability.css') }}?v=34">
     {% endif %}
   </head>
   <body class="{% block body_class %}{% endblock %}{% if mapilog_page %} mapilog-page{% endif %}">

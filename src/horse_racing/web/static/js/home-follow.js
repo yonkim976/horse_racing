@@ -2,6 +2,24 @@
   let dashboard = document.querySelector("[data-home-dashboard]");
   if (!dashboard) return;
 
+  // Keep ordinary HTTPS links for iOS Universal Links and desktop tabs.
+  // Android Chrome can hand a direct tap to YouTube with a web fallback.
+  if (/Android/.test(navigator.userAgent) && /Chrome\//.test(navigator.userAgent) &&
+      !/; wv\)|SamsungBrowser|EdgA|OPR\//.test(navigator.userAgent)) {
+    document.addEventListener("click", (event) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
+          event.shiftKey || event.altKey) return;
+      const link = event.target.closest("a[href]");
+      if (!link || !dashboard.contains(link)) return;
+      const match = /^https:\/\/(www\.youtube\.com\/channel\/UC[\w-]{22}|youtu\.be\/[\w-]{11}(?:\?t=\d+)?)$/.exec(link.href);
+      if (!match) return;
+      const fallback = encodeURIComponent(link.href);
+      event.preventDefault();
+      location.assign("intent://" + match[1] + "#Intent;scheme=https;" +
+        "package=com.google.android.youtube;S.browser_fallback_url=" + fallback + ";end");
+    });
+  }
+
   // Keep previously shared home lesson fragments usable after the guide moved.
   function openLinkedLesson() {
     if (!/^#lesson-\d+$/.test(location.hash)) return;
