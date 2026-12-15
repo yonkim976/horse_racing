@@ -69,7 +69,7 @@ def test_periods_calendar_years_and_completed_start_exclusions(factory):
                             (date(2026, 10, 9), 3), (date(2025, 10, 9), 1),
                             (date(2025, 10, 8), 2), (date(2024, 1, 1), 3)]:
             add_start(session, day, finish)
-        for kwargs in [{"status": "scheduled"}, {"scratched": True}, {"finish": 91},
+        for kwargs in [{"status": "scheduled"}, {"scratched": True}, {"finish": 93},
                        {"finish": None}]:
             add_start(session, date(2026, 10, 1), **kwargs)
         add_start(session, date(2026, 10, 10))  # Future despite completed status.

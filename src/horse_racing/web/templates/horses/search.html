@@ -1,0 +1,72 @@
+{% extends 'horses/base.html' %}
+{% block crumb %}
+  {% if summary %}{{ super() }}{% else %}
+  <a class="horse-directory-back" href="/horses{% if data.meet_filter %}?meet={{ data.meet_filter }}{% endif %}#overview">‹ 현역마 현황</a>
+  <span aria-hidden="true">/</span> 마필 목록
+  {% endif %}
+{% endblock %}
+{% block body %}
+<section class="find">
+  <img src="/static/images/home/hero.webp" width="1672" height="941" alt="" fetchpriority="high">
+  <h1>마필 검색</h1>
+  <form action="/horses/list" role="search">
+    {% if data.meet_filter %}<input type="hidden" name="meet" value="{{ data.meet_filter }}">{% endif %}
+    <label class="mag-sr" for="q">마명</label>
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
+    <input type="search" name="q" id="q" autocomplete="off" maxlength="100" value="{{ data.query if data else '' }}" placeholder="마명으로 검색…">
+    <button>검색</button>
+  </form>
+  <div class="featured">영상 속 마필 <a href="/horses/0045769">강풍마</a><a href="/horses/0045340">글로벌히트</a></div>
+</section>
+{% if summary %}
+{% include "horses/_overview.html" %}
+{% else %}
+<form action="/horses/list#results" class="refine">
+  <input type="hidden" name="q" value="{{ data.query }}">
+  {% for label, key, active, options in [
+    ('상태','status', status, {'active':'현역','retired':'비현역','all':'모든 상태'}),
+    ('소속','meet',data.meet_filter,{0:'전체 소속',1:'서울',3:'부산',2:'제주'}),
+    ('등급','grade',data.grade_filter,grades),
+    ('산지','origin',data.origin_filter,origins),
+    ('정렬','sort',data.sort,{'rating':'레이팅 높은 순','name':'이름순','starts':'출전 많은 순'})] if key != 'status' or data.query %}
+  <label class="refine-{{ key }}"><span class="mag-sr">{{ label }}</span><select name="{{ key }}">
+    {% if key in ["grade","origin"] %}<option value="">전체 {{ label }}</option>{% endif %}{% for val,text in options.items() %}<option value="{{ val }}"{% if val==active %} selected{% endif %}>{{ text }}</option>{% endfor %}
+  </select></label>
+  {% endfor %}
+  <button>적용</button>
+
+</form>
+<section id="results">
+  {% set selected = [meets.get(data.meet_filter), grades.get(data.grade_filter), origins.get(data.origin_filter)]|select|join(' ') %}
+  <div class="between"><h2>{% if data.query %}“{{ data.query }}” 검색 결과{% else %}{% if selected %}{{ selected }} · {% endif %}{{ {'active':'현역마','retired':'비현역마','all':'전체 마필'}[status] }}{% endif %} <em>{{ '{:,}'.format(data.total_count) }}두</em></h2>
+    <a href="/horses/list">초기화</a>
+  </div>
+  {% if data.items %}<p class="hint">최근 착순은 왼쪽이 최신 경주입니다.</p>{% endif %}
+  {% if data.items %}
+  <div class="row labels" aria-hidden="true"><span>마명</span><span>소속 · 출생</span><span>레이팅</span><span>최근 5전</span><span>통산 전적</span><span>승률</span><span>3착 이내</span><span>관심</span></div>
+  <ul class="horses">
+    {% for h in data.items %}
+    <li class="row">
+      <a class="name" href="/horses/{{ h.official_id|urlencode }}">
+        <strong>{{ h.name_ko }}</strong>
+      </a>
+      <div class="identity"><span data-status="{{ h.status_key }}">{{ '현역' if h.status_key == 'active' else '비현역' if h.status_key == 'retired' else '상태 미확인' }}</span> · {{ meets.get(h.meet_code,'소속 미확인') }}{% if h.birth_date %} · {{ h.birth_date.year }}년생{% endif %}<small>{{ h.subtitle }}</small></div>
+      <div class="rating"><span>레이팅 </span>{{ h.last_race_rating }}</div>
+      <div class="recent"><span class="mag-sr">최근 착순</span>
+        {% for r in h.recent_starts %}<a href="/races/{{ r.race_id }}?view=full" aria-label="{{ r.title }}" title="{{ r.title }}"><b data-rank="{{ r.finish }}">{{ r.finish }}</b></a>{% else %}출전 기록 없음{% endfor %}
+      </div>
+      <div class="career"><span class="mag-sr">통산 전적 </span>{{ h.career_record }}</div><div class="win"><span>승률 </span>{{ h.win_rate }}</div><div class="place"><span>3착 이내 </span>{{ h.place_rate }}</div>
+      {{ save(h.official_id,h.name_ko) }}
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="hint">통산 전적은 출전 횟수와 1·2·3착 횟수 순입니다. 최신 프로필 기준으로 표시하며 자료가 부족하면 수집한 경주 결과를 사용합니다. 입상률은 3착 이내 비율입니다. 마지막 경주 레이팅을 표시합니다.</p>
+  {% if data.total_pages > 1 %}<nav class="pager" aria-label="검색 결과 페이지">
+    {% for n in data.page_items %}
+    {% if n %}<a href="{{ request.url.include_query_params(page=n).replace(fragment='results') }}"{% if n==data.page %} aria-current="page"{% endif %}>{{ n }}</a>{% else %}<span>…</span>{% endif %}
+    {% endfor %}
+  </nav>{% endif %}
+  {% else %}<div class="blank"><h3>조건에 맞는 마필이 없습니다.</h3><p>마명의 일부만 입력하거나 검색 조건을 바꿔 보세요.</p><a href="/horses/list">현역마 전체 보기</a></div>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

@@ -81,6 +81,12 @@ def test_result_dividend_keys_follow_finish_order() -> None:
         ("QNL", "3-7"),
         ("EXA", "3-7"),
         ("EXA", "7-3"),
+        ("QPL", "3-7"),
+        ("QPL", "3-9"),
+        ("QPL", "7-9"),
+        ("TLA", "3-7-9"),
+        ("TRI", "3-7-9"),
+        ("TRI", "7-3-9"),
     ]
 
 

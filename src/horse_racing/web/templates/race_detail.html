@@ -1,81 +1,101 @@
 {% extends "base.html" %}
-{% from "_macros.html" import entry_table, silk %}
+{% from "_macros.html" import entry_table, silk, finish_label, jockey_link %}
 
 {% block title %}{{ page.date_label }} {{ page.course_name }} {{ page.race_number }}경주 {{ '결과·구간기록' if page.status == 'completed' else '출전표·경주정보' }} · 마필로그 Mapilog{% endblock %}
 {% block meta_description %}{{ page.date_label }} {{ page.course_name }} {{ page.race_number }}R 결과와 구간기록을 확인합니다.{% endblock %}
+{% block body_class %}race-v2{% endblock %}
 
 {% block extra_head %}
-<link rel="stylesheet" href="{{ url_for('static', path='/css/race-detail-tabs.css') }}?v=14">
-<script src="{{ url_for('static', path='/js/race-detail-tabs.js') }}?v=2" defer></script>
-<script src="{{ url_for('static', path='/js/race-detail-dividends.js') }}?v=2" defer></script>
+<link rel="stylesheet" href="{{ url_for('static', path='/css/race-detail-tabs.css') }}?v=15">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/race-v2.css') }}?v=8">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/race-sheet.css') }}?v=2">
+<script src="{{ url_for('static', path='/js/race-detail-tabs.js') }}?v=3" defer></script>
+<script src="{{ url_for('static', path='/js/race-detail-dividends.js') }}?v=3" defer></script>
 {% endblock %}
 
 {% block content %}
-{% set detail_tabs = [] %}
-{% if page.racecourse_map %}{% set detail_tabs = detail_tabs + [('course', '경주로')] %}{% endif %}
-{% set entry_tab_label = '출전표' if page.status == 'scheduled' else '결과' %}
-{% set detail_tabs = detail_tabs + [('result', entry_tab_label)] %}
-{% if page.care %}{% set detail_tabs = detail_tabs + [('care', '조교·진료')] %}{% endif %}
+{% set from_all = request.query_params.get('from_meet') == 'all' %}
+{% set cancelled = page.status == 'cancelled' %}
+{% set entry_tab_label = '경주 취소' if cancelled else ('출전표' if page.status == 'scheduled' else '결과') %}
+{% set scratched_count = page.entries | selectattr('scratched') | list | length %}
+{% set runner_count = page.entries | length - scratched_count %}
+{% set detail_tabs = [('result', entry_tab_label)] %}
 {% if page.has_sections %}{% set detail_tabs = detail_tabs + [('sections', '구간')] %}{% endif %}
 {% if page.dividends %}{% set detail_tabs = detail_tabs + [('dividends', '배당')] %}{% endif %}
+{% if page.racecourse_map %}{% set detail_tabs = detail_tabs + [('course', '경주로')] %}{% endif %}
+{% if page.care %}{% set detail_tabs = detail_tabs + [('care', '조교·진료')] %}{% endif %}
 {% if page.jockey_changes %}{% set detail_tabs = detail_tabs + [('jockey-changes', '기수변경')] %}{% endif %}
-{% if page.scratches %}{% set detail_tabs = detail_tabs + [('scratches', '출전취소')] %}{% endif %}
+{% if page.scratches %}{% set detail_tabs = detail_tabs + [('scratches', '취소·제외')] %}{% endif %}
 {% if page.equipment %}{% set detail_tabs = detail_tabs + [('equipment', '장구')] %}{% endif %}
 {% if page.steward_report %}{% set detail_tabs = detail_tabs + [('steward', '심판')] %}{% endif %}
 {% set requested_tab = request.query_params.get('tab', 'result') %}
 {% if requested_tab in ['training', 'medical'] %}{% set requested_tab = 'care' %}{% endif %}
 {% set detail_tab = requested_tab if requested_tab in (detail_tabs | map(attribute=0) | list) else 'result' %}
+{% set full_view = full_detail|default(false) or request.query_params.get('view') == 'full' %}
+{% set layout = request.query_params.get('layout') %}
+{% set detail_query = ('?view=full' ~ ('&layout=' ~ layout if layout in ['mobile', 'desktop', 'auto'] else '')) if full_view else '' %}
+{% set summary_query = '?layout=' ~ layout if layout in ['mobile', 'auto'] else '' %}
+{% if from_all %}
+  {% set detail_query = detail_query ~ ('&' if detail_query else '?') ~ 'from_meet=all' %}
+  {% set summary_query = summary_query ~ ('&' if summary_query else '?') ~ 'from_meet=all' %}
+{% endif %}
 {% macro pane_attrs(key) %}data-race-detail-pane="{{ key }}" aria-labelledby="race-detail-tab-{{ key }}"{% if detail_tab != key %} hidden{% endif %}{% endmacro %}
-<section class="page-intro compact-intro">
-  <nav class="crumb-nav" aria-label="경주 이동">
-    <a class="back-link" href="/schedule?{{ page.back_query }}">← 목록</a>
+<nav class="race-v2-path" aria-label="경주 이동">
+  <a class="race-v2-back" href="/schedule?{% if from_all %}date={{ page.date_iso }}&amp;race_id={{ page.id }}{% else %}{{ page.back_query }}{% endif %}"><span aria-hidden="true">←</span> 일정으로</a>
+  <div class="race-v2-neighbors">
     {% if page.prev_race_id %}
-      <a class="chip-link" href="/races/{{ page.prev_race_id }}">이전 경주</a>
+      <a href="/races/{{ page.prev_race_id }}{{ detail_query }}">이전 경주</a>
     {% else %}
-      <span class="chip-link disabled">이전 경주</span>
+      <span aria-disabled="true">이전 경주</span>
     {% endif %}
     {% if page.next_race_id %}
-      <a class="chip-link" href="/races/{{ page.next_race_id }}">다음 경주</a>
+      <a href="/races/{{ page.next_race_id }}{{ detail_query }}">다음 경주</a>
     {% else %}
-      <span class="chip-link disabled">다음 경주</span>
+      <span aria-disabled="true">다음 경주</span>
     {% endif %}
-    {% if article_href %}<a class="chip-link" href="{{ article_href }}">이 경주 분석글 보기</a>{% endif %}
-  </nav>
-</section>
-
-<section class="panel race-detail-hero">
-  <div class="race-hero" data-racecourse="{{ page.course_name }}">
-    <div class="race-badge">
-      <span>{{ page.course_name }}</span>
-      <strong>{{ page.race_number }}R</strong>
-    </div>
-    <div class="race-hero-copy">
-      <div class="race-title-row">
-        <div>
-          <p>{{ page.date_label }} · {{ page.start_time }} 출발</p>
-          <h1 class="race-page-title">{{ page.course_name }} {{ page.race_number }}경주 · {{ page.race_name }}</h1>
-        </div>
-        <div class="race-hero-actions">
-          <span class="status {{ page.status }}">{{ page.status_label }}</span>
-          <a class="detail-link" href="/analysis?date={{ page.date_iso }}&amp;meet={{ page.meet_code }}&amp;race_id={{ page.id }}&amp;tab=forecast">이 경주 예상 보기</a>
-          {% if page.video_url %}<a class="race-video-button" href="{{ page.video_url }}" target="_blank" rel="noopener noreferrer" data-race-video aria-label="{{ page.course_name }} {{ page.race_number }}경주 영상 · 새 창" title="공식 경주영상 · 영상 공개 후 시청할 수 있습니다">
-            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M 8 5 L 19 12 L 8 19 Z" fill="currentColor"/></svg>
-            경주 영상 <span aria-hidden="true">↗</span>
-          </a>{% endif %}
-        </div>
-      </div>
-      <div class="race-meta">
-        <span>{{ page.distance }}</span>
-        {% if page.show_grade %}
-          <span>{{ page.grade }}</span>
-        {% endif %}
-        <span>{{ page.weather_track }}</span>
-        <span>출전 {{ page.entries | length }}두</span>
-      </div>
-
-    </div>
   </div>
-</section>
+</nav>
+
+<header class="race-v2-event race-detail-hero">
+  <div class="race-hero" data-racecourse="{{ page.course_name }}">
+    <div class="race-v2-event-line">
+      <time datetime="{{ page.date_iso }}">{{ page.date_label }}</time>
+      {% if not cancelled and page.start_time and page.start_time != '—' %}<span>{{ page.start_time }} 출발</span>{% endif %}
+      <span class="status {{ page.status }}">{{ page.status_label }}</span>
+    </div>
+    <h1>{{ page.course_name }} {{ page.race_number }}R</h1>
+    {% if page.race_name and page.race_name != '—' %}<p class="race-v2-event-name">{{ page.race_name }}</p>{% endif %}
+    <ul class="race-v2-facts" aria-label="경주 조건">
+      <li>{{ page.distance }}</li>
+      {% if page.show_grade %}<li>{{ page.grade }}</li>{% endif %}
+      {% if page.weather_track and page.weather_track != '—' %}<li>{{ page.weather_track }}</li>{% endif %}
+      {% if page.entries and not cancelled %}<li>출전 {{ runner_count }}두</li>{% endif %}
+    </ul>
+  </div>
+  <div class="race-v2-actions">
+    <div class="race-v2-related">
+      {% if full_detail %}<a class="race-summary-link" href="/races/{{ page.id }}{{ summary_query }}">경주 요약</a>{% endif %}
+      {% if not cancelled %}
+      <a href="/analysis?date={{ page.date_iso }}&amp;meet={{ page.meet_code }}&amp;race_id={{ page.id }}&amp;tab=forecast">
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 16.5h14M5 13V9m5 4V3m5 10V6"/></svg>
+        경주 예측
+      </a>
+      {% endif %}
+      {% if article_href %}
+      <a href="{{ article_href }}">
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="3" y="2.5" width="14" height="15" rx="1.5"/><path d="M6.5 6.5h7m-7 3.5h7m-7 3.5h4"/></svg>
+        분석글
+      </a>
+      {% endif %}
+    </div>
+    {% if page.video_url %}
+    <a class="race-v2-action race-v2-primary" href="{{ page.video_url }}" target="_blank" rel="noopener noreferrer" data-race-video aria-label="{{ page.course_name }} {{ page.race_number }}경주 영상, 새 창" title="한국마사회 경주 영상 열기">
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7Z" fill="currentColor"/></svg>
+      경주 영상
+    </a>
+    {% endif %}
+  </div>
+</header>
 
 <div class="race-detail-workspace" data-race-detail-workspace>
 <nav class="race-detail-tabs" aria-label="이 경주 목차">
@@ -101,19 +121,45 @@
 <section id="race-result" class="panel">
   <div class="panel-heading entries-heading">
     <div>
-      {% if page.status == 'scheduled' %}
-      <p class="panel-kicker">ENTRY CARD</p>
+      {% if cancelled %}
+      <h2>경주 취소</h2>
+      {% elif page.status == 'scheduled' %}
       <h2>출전표</h2>
       {% else %}
-      <p class="panel-kicker">FINAL RESULT</p>
       <h2>출전마 및 결과</h2>
       {% endif %}
     </div>
-    <span>{{ page.entries | length }}두</span>
+    {% if not cancelled %}<span>출전 {{ runner_count }}두{% if scratched_count %} · 취소·제외 {{ scratched_count }}두{% endif %}</span>{% endif %}
   </div>
 
-  {% if page.entries %}
-    {{ entry_table(page.entries, scheduled=page.status == 'scheduled') }}
+  {% if cancelled %}
+    <div class="empty-state compact"><p>이 경주는 취소되어 착순과 기록이 없습니다.</p></div>
+  {% elif page.entries %}
+    {% if page.status == 'completed' %}
+      {% set podium = page.entries | selectattr('finish_sort', 'le', 3) | list %}
+      {% if podium %}
+        <ol class="race-v2-standings" aria-label="상위 입상마">
+          {% for entry in podium %}
+          <li>
+            <span class="race-v2-position">{{ entry.finish_position }}</span>
+            {{ silk(entry.horse_number) }}
+            <span class="race-v2-pair">
+              <a class="entity-link" href="/horses/{{ entry.horse_id }}">{{ entry.horse_name }}</a>
+              {% if entry.jockey_name and entry.jockey_name != '—' %}
+              <span class="race-v2-jockey">{{ jockey_link(entry) }} 기수</span>
+              {% endif %}
+            </span>
+            <span class="race-v2-time">{{ entry.finish_time }}</span>
+          </li>
+          {% endfor %}
+        </ol>
+      {% endif %}
+    {% endif %}
+    <p class="race-v2-scroll-note">표를 좌우로 밀면 전체 항목을 볼 수 있습니다.</p>
+    {{ entry_table(page.entries, scheduled=page.status == 'scheduled', sticky_identity=true) }}
+    {% if page.entries | selectattr('finish_position', 'equalto', '93 · 출전제외') | first %}
+    <p class="race-v2-ruling-note"><strong>93 출전제외</strong>는 출발 준비 중 제외된 경우입니다. 출전 두수와 출전 횟수에 포함하지 않습니다.</p>
+    {% endif %}
   {% else %}
     <div class="empty-state compact">
       <p>출전 데이터가 없습니다.</p>
@@ -130,11 +176,10 @@
 <section id="race-sections" class="panel">
   <div class="panel-heading entries-heading">
     <div>
-      <p class="panel-kicker">SECTION TIMES</p>
       <h2>구간기록 · 전개</h2>
     </div>
     {% if page.has_sections %}
-      <span data-passing-summary>{{ page.section_columns | length }}개 기록 지점</span>
+      <a class="race-v2-section-link" href="#race-section-tables">말별 기록표로 이동</a>
     {% else %}
       <span>데이터 없음</span>
     {% endif %}
@@ -143,23 +188,26 @@
   {% if page.has_sections %}
     <script type="application/json" id="section-chart-data">{{ page.chart_data | tojson }}</script>
     <div class="section-chart" data-section-chart>
-      <nav class="passing-checkpoints" data-passing-checkpoints aria-label="전개 구간 선택"></nav>
+      <div class="passing-controls">
+        <nav class="passing-checkpoints" data-passing-checkpoints aria-label="전개 구간 선택"></nav>
+        <div class="passing-navigation"><button type="button" data-passing-prev aria-label="이전 구간">← 이전 구간</button><span data-passing-count></span><button type="button" data-passing-next aria-label="다음 구간">다음 구간 →</button></div>
+      </div>
       <div class="passing-workspace{% if page.racecourse_map %} has-course-map{% endif %}">
       <div class="section-chart-frame">
         <div class="passing-heading"><div><strong data-passing-title></strong><span data-passing-location></span></div><span class="passing-source" data-passing-source></span></div>
-        <div class="passing-direction"><span>후미</span><span>진행 방향 →</span><span>선두 →</span></div>
-        <div class="passing-scale"><span aria-hidden="true"></span>이 눈금이 1마신 · 네모 크기는 마번 식별용입니다.</div>
-        <p class="passing-estimate" data-passing-lanes></p>
-        <div class="passing-formation" data-passing-formation role="group" aria-label="선택 구간 통과조"></div>
-        <p class="passing-estimate" data-passing-estimate></p>
-        <p class="passing-notation" data-passing-notation></p>
+        <div class="passing-direction"><span>후미</span><span>진행 방향 →</span><span>선두</span></div>
+        <div class="passing-formation" data-passing-formation tabindex="0" role="region" aria-label="선택 구간 전개도"></div>
+        <div class="passing-scale"><span aria-hidden="true"></span>이 눈금의 길이는 1마신입니다.</div>
+        <div class="passing-detail" data-passing-detail aria-live="polite"></div>
+        <div class="chart-legend" data-chart-legend role="group" aria-label="전개에서 강조할 출전마"></div>
       </div>
       {% if page.racecourse_map %}{% include '_passing_course_map.html' %}{% endif %}
       </div>
-      <div class="passing-navigation"><button type="button" data-passing-prev aria-label="이전 구간">← 이전 구간</button><span data-passing-count></span><button type="button" data-passing-next aria-label="다음 구간">다음 구간 →</button></div>
-      <div class="passing-detail" data-passing-detail aria-live="polite"></div>
-      <div class="chart-legend" data-chart-legend aria-label="전개에서 강조할 출전마"></div>
-        <aside class="passing-symbol-guide" aria-label="통과조 기호 안내">
+        <details class="passing-symbol-guide">
+          <summary>전개도 읽는 법과 통과조 원문</summary>
+          <p class="passing-estimate" data-passing-lanes></p>
+          <p class="passing-estimate" data-passing-estimate></p>
+          <p class="passing-notation" data-passing-notation></p>
           <div class="passing-guide-heading">
             <strong>통과조 기호 안내</strong>
             <a href="https://race.kra.co.kr/down/term_desc.pdf" target="_blank" rel="noopener noreferrer">한국마사회 공식 안내 ↗</a>
@@ -175,23 +223,21 @@
           </dl>
           <p>간격 기호는 바로 앞선 말과의 차이를 나타냅니다. 가로 배치는 기호 범위의 대표값을 사용한 추정치이며, 정확한 실측 간격은 아닙니다.</p>
           <p>결승 착차 기준: <a href="https://park.kra.co.kr/race_guide_.pdf" target="_blank" rel="noopener noreferrer">한국마사회 경마가이드 ↗</a></p>
-        </aside>
-      <p class="section-note chart-help">
-        모든 지역에서 오른쪽이 선두, 왼쪽이 후미입니다. 통과조 원문은 왼쪽부터 선두 순서로 읽습니다.
-        같은 조 안에서는 원문에 적힌 안쪽 말부터 위에서 아래로 표시하며, 실제 주행 라인의 폭을 뜻하지 않습니다.
-        결승의 세로 위치는 말들이 겹치지 않도록 배치한 것입니다. 마번이나 마명을 선택하면 선두와의 추정 간격, 구간별 순위와 기록을 확인할 수 있습니다.
-      </p>
+          <p>통과조 원문은 왼쪽부터 선두 순서로 읽습니다. 마번이나 마명을 선택하면 추정 간격과 기록을 확인할 수 있습니다.</p>
+        </details>
     </div>
 
+    <div id="race-section-tables" tabindex="-1">
+    <p class="race-v2-scroll-note">표를 좌우로 밀면 전체 구간을 볼 수 있습니다.</p>
     {% if page.meet_code in [1, 2] %}
       {% include "_section_time_tables.html" %}
     {% else %}
-    <div class="table-scroll">
-      <table class="entry-table section-table">
+    <div class="table-scroll" tabindex="0" role="region" aria-label="말별 구간기록 표">
+      <table class="entry-table section-table race-v2-identity-table">
         <thead>
           <tr>
-            <th>순위</th>
-            <th>마번 / 마명</th>
+            <th class="race-v2-rank" rowspan="2" scope="col">착순</th>
+            <th class="race-v2-horse" rowspan="2" scope="col">마번 / 마명</th>
             {% for column in page.section_columns %}
               <th class="section-head section-group-{{ loop.index0 % 2 }}" colspan="3" scope="colgroup">
                 {{ column.label }}
@@ -202,8 +248,6 @@
             <th class="section-head" rowspan="2">막판 200m<small>G1F → FIN</small></th>
           </tr>
           <tr class="section-subhead">
-            <th></th>
-            <th></th>
             {% for column in page.section_columns %}
               <th class="numeric section-group-start section-group-{{ loop.index0 % 2 }}">통과</th>
               <th class="numeric section-group-{{ loop.index0 % 2 }}">구간</th>
@@ -214,8 +258,8 @@
         <tbody>
           {% for row in page.section_rows %}
             <tr class="{% if row.finish_sort <= 3 %}placed placed-{{ row.finish_sort }}{% elif row.finish_sort >= 1000 %}non-finisher{% endif %}">
-              <td><strong class="placing">{{ row.finish_position }}</strong></td>
-              <td>
+              <td class="race-v2-rank"><strong class="placing{% if ' · ' in row.finish_position %} special{% endif %}">{{ finish_label(row.finish_position) }}</strong></td>
+              <td class="race-v2-horse">
                 <div class="horse-cell">
                   {{ silk(row.horse_number) }}
                   <a class="entity-link" href="/horses/{{ row.horse_id }}">
@@ -253,16 +297,17 @@
     {% if page.official_segment_columns %}
     <div class="panel-heading"><h3>성적표 원자료 구간시간</h3></div>
     <p class="section-note">부산경남 성적표가 별도로 제공한 구간 주파시간입니다. 위 통과 지점의 누적시간이나 인접 지점 차이와 구분하며, 구간에 따라 측정 거리가 다를 수 있습니다.</p>
-    <div class="table-scroll">
-      <table class="entry-table section-table">
-        <thead><tr><th>착순</th><th>마번 / 마명</th>{% for code in page.official_segment_columns %}<th class="section-head">{{ code }}</th>{% endfor %}</tr></thead>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="성적표 원자료 구간시간 표">
+      <table class="entry-table section-table race-v2-identity-table">
+        <thead><tr><th class="race-v2-rank" scope="col">착순</th><th class="race-v2-horse" scope="col">마번 / 마명</th>{% for code in page.official_segment_columns %}<th class="section-head">{{ code }}</th>{% endfor %}</tr></thead>
         <tbody>{% for row, values in page.official_segment_rows %}
-          <tr><td>{{ row.finish_position }}</td><td><div class="horse-cell">{{ silk(row.horse_number) }}<a class="entity-link" href="/horses/{{ row.horse_id }}">{{ row.horse_name }}</a></div></td>{% for value in values %}<td class="numeric result-time">{{ value }}</td>{% endfor %}</tr>
+          <tr><td class="race-v2-rank">{{ finish_label(row.finish_position) }}</td><td class="race-v2-horse"><div class="horse-cell">{{ silk(row.horse_number) }}<a class="entity-link" href="/horses/{{ row.horse_id }}">{{ row.horse_name }}</a></div></td>{% for value in values %}<td class="numeric result-time">{{ value }}</td>{% endfor %}</tr>
         {% endfor %}</tbody>
       </table>
     </div>
     {% endif %}
     {% endif %}
+    </div>
   {% else %}
     <div class="empty-state compact">
       <p>이 경주의 구간기록이 아직 없습니다.</p>
@@ -276,7 +321,6 @@
 <section id="race-dividends" class="panel">
   <div class="panel-heading">
     <div>
-      <p class="panel-kicker">DIVIDENDS</p>
       <h2>확정배당</h2>
     </div>
     <span>{{ page.dividends | length }}개 승식</span>
@@ -326,7 +370,6 @@
     <article id="race-jockey-changes" class="panel">
       <div class="panel-heading">
         <div>
-          <p class="panel-kicker">JOCKEY CHANGE</p>
           <h2>기수변경</h2>
         </div>
         <span>{{ page.jockey_changes | length }}건</span>
@@ -370,8 +413,7 @@
     <article id="race-scratches" class="panel">
       <div class="panel-heading">
         <div>
-          <p class="panel-kicker">SCRATCH</p>
-          <h2>출전취소</h2>
+          <h2>출전 취소·제외</h2>
         </div>
         <span>{{ page.scratches | length }}건</span>
       </div>
@@ -410,7 +452,6 @@
     <article id="race-equipment" class="panel">
       <div class="panel-heading">
         <div>
-          <p class="panel-kicker">EQUIPMENT</p>
           <h2>장구 · 폐출혈</h2>
         </div>
         <span>{{ page.equipment | length }}건</span>
@@ -454,7 +495,6 @@
     <article id="race-steward" class="panel">
       <div class="panel-heading">
         <div>
-          <p class="panel-kicker">STEWARD</p>
           <h2>심판리포트</h2>
         </div>
         <span>{{ page.steward_report.weather }}</span>
@@ -473,5 +513,5 @@
 {% endif %}
 </div>
 <script src="{{ url_for('static', path='/js/race-video.js') }}?v=1" defer></script>
-<script src="{{ url_for('static', path='/js/race-chart.js') }}?v=16" defer></script>
+<script src="{{ url_for('static', path='/js/race-chart.js') }}?v=17" defer></script>
 {% endblock %}

@@ -3,8 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from math import cos, hypot, pi, sin
 
+from horse_racing.web.busan_diagram import DISTANCES as BUSAN_DIAGRAM_STARTS
 from horse_racing.web.busan_diagram import build_busan_diagram
 from horse_racing.web.seoul_diagram import build_seoul_diagram
+from horse_racing.web.yeongcheon_diagram import DISTANCES as YEONGCHEON_DIAGRAM_STARTS
 from horse_racing.web.yeongcheon_diagram import FINISH_Y as YEONGCHEON_FINISH_Y
 from horse_racing.web.yeongcheon_diagram import GOAL_X as YEONGCHEON_GOAL_X
 from horse_racing.web.yeongcheon_diagram import build_yeongcheon_diagram
@@ -34,6 +36,12 @@ SEOUL_FINISH_STRAIGHT_WIDTH_M = 30.0
 SEOUL_GOAL_FROM_LEFT_TANGENT_M = 400.0
 
 SEOUL_DIAGRAM_STARTS = (1000, 1200, 1300, 1400, 1600, 1700, 1800, 1900, 2000, 2300)
+COURSE_MAP_DISTANCES = {
+    1: SEOUL_DIAGRAM_STARTS,
+    2: JEJU_DIAGRAM_STARTS,
+    3: BUSAN_DIAGRAM_STARTS,
+    4: YEONGCHEON_DIAGRAM_STARTS,
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -384,7 +392,7 @@ def build_busan_racecourse_map(distance_m: int) -> RacecourseMapView:
         course_name="부경",
         distance_m=distance_m,
         supported_distance=selected is not None,
-        view_box="0 0 790 520",
+        view_box="50 44 700 472.29",
         loop_path=diagram["surface"],
         inner_path=diagram["field"],
         chute_path="",

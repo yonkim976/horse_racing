@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 
 from sqlalchemy import select
@@ -62,10 +63,22 @@ class RunningTrialPageData:
     entries: list[TrialResultRow]
     pass_count: int
     fail_count: int
+    other_counts: dict[str, int]
+    has_rank_codes: bool
     back_query: str
     prev_trial_id: int | None
     next_trial_id: int | None
     video_url: str | None
+
+
+def trial_judgement(value: str | None) -> str:
+    value = (value or "").strip()
+    return JUDGEMENT_LABELS.get(value, value or "미판정")
+
+
+def trial_other_counts(trial: RunningTrial) -> dict[str, int]:
+    counts = Counter(trial_judgement(row.judgement) for row in trial.results)
+    return {key: count for key, count in counts.items() if key not in {"합격", "불합격"}}
 
 
 def load_running_trial_page(
@@ -102,6 +115,11 @@ def load_running_trial_page(
         entries=entries,
         pass_count=sum(row.judgement == "합격" for row in entries),
         fail_count=sum(row.judgement == "불합격" for row in entries),
+        other_counts=trial_other_counts(trial),
+        has_rank_codes=any(
+            row.finish_position is None and (row.finish_rank_raw or "").isdigit()
+            for row in trial.results
+        ),
         back_query=(
             f"date={trial.trial_date_local.isoformat()}&meet={trial.meet_code}"
             f"&trial_id={trial.id}"
@@ -118,9 +136,9 @@ def load_running_trial_page(
 
 def _result_row(result: RunningTrialResult) -> TrialResultRow:
     finish_sort = result.finish_position if result.finish_position is not None else 999
-    judgement = JUDGEMENT_LABELS.get(result.judgement or "", result.judgement or "미판정")
+    judgement = trial_judgement(result.judgement)
     judgement_class = (
-        "pass" if result.judgement == "합" else "fail" if result.judgement == "불" else "neutral"
+        "pass" if judgement == "합격" else "fail" if judgement == "불합격" else "neutral"
     )
     horse_meta = " · ".join(
         part

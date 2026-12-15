@@ -452,96 +452,13 @@ html[data-layout="desktop"][data-theme] .schedule-venue-filter[data-venue-slider
 html[data-layout="desktop"][data-theme] .schedule-venue-filter[data-venue-slider] .schedule-venue-button:is([data-venue-target], :hover) {
   color: var(--venue-ink);
 }
-/* A transparent center with a curved, bright rim suggests a raised glass lens. */
 html[data-layout="desktop"] .ra-browser .schedule-venue-filter[data-venue-slider] {
   background: var(--surface-2);
 }
-html[data-layout="desktop"][data-theme] :is(.ra-browser .ra-venue-indicator, .site-nav > a.active, .site-nav-dropdown > summary.active) {
-  --venue-fill-alpha: .07;
-  --venue-border-alpha: .24;
-  --venue-glass-edge: rgb(27 55 67 / 16%);
-  --venue-glass-shine: rgb(255 255 255 / 95%);
-  overflow: hidden;
-  -webkit-backdrop-filter: blur(3px) saturate(125%);
-  backdrop-filter: blur(3px) saturate(125%);
-  background-image: linear-gradient(180deg,
-    rgb(255 255 255 / 40%) 0%,
-    transparent 40%, transparent 68%, rgb(255 255 255 / 18%) 100%);
-  box-shadow:
-    0 3px 5px rgb(27 55 67 / 11%),
-    0 7px 12px rgb(27 55 67 / 4%),
-    inset 0 1px 1px var(--venue-glass-shine),
-    inset 0 -1px 1px rgb(255 255 255 / 75%),
-    inset 2px 0 3px rgb(255 255 255 / 65%),
-    inset -2px 0 3px rgb(255 255 255 / 50%),
-    inset 0 -3px 4px var(--venue-glass-edge);
-}
-html[data-layout="desktop"][data-theme] :is(.ra-browser .ra-venue-indicator, .site-nav > a.active, .site-nav-dropdown > summary.active)::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  padding: 2px;
-  background: linear-gradient(135deg,
-    var(--venue-glass-shine) 8%, rgb(255 255 255 / 15%) 38%,
-    var(--venue-glass-edge) 63%, var(--venue-glass-shine) 94%);
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-}
-html[data-layout="desktop"][data-theme] :is(.ra-browser .ra-venue-indicator, .site-nav > a.active, .site-nav-dropdown > summary.active)::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  right: 9%;
-  left: 9%;
-  height: 38%;
-  border-radius: 50%;
-  background: linear-gradient(180deg, var(--venue-glass-shine), transparent);
-  opacity: .55;
-}
-html[data-layout="desktop"][data-theme="dark"] :is(.ra-browser .ra-venue-indicator, .site-nav > a.active, .site-nav-dropdown > summary.active) {
-  --venue-fill-alpha: .12;
-  --venue-border-alpha: .28;
-  --venue-glass-edge: rgb(0 0 0 / 28%);
-  --venue-glass-shine: rgb(255 255 255 / 42%);
-  background-image: linear-gradient(180deg, rgb(255 255 255 / 9%),
-    transparent 42%, transparent 68%, rgb(255 255 255 / 4%));
-  box-shadow: 0 3px 6px rgb(0 0 0 / 28%),
-    inset 0 1px 1px var(--venue-glass-shine),
-    inset 0 -1px 1px rgb(255 255 255 / 20%),
-    inset 0 -3px 4px var(--venue-glass-edge);
-}
 html[data-layout="desktop"][data-theme] :is(.site-nav > a.active, .site-nav-dropdown > summary.active) {
-  --venue-color: rgb(16 185 129);
-  --venue-fill-alpha: .085;
-  position: relative;
-  isolation: isolate;
   color: var(--accent-strong);
-  background-color: rgb(16 185 129 / var(--venue-fill-alpha));
-  background-image: linear-gradient(180deg, rgb(255 255 255 / 18%), transparent 65%);
-  box-shadow: inset 0 0 0 1px rgb(16 185 129 / 22%),
-    inset 0 1px 0 rgb(255 255 255 / 55%);
-}
-html[data-layout="desktop"][data-theme] :is(.site-nav > a.active, .site-nav-dropdown > summary.active)::before,
-html[data-layout="desktop"][data-theme] :is(.site-nav > a.active, .site-nav-dropdown > summary.active)::after {
-  z-index: -1;
-  pointer-events: none;
-}
-html[data-layout="desktop"][data-theme] :is(.site-nav > a.active, .site-nav-dropdown > summary.active)::before {
-  padding: 1px;
-  opacity: .3;
-}
-html[data-layout="desktop"][data-theme] :is(.site-nav > a.active, .site-nav-dropdown > summary.active)::after {
-  height: 25%;
-  opacity: .14;
-}
-html[data-layout="desktop"][data-theme="dark"] :is(.site-nav > a.active, .site-nav-dropdown > summary.active) {
-  --venue-fill-alpha: .1;
-  background-image: linear-gradient(180deg, rgb(255 255 255 / 4%), transparent 65%);
-  box-shadow: inset 0 0 0 1px rgb(16 185 129 / 28%),
-    inset 0 1px 0 rgb(255 255 255 / 12%);
+  background: var(--control-selected-background);
+  box-shadow: inset 0 0 0 1px var(--control-selected-border);
 }
 html[data-layout="desktop"][data-theme] .ra-rounds { padding: 12px 16px; gap: 8px; }
 html[data-layout="desktop"][data-theme] .ra-rounds a { min-width: 58px; padding: 6px 10px; gap: 3px; }

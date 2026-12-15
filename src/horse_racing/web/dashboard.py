@@ -21,7 +21,6 @@ from horse_racing.services.entry_sheet import MEET_METADATA
 from horse_racing.web.entry_preview import EntryPreview, load_entry_previews
 from horse_racing.web.formatting import (
     MAX_NORMAL_FINISH,
-    adjacent_dates,
     display_race_title,
     format_age,
     format_clock,
@@ -30,6 +29,7 @@ from horse_racing.web.formatting import (
     format_odds,
     format_race_time,
     format_rating,
+    is_non_starter,
     now_seoul_ms,
     stakes_grade,
     today_seoul,
@@ -43,6 +43,7 @@ from horse_racing.web.insights import (
     win_probability_sort_key,
 )
 from horse_racing.web.race_scope import active_race_clause
+from horse_racing.web.trial_page import trial_judgement, trial_other_counts
 
 RACE_START_FOCUS_GRACE_MS = 60 * 1000
 _RESULT_GRACE_MS = RACE_START_FOCUS_GRACE_MS
@@ -116,12 +117,14 @@ class DayMeet:
 
 
 @dataclass(frozen=True, slots=True)
-class WeekendDay:
+class ScheduleDay:
     value: str
     href: str
     month_day: str
     weekday: str
     selected: bool
+    has_race: bool
+    has_trial: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,6 +141,7 @@ class CalendarDay:
     status: str
     has_race: bool
     has_trial: bool
+    meet_codes: frozenset[int] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -163,6 +167,7 @@ class TrialRow:
     entry_count: int
     pass_count: int
     fail_count: int
+    other_counts: dict[str, int]
     status_label: str
 
 
@@ -217,6 +222,7 @@ class RaceDetail:
     status_label: str
     detail_href: str
     entries: list[EntryRow]
+    featured_entries: list[EntryRow]
     analysis_href: str = "/analysis"
 
 
@@ -225,7 +231,7 @@ class DashboardData:
     calendar_dates: list[CalendarDateOption]
     calendar_min_date: date | None
     calendar_max_date: date | None
-    weekend_days: list[WeekendDay]
+    schedule_days: list[ScheduleDay]
     day_meets: list[DayMeet]
     prev_date: date | None
     next_date: date | None
@@ -246,46 +252,40 @@ class DashboardData:
     scheduled_count: int
     meet_count: int
     race_follow: dict
+    prev_date_href: str | None
+    next_date_href: str | None
+    selection_notice: str | None
 
 
 def load_calendar_index(session: Session) -> CalendarIndex:
     """Load public date/status metadata for reuse across home and calendar requests."""
-    race_dates = tuple(
-        session.scalars(
-            select(Race.race_date_local)
-            .join(Racecourse)
-            .where(active_race_clause())
-            .distinct()
-            .order_by(Race.race_date_local.desc())
-        )
-    )
-    trial_dates = tuple(
-        session.scalars(
-            select(RunningTrial.trial_date_local)
-            .distinct()
-            .order_by(RunningTrial.trial_date_local.desc())
-        )
-    )
     status_rows = session.execute(
-        select(Race.race_date_local, Race.status)
+        select(Race.race_date_local, Race.status, Racecourse.kra_meet_code)
         .join(Racecourse)
         .where(active_race_clause())
         .distinct()
-    ).all()
-    statuses: dict[date, set[str]] = {}
-    for race_date, status in status_rows:
-        statuses.setdefault(race_date, set()).add(status)
-    race_date_set = set(race_dates)
-    trial_date_set = set(trial_dates)
+    )
+    statuses: dict[date, set[str]] = defaultdict(set)
+    meets: dict[date, set[int]] = defaultdict(set)
+    for race_date, status, meet_code in status_rows:
+        statuses[race_date].add(status)
+        meets[race_date].add(meet_code)
+    trial_dates: set[date] = set()
+    for trial_date, meet_code in session.execute(
+        select(RunningTrial.trial_date_local, RunningTrial.meet_code).distinct()
+    ):
+        trial_dates.add(trial_date)
+        meets[trial_date].add(meet_code)
     return CalendarIndex(
         days=tuple(
             CalendarDay(
                 day=day,
                 status=_calendar_status(statuses.get(day, set())),
-                has_race=day in race_date_set,
-                has_trial=day in trial_date_set,
+                has_race=day in statuses,
+                has_trial=day in trial_dates,
+                meet_codes=frozenset(meets[day]),
             )
-            for day in sorted(race_date_set | trial_date_set, reverse=True)
+            for day in sorted(meets, reverse=True)
         )
     )
 
@@ -315,10 +315,25 @@ def load_dashboard(
     calendar_index: CalendarIndex | None = None,
 ) -> DashboardData:
     calendar_index = calendar_index or load_calendar_index(session)
-    available_dates = [item.day for item in calendar_index.days]
+    events_by_date = {item.day: item for item in calendar_index.days}
+    available_dates = list(events_by_date)
+    requested_meet = selected_meet
+    if selected_date is None and selected_trial_id is not None:
+        selected_date = session.scalar(
+            select(RunningTrial.trial_date_local).where(RunningTrial.id == selected_trial_id)
+        )
+    elif selected_date is None and selected_race_id is not None:
+        selected_date = session.scalar(
+            select(Race.race_date_local).join(Racecourse)
+            .where(Race.id == selected_race_id, active_race_clause())
+        )
     if selected_date is None and available_dates:
         selected_date = _pick_live_date(available_dates, today_seoul())
-    older_date, newer_date = adjacent_dates(available_dates, selected_date)
+    selected_meet = _meet_on_date(requested_meet, events_by_date.get(selected_date))
+    older_date = newer_date = None
+    if selected_date is not None:
+        older_date = next((day for day in available_dates if day < selected_date), None)
+        newer_date = next((day for day in reversed(available_dates) if day > selected_date), None)
 
     course_rows = session.execute(
         select(Racecourse.kra_meet_code, Racecourse.name_ko)
@@ -364,8 +379,26 @@ def load_dashboard(
     trials = list(session.scalars(trial_statement))
 
     chosen_race = next((race for race in races if race.id == selected_race_id), None)
-    if chosen_race is None and races:
-        chosen_race = races[0]
+    chosen_trial_id = next((trial.id for trial in trials if trial.id == selected_trial_id), None)
+    selection_notice = None
+    if selected_race_id is not None and (
+        chosen_race is None or (requested_meet is not None and selected_meet != requested_meet)
+    ):
+        chosen_race = None
+        selection_notice = (
+            "선택한 날짜와 경마장에서 해당 경주를 찾을 수 없습니다. "
+            "목록에서 경주를 선택해 주세요."
+        )
+    if selected_trial_id is not None and (
+        chosen_trial_id is None or (requested_meet is not None and selected_meet != requested_meet)
+    ):
+        chosen_trial_id = None
+        selection_notice = (
+            "선택한 날짜와 경마장에서 해당 주행심사를 찾을 수 없습니다. "
+            "목록에서 일정을 선택해 주세요."
+        )
+    if selected_trial_id is not None:
+        chosen_race = None
 
     filter_query = _filter_query(selected_date, selected_meet)
     horse_ids = [entry.horse_id for race in races for entry in race.entries]
@@ -378,11 +411,21 @@ def load_dashboard(
         _race_row(race, filter_query, form_by_horse, win_probs, home_path)
         for race in races
     ]
+    if selected_meet is None:
+        race_rows = [
+            replace(
+                row, detail_href=f"{row.detail_href}?from_meet=all",
+                analysis_href=f"{row.analysis_href}?from_meet=all",
+            )
+            for row in race_rows
+        ]
+    now = now_seoul_ms()
+    today = today_seoul()
     default_race_order = _order_mobile_races(
         race_rows,
-        now_ms=now_seoul_ms(),
+        now_ms=now,
         selected_date=selected_date,
-        today=today_seoul(),
+        today=today,
     )
     if mobile_view:
         race_rows = default_race_order
@@ -392,15 +435,21 @@ def load_dashboard(
             else []
         )
     else:
-        race_rows = _sort_races_by_start(race_rows)
+        race_rows = _sort_races_by_start(default_race_order)
         race_groups = _race_groups(race_rows, grouped=False)
-    if selected_race_id is None and default_race_order:
+    if selected_race_id is None and selected_trial_id is None and default_race_order:
         chosen_race = next(
             (race for race in races if race.id == default_race_order[0].id),
             chosen_race,
         )
     detail = _race_detail(session, chosen_race) if chosen_race is not None else None
     trial_rows = [_trial_row(trial) for trial in trials]
+    if selected_meet is None:
+        if detail is not None:
+            detail = replace(detail, detail_href=f"{detail.detail_href}?from_meet=all")
+        trial_rows = [
+            replace(row, detail_href=f"{row.detail_href}?from_meet=all") for row in trial_rows
+        ]
     entry_count = sum(len(race.entries) for race in races)
     trial_entry_count = sum(len(trial.results) for trial in trials)
     completed_count = sum(race.status == "completed" for race in races)
@@ -415,7 +464,7 @@ def load_dashboard(
         ),
         calendar_min_date=available_dates[-1] if available_dates else None,
         calendar_max_date=available_dates[0] if available_dates else None,
-        weekend_days=_weekend_days(selected_date, selected_meet, home_path),
+        schedule_days=_schedule_days(selected_date, selected_meet, calendar_index, home_path),
         day_meets=_day_meets(session, selected_date, selected_meet, home_path),
         prev_date=older_date,
         next_date=newer_date,
@@ -427,7 +476,7 @@ def load_dashboard(
         races=race_rows,
         trials=trial_rows,
         selected_race=detail,
-        selected_trial_id=selected_trial_id,
+        selected_trial_id=chosen_trial_id,
         race_count=len(races),
         trial_count=len(trials),
         entry_count=entry_count,
@@ -437,45 +486,63 @@ def load_dashboard(
         meet_count=meet_count,
         race_follow={
             "date": selected_date.isoformat() if selected_date else None,
-            "today": today_seoul().isoformat(),
-            "serverNow": now_seoul_ms(),
+            "today": today.isoformat(),
+            "serverNow": now,
             "graceMs": RACE_START_FOCUS_GRACE_MS,
+            "meet": selected_meet,
             "races": [
                 {"id": row.id, "start": row.scheduled_at_ms, "status": row.status}
                 for row in _sort_races_by_start(race_rows)
             ],
         },
+        prev_date_href=(
+            _date_href(home_path, older_date, selected_meet, events_by_date.get(older_date))
+            if older_date else None
+        ),
+        next_date_href=(
+            _date_href(home_path, newer_date, selected_meet, events_by_date.get(newer_date))
+            if newer_date else None
+        ),
+        selection_notice=selection_notice,
     )
 
 
-_WEEKEND_WEEKDAYS = ("금요일", "토요일", "일요일")
+_WEEKDAYS = ("월요일", "화요일", "수요일", "목요일", "금요일", "토요일", "일요일")
 _MEET_SHORT = {1: "서울", 2: "제주", 3: "부경", 4: "영천"}
 
 
-def _friday_of_race_weekend(anchor: date) -> date:
-    weekday = anchor.weekday()
-    if weekday <= 3:
-        return anchor + timedelta(days=4 - weekday)
-    return anchor - timedelta(days=weekday - 4)
+def _meet_on_date(meet: int | None, event: CalendarDay | None) -> int | None:
+    return None if event and event.meet_codes and meet not in event.meet_codes else meet
 
 
-def _weekend_days(
+def _date_href(path: str, day: date, meet: int | None, event: CalendarDay | None) -> str:
+    return f"{path}?{_filter_query(day, _meet_on_date(meet, event))}"
+
+
+def _schedule_days(
     selected_date: date | None,
     selected_meet: int | None,
+    calendar_index: CalendarIndex,
     home_path: str = "/",
-) -> list[WeekendDay]:
-    friday = _friday_of_race_weekend(selected_date or today_seoul())
-    meet_query = f"&meet={selected_meet}" if selected_meet is not None else ""
-    days: list[WeekendDay] = []
-    for offset, weekday_name in enumerate(_WEEKEND_WEEKDAYS):
-        day = friday + timedelta(days=offset)
+) -> list[ScheduleDay]:
+    anchor = selected_date or today_seoul()
+    monday = anchor - timedelta(days=anchor.weekday())
+    last_offset = min(6, (date.max - monday).days)
+    sunday = monday + timedelta(days=last_offset)
+    event_days = {item.day: item for item in calendar_index.days if monday <= item.day <= sunday}
+    days: list[ScheduleDay] = []
+    for offset, weekday_name in enumerate(_WEEKDAYS[:last_offset + 1]):
+        day = monday + timedelta(days=offset)
+        event = event_days.get(day)
         days.append(
-            WeekendDay(
+            ScheduleDay(
                 value=day.isoformat(),
-                href=f"{home_path}?date={day.isoformat()}{meet_query}",
+                href=_date_href(home_path, day, selected_meet, event),
                 month_day=f"{day.month}월 {day.day}일",
                 weekday=weekday_name,
                 selected=selected_date == day,
+                has_race=bool(event and event.has_race),
+                has_trial=bool(event and event.has_trial),
             )
         )
     return days
@@ -546,8 +613,9 @@ def _trial_row(trial: RunningTrial) -> TrialRow:
         trial_round=f"제{trial.trial_round}회" if trial.trial_round is not None else "회차 미상",
         distance=f"{trial.distance_m:,}m",
         entry_count=len(trial.results),
-        pass_count=sum(row.judgement == "합" for row in trial.results),
-        fail_count=sum(row.judgement == "불" for row in trial.results),
+        pass_count=sum(trial_judgement(row.judgement) == "합격" for row in trial.results),
+        fail_count=sum(trial_judgement(row.judgement) == "불합격" for row in trial.results),
+        other_counts=trial_other_counts(trial),
         status_label="심사 완료",
     )
 
@@ -762,6 +830,18 @@ def _recent_trial_form_by_horse(
     }
 
 
+def _entry_finish(entry: RaceEntry, *, show_code: bool = True) -> tuple[str, int, bool]:
+    result = entry.result
+    return format_finish_position(
+        result.finish_position if result else None,
+        scratched=entry.scratched,
+        disqualified=result.disqualified if result else False,
+        rank_remark=result.rank_remark if result else None,
+        margin_text=result.margin_text if result else None,
+        show_code=show_code,
+    )
+
+
 def _race_row(
     race: Race,
     filter_query: str,
@@ -783,22 +863,26 @@ def _race_row(
         if winner_entry is not None and winner_entry.result is not None
         else "—"
     )
-    status, status_label = _status(race.status)
+    status, status_label = race_status(race.status)
     query = f"{filter_query}&race_id={race.id}" if filter_query else f"race_id={race.id}"
     has_field_predictions = any(entry.id in win_probs for entry in race.entries)
+    finishes = {entry.id: _entry_finish(entry) for entry in race.entries}
+    non_starters = {
+        entry.id for entry in race.entries
+        if is_non_starter(finishes[entry.id][0], scratched=entry.scratched)
+    }
     top3_summary = summarize_top3_field(
         [
-            (entry.id, win_probs.get(entry.id), entry.scratched)
+            (entry.id, win_probs.get(entry.id), entry.id in non_starters)
             for entry in race.entries
         ]
     )
     def poster_sort_key(entry: RaceEntry):
         if race.status == "completed":
-            position = entry.result.finish_position if entry.result is not None else None
-            _, finish_sort, _ = format_finish_position(position, scratched=entry.scratched)
+            _, finish_sort, _ = finishes[entry.id]
             return finish_sort, entry.horse_number or 999
         return win_probability_sort_key(
-            scratched=entry.scratched,
+            scratched=entry.id in non_starters,
             number=entry.horse_number,
             win_prob=win_probs.get(entry.id),
             has_field_predictions=has_field_predictions,
@@ -810,26 +894,20 @@ def _race_row(
             name=entry.horse.name_ko,
             jockey=entry.jockey.name_ko if entry.jockey else "미정",
             form=form_by_horse.get(entry.horse_id, "—"),
-            scratched=entry.scratched,
+            scratched=entry.id in non_starters,
             entry_id=entry.id,
-            win_pct=format_win_pct(win_probs.get(entry.id)),
+            win_pct=None if entry.id in non_starters else format_win_pct(win_probs.get(entry.id)),
             win_label=top3_summary.labels.get(entry.id),
             prediction_rank=top3_summary.ranks.get(entry.id),
             is_candidate=(
                 top3_summary.ranks.get(entry.id) is not None
                 and top3_summary.ranks[entry.id] <= top3_summary.candidate_count
             ),
-            result_label=format_finish_position(
-                entry.result.finish_position if entry.result is not None else None,
-                scratched=entry.scratched,
-            )[0],
+            result_label=finishes[entry.id][0],
             result_time=format_race_time(
                 entry.result.finish_time_ms if entry.result is not None else None
             ),
-            finish_sort=format_finish_position(
-                entry.result.finish_position if entry.result is not None else None,
-                scratched=entry.scratched,
-            )[1],
+            finish_sort=finishes[entry.id][1],
         )
         for entry in sorted(race.entries, key=poster_sort_key)
     ]
@@ -847,7 +925,7 @@ def _race_row(
         race_label=display_race_title(race.grade, race.race_name),
         condition_label=(race.grade or "").strip() or "등급 미제공",
         entry_count=len(race.entries),
-        runner_count=sum(not entry.scratched for entry in race.entries),
+        runner_count=len(race.entries) - len(non_starters),
         status=status,
         status_label=status_label,
         winner=winner,
@@ -878,8 +956,12 @@ def _race_detail(session: Session, race: Race) -> RaceDetail:
     if debut_ids:
         form_by_horse.update(_recent_trial_form_by_horse(session, debut_ids, race.race_date_local))
     win_probs = latest_win_probabilities(session, [race.id])
+    non_starters = {
+        entry.id for entry in race.entries
+        if is_non_starter(_entry_finish(entry)[0], scratched=entry.scratched)
+    }
     top3_summary = summarize_top3_field(
-        [(entry.id, win_probs.get(entry.id), entry.scratched) for entry in race.entries]
+        [(entry.id, win_probs.get(entry.id), entry.id in non_starters) for entry in race.entries]
     )
     entries = [
         _entry_row(
@@ -887,16 +969,30 @@ def _race_detail(session: Session, race: Race) -> RaceDetail:
             odds,
             previews.get(entry.horse_id),
             prediction_rank=top3_summary.ranks.get(entry.id),
-            place_probability=format_win_pct(win_probs.get(entry.id)),
+            place_probability=(
+                None if entry.id in non_starters else format_win_pct(win_probs.get(entry.id))
+            ),
             recent_form=form_by_horse.get(entry.horse_id),
         )
         for entry in race.entries
     ]
     entries.sort(key=lambda entry: (entry.finish_sort, entry.horse_number))
+    featured_entries = []
+    if race.status == "completed":
+        featured_entries = [entry for entry in entries if 1 <= entry.finish_sort <= 3]
+    elif race.status == "scheduled":
+        featured_entries = sorted(
+            (
+                entry
+                for entry in entries
+                if entry.prediction_rank.isdecimal() and not entry.scratched
+            ),
+            key=lambda entry: int(entry.prediction_rank),
+        )[:3]
     condition_parts = [part for part in (race.weather, race.track_condition) if part]
     if race.track_moisture_percent is not None:
         condition_parts.append(f"함수율 {race.track_moisture_percent:g}%")
-    status, status_label = _status(race.status)
+    status, status_label = race_status(race.status, race.scheduled_at_ms)
     title = display_race_title(race.grade, race.race_name)
     grade = race.grade or "등급 정보 없음"
     return RaceDetail(
@@ -914,6 +1010,7 @@ def _race_detail(session: Session, race: Race) -> RaceDetail:
         status_label=status_label,
         detail_href=f"/races/{race.id}",
         entries=entries,
+        featured_entries=featured_entries,
         analysis_href=(
             f"/analysis?date={race.race_date_local.isoformat()}"
             f"&meet={race.racecourse.kra_meet_code}&race_id={race.id}&tab=forecast"
@@ -931,10 +1028,7 @@ def _entry_row(
     recent_form: str | None = None,
 ) -> EntryRow:
     result = entry.result
-    finish_position = result.finish_position if result is not None else None
-    label, sort_key, special = format_finish_position(
-        finish_position, scratched=entry.scratched
-    )
+    label, sort_key, special = _entry_finish(entry)
     horse_meta = " · ".join(
         part
         for part in (
@@ -984,7 +1078,7 @@ def _entry_row(
         finish_position=label,
         finish_sort=sort_key,
         special_outcome=special,
-        scratched=entry.scratched,
+        scratched=is_non_starter(label, scratched=entry.scratched),
         row_class=" ".join(classes),
         finish_time=format_race_time(result.finish_time_ms if result else None),
         win_odds=format_odds(odds.get(("WIN", selection_key))),
@@ -1002,9 +1096,11 @@ def _entry_row(
     )
 
 
-def _status(status: str) -> tuple[str, str]:
+def race_status(status: str, scheduled_at_ms: int | None = None) -> tuple[str, str]:
     if status == "completed":
         return "completed", "종료"
     if status == "cancelled":
         return "cancelled", "취소"
+    if scheduled_at_ms is not None and scheduled_at_ms + _RESULT_GRACE_MS <= now_seoul_ms():
+        return "scheduled", "결과 대기"
     return "scheduled", "예정"

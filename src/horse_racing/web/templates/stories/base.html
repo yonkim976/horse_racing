@@ -1,0 +1,8 @@
+{% extends "mobile/base.html" if mobile_view else "base.html" %}
+{% from "stories/_cover.html" import story_cover %}
+{% set cover = story|default(stories|first) %}
+{% if cover %}{% set share_image = ('stories/' ~ cover.slug ~ '.jpg', 1080, 1920, cover.title) %}{% endif %}
+{% block body_class %}horse-stories{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="/static/css/horse-stories.css?v=1">
+{% endblock %}

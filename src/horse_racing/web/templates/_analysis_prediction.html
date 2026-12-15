@@ -1,0 +1,226 @@
+{% macro silk(runner) -%}
+<span class="silk-number silk-{{ runner.number }} ap-silk" aria-hidden="true">{{ runner.number }}</span>
+<span class="ap-sr">{{ runner.number }}번 </span>
+{%- endmacro %}
+
+{% macro actions(runner, base_url) -%}
+{% set field_url = base_url.include_query_params(tab='field', entry=runner.entry_id, add_compare=1) %}
+{% set records_url = base_url.include_query_params(tab='records', entry=runner.entry_id) %}
+<div class="ap-actions">
+  <a class="ap-action ap-action-primary" href="{{ field_url.path }}?{{ field_url.query }}" data-analysis-action aria-label="{{ runner.horse }} 비교하기">비교하기</a>
+  <a class="ap-action" href="{{ records_url.path }}?{{ records_url.query }}" data-analysis-action aria-label="{{ runner.horse }} 기록·영상">기록·영상</a>
+</div>
+{%- endmacro %}
+
+{% macro form_line(records, chips=false) -%}
+{% if records %}
+<span class="{{ 'ap-form' if chips else 'ap-form-inline' }}">{% for start in records %}{% if not loop.first %}<span class="{{ 'ap-sr' if chips else '' }}"> · </span>{% endif %}<span{% if start.finish_position <= 3 %} class="ap-placed"{% endif %}>{{ start.finish_position }}{% if not chips %}위{% endif %}</span>{% endfor %}</span>
+{% else %}—{% endif %}
+{%- endmacro %}
+
+{% macro chart(starts) -%}
+{% if starts %}
+{% set newest_last = starts | reverse | list %}
+{% set scale = [12, (starts | map(attribute='finish_position') | max)] | max %}
+{% set chart = namespace(points=[]) %}
+{% for start in newest_last %}
+  {% set x = 145 if loop.length == 1 else 28 + loop.index0 * 234 / (loop.length - 1) %}
+  {% set y = 22 + (start.finish_position - 1) * 60 / (scale - 1) %}
+  {% set chart.points = chart.points + [(x | round(1), y | round(1), start)] %}
+{% endfor %}
+<svg class="ap-chart" viewBox="0 0 290 115" role="img" aria-label="최근 착순{% for start in newest_last %}, {{ start.date }} {{ start.finish_position }}위{% endfor %}">
+  <path class="ap-chart-guide" d="M0 22H290 M0 82H290"/>
+  {% if chart.points | length > 1 %}
+  <polyline class="ap-chart-line" points="{% for x, y, start in chart.points %}{{ x }},{{ y }} {% endfor %}"/>
+  {% endif %}
+  {% for x, y, start in chart.points %}
+  <circle class="ap-chart-point" cx="{{ x }}" cy="{{ y }}" r="4"/>
+  <text x="{{ x }}" y="{{ y - 10 }}">{{ start.finish_position }}위</text>
+  <text class="ap-chart-date" x="{{ x }}" y="110">{{ start.date[2:] | replace('-', '.') }}</text>
+  {% endfor %}
+</svg>
+{% else %}
+<p class="ap-no-history">수집된 이전 착순 기록이 없습니다.</p>
+{% endif %}
+{%- endmacro %}
+
+{% macro metrics(runner, model_runner, distance) -%}
+{% if model_runner %}
+  {% if model_runner.starts %}
+  <p class="ap-career">{{ model_runner.starts }}전 · 승률 {{ model_runner.win_rate }} · 입상률 {{ model_runner.top3_rate }}</p>
+  {% endif %}
+  <dl class="ap-metrics">
+    <div><dt>{{ '{:,}'.format(distance) }}m 성적</dt><dd>{{ model_runner.same_distance }}</dd></div>
+    <div><dt>예상 전개</dt><dd>{{ model_runner.style }}</dd></div>
+  </dl>
+  <p class="ap-reason">{{ model_runner.style_reason }}{% if model_runner.closing_time is not none %}<br>마지막 200m 평균 {{ '%.2f' | format(model_runner.closing_time) }}초{% endif %}</p>
+{% else %}
+  <dl class="ap-metrics">
+    <div><dt>{{ '{:,}'.format(distance) }}m 성적</dt><dd>{{ runner.same_distance_starts }}전</dd></div>
+    <div><dt>예상 전개</dt><dd>{{ runner.style }}</dd></div>
+  </dl>
+  <p class="ap-reason">{{ runner.style_note }}</p>
+{% endif %}
+{%- endmacro %}
+
+{% macro probability(value, metric) -%}
+<td class="ap-prob-cell prob-cell" data-ap-prob="{{ metric }}"{% if value != '—' %} data-ap-available{% endif %}>
+  <div class="ap-prob">
+    {% if value != '—' %}<span class="ap-track" aria-hidden="true"><span style="width: {{ value }}"></span></span>{% endif %}
+    <span class="ap-value">{{ value }}</span>
+  </div>
+</td>
+{%- endmacro %}
+
+{% set has_forecast = forecast and forecast.selected_race and forecast.selected_race.id == page.selected_race.id %}
+{% set model = forecast.model if has_forecast else none %}
+{% set historical = model and model.publication_mode == 'historical' %}
+{% set model_runners = {} %}
+{% if has_forecast %}
+  {% for runner in forecast.runners %}
+    {% set _ = model_runners.update({runner.entry_id: runner}) %}
+  {% endfor %}
+{% endif %}
+{% set requested_entry = request.query_params.get('entry', '') %}
+{% set requested_sort = 'win' if request.query_params.get('sort_prob') == 'win' else 'place' %}
+{% set prediction = namespace(rows=[], has_win=false, has_place=false, active=none) %}
+{% for runner in page.runners %}
+  {% set model_runner = model_runners.get(runner.entry_id) %}
+  {% set scratched = runner.non_starter or (model_runner and model_runner.scratched) %}
+  {% set win = model_runner.prob_win if model and model_runner and not scratched else '—' %}
+  {% set place = model_runner.prob_top3 if model and model_runner and not scratched else '—' %}
+  {% set win_rank = -(win | replace('%', '') | float) if win != '—' else 101 %}
+  {% set place_rank = -(place | replace('%', '') | float) if place != '—' else 101 %}
+  {% set prediction.has_win = prediction.has_win or win != '—' %}
+  {% set prediction.has_place = prediction.has_place or place != '—' %}
+  {% set starts = runner.history | selectattr('valid_finish') | selectattr('finish_position') | sort(attribute='date,race_number', reverse=true) %}
+  {% set prediction.rows = prediction.rows + [{
+    'runner': runner, 'model_runner': model_runner, 'scratched': scratched | default(false, true),
+    'win': win, 'place': place, 'win_rank': win_rank, 'place_rank': place_rank, 'starts': starts[:5]
+  }] %}
+  {% if runner.entry_id | string == requested_entry %}
+    {% set prediction.active = runner.entry_id %}
+  {% endif %}
+{% endfor %}
+{% set metric = 'win' if prediction.has_win and (requested_sort == 'win' or not prediction.has_place) else 'place' %}
+{% set can_sort = prediction.has_win or prediction.has_place %}
+{% set rows = prediction.rows | sort(attribute='scratched,' ~ metric ~ '_rank,runner.number') %}
+{% set active_entry = prediction.active if prediction.active is not none else (rows[0].runner.entry_id if rows else none) %}
+{% set race_filters = ['date', 'meet', 'layout', 'history_limit', 'start', 'end', 'distance', 'grade', 'horse', 'jockey_id', 'q'] %}
+{% set base_url = request.url.remove_query_params(request.query_params.keys() | reject('in', race_filters) | list)
+  .replace(path='/analysis', fragment='')
+  .include_query_params(race_id=page.selected_race.id, sort_prob=metric) %}
+
+<section class="ap-prediction" id="forecast-panel" data-analysis-prediction data-ap-sort="{{ metric }}" aria-labelledby="ap-title">
+  {% if historical %}
+  <p class="ap-notice" data-prediction-mode="historical"><strong>사후 예측</strong> · 사전 공개 실적에서 제외됩니다.</p>
+  {% endif %}
+  {% if rows %}
+  <div class="ap-grid">
+    <div class="ap-field">
+      <div class="ap-lead">
+        <div>
+          <h2 id="ap-title">출전마별 예측</h2>
+          {% if prediction.has_place %}<p id="ap-description">입상 확률은 3위 안에 들 확률입니다.</p>{% endif %}
+          {% if not model %}<p id="ap-description">공개된 예측이 없습니다.</p>{% endif %}
+        </div>
+        <p class="ap-hint">마명을 눌러 최근 성적을 확인하세요.</p>
+      </div>
+      {% for kind in ['entry', 'sort_prob'] %}
+      <form id="ap-{{ kind }}-form" action="/analysis" method="get" hidden>
+        <input type="hidden" name="race_id" value="{{ page.selected_race.id }}">
+        <input type="hidden" name="tab" value="forecast">
+        {% if kind == 'entry' %}<input type="hidden" name="sort_prob" value="{{ metric }}">{% endif %}
+        {% if kind == 'sort_prob' %}<input type="hidden" name="entry" value="{{ active_entry }}">{% endif %}
+        {% for key, value in request.query_params.multi_items() if key in race_filters %}
+        <input type="hidden" name="{{ key }}" value="{{ value }}">
+        {% endfor %}
+      </form>
+      {% endfor %}
+      <table class="ap-table" aria-labelledby="ap-title"{% if prediction.has_place or not model %} aria-describedby="ap-description"{% endif %}>
+        <thead><tr>
+          <th scope="col">출전마</th>
+          <th scope="col" class="ap-wide ap-jockey">기수</th>
+          <th scope="col" class="ap-wide ap-form-col">최근 착순 <small>최신순</small></th>
+          {% for key, label, available in [('win', '우승 확률', prediction.has_win), ('place', '입상 확률', prediction.has_place)] %}
+          <th scope="col" class="ap-prob-col" data-ap-sort-header="{{ key }}"{% if can_sort and key == metric %} aria-sort="descending"{% endif %}>
+            {% if available %}<button type="submit" form="ap-sort_prob-form" name="sort_prob" value="{{ key }}" data-ap-sort-button="{{ key }}" aria-pressed="{{ 'true' if key == metric else 'false' }}">{{ label }}<span class="ap-arrow" aria-hidden="true">↓</span></button>
+            {% else %}{{ label }}{% endif %}
+          </th>
+          {% endfor %}
+        </tr></thead>
+        <tbody data-ap-rows>
+          {% for row in rows %}
+          {% set runner = row.runner %}
+          {% set selected = runner.entry_id == active_entry %}
+          <tr class="ap-entry{% if row.scratched %} ap-scratched{% endif %}" data-ap-entry="{{ runner.entry_id }}"
+              data-ap-number="{{ runner.number }}" data-ap-win-rank="{{ row.win_rank }}" data-ap-place-rank="{{ row.place_rank }}"{% if selected %} data-ap-current{% endif %}>
+            <th scope="row">
+              <button type="submit" form="ap-entry-form" name="entry" value="{{ runner.entry_id }}" class="ap-horse" data-ap-pick aria-pressed="{{ 'true' if selected else 'false' }}">
+                {{ silk(runner) }}<span><strong>{{ runner.horse }}</strong>{% if row.scratched %}<small class="ap-scratch-label">{{ runner.state if runner.non_starter else '출전 취소' }}</small>{% endif %}</span>
+              </button>
+            </th>
+            <td class="ap-wide ap-jockey">{{ runner.jockey }}</td>
+            <td class="ap-wide ap-form-col">{{ form_line(row.starts, true) }}</td>
+            {{ probability(row.win, 'win') }}
+            {{ probability(row.place, 'place') }}
+          </tr>
+          <tr class="ap-inline" data-ap-inline="{{ runner.entry_id }}"{% if not selected %} hidden{% endif %}>
+            <td colspan="5">
+              <p>{% if runner.jockey == '미정' %}기수 미정{% else %}{{ runner.jockey }} 기수{% endif %} · 부담중량 {{ runner.weight }}</p>
+              <p>최근 착순 <small>(최신순)</small> {{ form_line(row.starts) }}</p>
+              <details class="ap-inline-more">
+                <summary>거리 성적과 전개 근거</summary>
+                {{ metrics(runner, row.model_runner, page.selected_race.distance) }}
+              </details>
+              {{ actions(runner, base_url) }}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <aside class="ap-profile" aria-label="선택한 출전마">
+      {% for row in rows %}
+      {% set runner = row.runner %}
+      <article data-ap-profile="{{ runner.entry_id }}"{% if runner.entry_id != active_entry %} hidden{% endif %}>
+        <header class="ap-identity">
+          <h3 class="ap-horse">{{ silk(runner) }}<strong>{{ runner.horse }}</strong></h3>
+          <p>{% if runner.jockey == '미정' %}기수 미정{% else %}{{ runner.jockey }} 기수{% endif %} · 부담중량 {{ runner.weight }}</p>
+          {% if row.scratched %}
+          <p class="ap-profile-scratch">{{ runner.state if runner.non_starter else '출전 취소' }}</p>
+          {% elif model %}
+          <dl class="ap-odds">
+            <div><dt>우승 확률</dt><dd>{{ row.win }}</dd></div>
+            <div><dt>입상 확률</dt><dd>{{ row.place }}</dd></div>
+          </dl>
+          {% endif %}
+        </header>
+        <div class="ap-dossier">
+          <div class="ap-subhead"><h4>최근 착순</h4>{% if row.starts | length > 1 %}<small>오른쪽이 최근 경주</small>{% endif %}</div>
+          {{ chart(row.starts) }}
+          {{ metrics(runner, row.model_runner, page.selected_race.distance) }}
+          {{ actions(runner, base_url) }}
+        </div>
+      </article>
+      {% endfor %}
+    </aside>
+  </div>
+  <p class="ap-sr" data-ap-announcement role="status"></p>
+  {% set evidence_runners = rows | rejectattr('scratched') | selectattr('model_runner') | map(attribute='model_runner') | list %}
+  {% if evidence_runners %}
+  <details class="ap-evidence">
+    <summary>전체 출전마 예측 근거</summary>
+    <div class="forecast-embed">
+      {% with page={'runners': evidence_runners}, forecast_embedded=true, show_pace_explorer=false %}
+      {% include "_forecast_embed.html" %}
+      {% endwith %}
+    </div>
+  </details>
+  {% endif %}
+  {% else %}
+  <h2 id="ap-title">출전마별 예측</h2>
+  <p class="ap-notice">공개된 출전마가 없습니다.</p>
+  {% endif %}
+</section>

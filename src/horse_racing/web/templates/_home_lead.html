@@ -1,0 +1,120 @@
+{% macro result_link(race) -%}
+  {{ race.result_href }}{{ '?view=full' if mobile_view else '' }}
+{%- endmacro %}
+
+{% macro schedule(home, today, entry_update_at) %}
+<div class="mag-rail">
+  <strong>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v16H4ZM8 3v4m8-4v4M4 10h16M8 14h1m3 0h1m3 0h1"/></svg>
+    {% if show_previews and not home.race_is_today %}
+    <time datetime="{{ home.race_date }}">다음 경주 · {{ home.date_label }}</time>
+    {% else %}
+    <time datetime="{{ today }}">{{ today.month }}월 {{ today.day }}일 {{ '월화수목금토일'[today.weekday()] }}요일</time>
+    {% endif %}
+  </strong>
+  {% if show_previews %}
+  <nav class="mag-races" aria-label="다가오는 경주 선택">
+    {% for item in home.previews %}
+    {% set race = item.race %}
+    <a href="{{ race.prediction_href }}" data-preview="{{ item.meet }}-{{ race.number }}"
+       aria-controls="preview-{{ item.meet }}-{{ race.number }}" aria-current="{{ 'true' if loop.first else 'false' }}">
+      <b>{{ race.course }} {{ race.number }}R</b>
+      {% if race.start_time != '미정' %}<time datetime="{{ race.start_time }}">{{ race.start_time }}</time>{% else %}미정{% endif %}
+    </a>
+    {% endfor %}
+  </nav>
+  {% elif entry_update_at %}
+  <span>출마표 발표 전</span>
+  {% elif home and home.awaiting_results %}
+  <span>결과 집계 중</span>
+  {% elif home and home.highlight_is_today %}
+  <span>오늘 경주 일정 종료</span>
+  {% elif home and home.race_date %}
+  <span>오늘은 쉬는 날</span>
+  {% else %}
+  <span>다가오는 경주 없음</span>
+  {% endif %}
+  <a class="mag-all" href="/schedule{% if home and home.race_date %}?date={{ home.race_date }}{% endif %}">전체 일정 <span aria-hidden="true">›</span></a>
+</div>
+{% endmacro %}
+
+{% macro preview(item, chapter, active) %}
+{% set race, article = item.race, item.article %}
+<section class="mag-lead" id="preview-{{ item.meet }}-{{ race.number }}"{% if not active %} hidden{% endif %}>
+  <article class="mag-cover">
+    <img width="1672" height="941" src="{{ url_for('static', path='/images/home/hero.webp') }}" alt="" fetchpriority="high">
+    <div class="mag-copy">
+      <div class="mag-tag"><b>{{ race.course }} {{ race.number }}경주</b>
+        {% if race.start_time == '미정' %}출발 시간 미정{% else %}{{ race.start_time }} 출발 예정{% endif %}
+      </div>
+      <h2>{% if article and article.title %}{{ article.title }}{% else %}{{ race.course }} {{ race.number }}경주<br>{{ race.distance }} {{ race.grade }}{% endif %}</h2>
+      {% if article and article.watch_point %}<p>{{ article.watch_point }}</p>
+      {% elif item.leaders %}<p>우승 확률과 최근 전적을 함께 보며 출전마별 강점을 비교해 보세요.</p>
+      {% else %}<p>출전마와 기수, 최근 경주 기록을 확인하세요.</p>{% endif %}
+      <div class="mag-actions">
+        <a href="{{ race.prediction_href }}">{{ '예측 보기' if item.leaders else '출전마 보기' }} <span aria-hidden="true">→</span></a>
+        {% if chapter %}
+        <a href="{{ chapter[0] }}" target="_blank" rel="noopener noreferrer">
+          <span aria-hidden="true">▷</span> 영상 {{ chapter[1] }}부터<span class="mag-sr"> (새 탭에서 열기)</span>
+        </a>
+        {% endif %}
+      </div>
+    </div>
+  </article>
+  <aside class="mag-summary" aria-label="출전마 예측">
+    <div class="mag-between">
+      <h2>{{ race.course }} {{ race.number }}R</h2>
+      <span class="mag-clock">{% if race.start_time == '미정' %}출발 미정{% else %}{{ race.start_time }} 출발{% endif %}</span>
+    </div>
+    <p>{{ race.grade ~ '　·　' if race.grade else '' }}{{ race.distance }}{% if race.field_size %}　·　{{ race.field_size }}두{% endif %}</p>
+    <div class="mag-between mag-model"><strong>모델 예측</strong>{% if item.leaders %}<small>우승 확률순</small>{% endif %}</div>
+    {% if item.leaders %}
+    <ol class="mag-leaders">
+      {% for horse in item.leaders %}
+      <li><a href="/horses/{{ horse.horse_id|urlencode }}?tab=records">
+        <span class="silk-number silk-{{ horse.number }}">{{ horse.number }}</span>
+        <strong>{{ horse.name }}</strong>
+        <progress max="100" value="{{ horse.percent }}" aria-hidden="true"></progress>
+        <b>{{ '%.1f'|format(horse.percent) }}%</b>
+      </a></li>
+      {% endfor %}
+    </ol>
+    {% else %}
+    <p class="mag-wait">예측 준비 중입니다. 출전마 기록을 먼저 살펴보세요.</p>
+    {% endif %}
+    <div class="mag-links">
+      {% if article %}<a href="{{ article.href }}">분석글 읽기</a>{% endif %}
+      <a href="{{ race.prediction_href }}">{{ '전체 ' ~ race.field_size ~ '두' if race.field_size else '경주 상세' }} <span aria-hidden="true">›</span></a>
+    </div>
+  </aside>
+</section>
+{% endmacro %}
+
+{% macro recap(results) %}
+<section class="mag-lead">
+  {% include "_home_carousel.html" %}
+  <aside class="mag-summary">
+    <div class="mag-between">
+      <h2>최근 경주 결과</h2>
+      {% if results %}<small>{{ results[0].date.month }}월 {{ results[0].date.day }}일</small>{% endif %}
+    </div>
+    {% if results %}
+    <ul class="mag-winners" aria-label="경주별 우승마">
+      {% for race in results %}
+      <li><a href="{{ result_link(race) }}">
+        <b>{{ race.course }} {{ race.number }}R</b>
+        <span>{% for winner in race.winners %}
+          <span class="mag-winner"><span class="silk-number silk-{{ winner.number }}">{{ winner.number }}</span>
+            <strong>{{ winner.name }}</strong><small>{{ winner.time or '' }}</small></span>
+        {% endfor %}</span>
+        <span aria-hidden="true">›</span>
+      </a></li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="mag-wait">확정된 우승 기록이 아직 없습니다.</p>
+    {% endif %}
+    <div class="mag-links"><a href="/schedule{% if results %}?date={{ results[0].date }}{% endif %}">전체 결과 보기 <span aria-hidden="true">→</span></a></div>
+  </aside>
+</section>
+{% endmacro %}

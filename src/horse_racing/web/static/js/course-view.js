@@ -9,13 +9,13 @@
 
   const meetNavigation = document.querySelector('[data-course-meet-nav]');
   const stylesheetLoads = new Map();
-  const rememberedViewUrls = new Map();
   let activeContent = initialContent;
   let sequence = 0;
   let controller = null;
   let pendingStage = null;
   let committedUrl = window.location.href;
-  rememberedViewUrls.set(course + '|' + activeContent.dataset.view, committedUrl);
+  const viewLink = (view) => tabs.querySelector('[data-course-view="' + view + '"]');
+  viewLink(activeContent.dataset.view).href = committedUrl;
 
   function routeFor(value) {
     let url;
@@ -145,8 +145,8 @@
   function prepareMapStyles(fragment) {
     if (!fragment.querySelector('[data-course-explorer]')) return Promise.resolve();
     return Promise.all([
-      ensureStylesheet('/static/css/course-explorer.css?v=15'),
-      ensureStylesheet('/static/css/seoul-map.css?v=17')
+      ensureStylesheet('/static/css/course-explorer.css?v=17'),
+      ensureStylesheet('/static/css/seoul-map.css?v=22')
     ]);
   }
 
@@ -169,9 +169,9 @@
 
   async function initializeMap(fragment) {
     if (!fragment.querySelector('[data-course-explorer]')) return;
-    await executeMapScript('/static/js/course-explorer.js?v=17');
+    await executeMapScript('/static/js/course-explorer.js?v=19');
     if (fragment.querySelector('[data-seoul-map]')) {
-      await executeMapScript('/static/js/seoul-map.js?v=17');
+      await executeMapScript('/static/js/seoul-map.js?v=19');
     }
   }
 
@@ -281,18 +281,6 @@
   function preserveDistanceChrome(stage) {
     if (stage.transitionMode !== 'distance') return;
 
-    const incomingHeading = stage.element.querySelector('.course-heading');
-    const currentHeading = activeContent.querySelector('.course-heading');
-    const incomingTitle = incomingHeading?.querySelector('h2 > span');
-    const currentTitle = currentHeading?.querySelector('h2 > span');
-    if (incomingTitle && currentTitle) currentTitle.textContent = incomingTitle.textContent;
-    const incomingEarlyLabel = incomingHeading?.querySelector('[data-course-early-label]');
-    const currentEarlyLabel = currentHeading?.querySelector('[data-course-early-label]');
-    if (incomingEarlyLabel && currentEarlyLabel) {
-      currentEarlyLabel.textContent = incomingEarlyLabel.textContent;
-    }
-    if (incomingHeading && currentHeading) incomingHeading.replaceWith(currentHeading);
-
     const incomingPicker = stage.element.querySelector('.course-distance-picker');
     const currentPicker = activeContent.querySelector('.course-distance-picker');
     if (incomingPicker && currentPicker) {
@@ -316,13 +304,6 @@
         }
       });
       incomingPicker.replaceWith(currentPicker);
-    }
-
-    const incomingViewLabel = stage.element.querySelector('[data-seoul-view-label]');
-    const currentViewLabel = activeContent.querySelector('[data-seoul-view-label]');
-    if (incomingViewLabel && currentViewLabel) {
-      currentViewLabel.textContent = incomingViewLabel.textContent;
-      incomingViewLabel.replaceWith(currentViewLabel);
     }
   }
 
@@ -428,7 +409,14 @@
       });
       updateMeetLinks(parsedDocument, route.view);
       setTabs(route.view);
-      rememberedViewUrls.set(course + '|' + route.view, route.url.href);
+      viewLink(route.view).href = route.url.href;
+      // Switching tabs retains filters. Choosing another route updates the records link.
+      if (transitionMode === 'distance') {
+        const records = routeFor(parsedDocument.querySelector('[data-course-view="distances"]')?.href);
+        if (records?.course === course && records.view === 'distances') {
+          viewLink('distances').href = records.url.href;
+        }
+      }
       if (historyMode === 'push') {
         window.history.pushState({ courseView: true }, '', route.url.href);
       } else if (historyMode === 'replace') {
@@ -442,6 +430,9 @@
       if (stage) clearPendingStage();
       controller = null;
       setTabs(activeContent.dataset.view);
+      if (historyMode === 'none') {
+        window.history.replaceState(window.history.state, '', committedUrl);
+      }
       status.dataset.failedView = route.view;
       setBusy(false, route.view === 'course'
         ? '지도를 준비하지 못했습니다. 지도 탭을 다시 선택해 재시도해 주세요.'
@@ -512,11 +503,7 @@
       return;
     }
 
-    const remembered = rememberedViewUrls.get(course + '|' + route.view);
-    const destination = remembered
-      ? new URL(remembered, window.location.origin)
-      : route.url;
-    navigate(destination, 'push');
+    navigate(route.url, 'push');
   });
 
   window.addEventListener('popstate', () => {

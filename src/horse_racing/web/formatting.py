@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from math import isfinite
 from zoneinfo import ZoneInfo
 
@@ -10,15 +10,35 @@ SEOUL = ZoneInfo("Asia/Seoul")
 GENERIC_RACE_NAMES = {"", "일반", "일반경주"}
 _STAKES_GRADE = re.compile(r"\((?:G|Grade)\s*([123])\)", re.I)
 
+# KRA recent starts group 93 (출발제외) and 94 (경주제외) under 출전제외.
+# See docs/LABEL_POLICY_AUDIT.md §4 for the source result/remark pairs.
 SPECIAL_FINISH_LABELS = {
-    91: "출전취소",
-    92: "출전제외",
-    93: "주행중지",
+    91: "실격",
+    92: "주행중지",
+    93: "출전제외",
     94: "출전제외",
-    95: "경주제외",
+    95: "출전취소",
     96: "주행중지",
+    98: "경주불성립",
     99: "경주취소",
 }
+FINISH_REMARK_LABELS = {
+    "실격": "실격",
+    "중지": "주행중지",
+    "주행중지": "주행중지",
+    "제외": "출전제외",
+    "출전제외": "출전제외",
+    "출발제외": "출전제외",
+    "경주제외": "경주제외",
+    "취소": "출전취소",
+    "출전취소": "출전취소",
+    "출발취소": "출전취소",
+    "경주취소": "경주취소",
+    "경주불성립": "경주불성립",
+    "불성립": "경주불성립",
+    "경주무효": "경주무효",
+}
+_FINISH_REMARK_ZERO_PREFIX = re.compile(r"^0(?:\.0+)?(?=[가-힣])")
 
 DIVIDEND_LABELS = {
     "WIN": "단승",
@@ -38,7 +58,7 @@ MAX_NORMAL_FINISH = 89
 def as_seoul_datetime(timestamp: datetime) -> datetime:
     # SQLite returns its server-generated UTC timestamps without a timezone.
     if timestamp.tzinfo is None:
-        timestamp = timestamp.replace(tzinfo=timezone.utc)
+        timestamp = timestamp.replace(tzinfo=UTC)
     return timestamp.astimezone(SEOUL)
 
 
@@ -134,15 +154,42 @@ def stakes_grade(race_name: str | None) -> str | None:
     return f"G{match.group(1)}" if match else None
 
 
+def is_non_starter(label: str, *, scratched: bool) -> bool:
+    """Resolve the displayed result even if a legacy scratch flag disagrees."""
+    ruling = label.rsplit(" · ", 1)[-1]
+    if ruling in {"실격", "주행중지"}:
+        return False
+    return scratched or ruling in {"출전제외", "출전취소", "경주제외", "취소"}
+
+
+def finish_ruling(rank_remark: str | None, margin_text: str | None) -> str | None:
+    """Text imports may prefix the ruling with a zero time and append empty splits."""
+    for value in (rank_remark, margin_text):
+        remark = _FINISH_REMARK_ZERO_PREFIX.sub("", "".join((value or "").split()).rstrip("-"))
+        if ruling := FINISH_REMARK_LABELS.get(remark):
+            return ruling
+    return None
+
+
 def format_finish_position(
     position: int | None,
     *,
     scratched: bool = False,
+    disqualified: bool = False,
+    rank_remark: str | None = None,
+    margin_text: str | None = None,
+    show_code: bool = False,
 ) -> tuple[str, int, bool]:
     """Return display label, sort key, and whether this is a non-finishing outcome."""
 
+    ruling = finish_ruling(rank_remark, margin_text)
+    if ruling is None and disqualified:
+        ruling = "실격"
     if position is not None and position > MAX_NORMAL_FINISH:
-        return SPECIAL_FINISH_LABELS.get(position, "특수"), 1_000 + position, True
+        ruling = ruling or SPECIAL_FINISH_LABELS.get(position, "특수")
+        return f"{position} · {ruling}" if show_code else ruling, 1_000 + position, True
+    if ruling:
+        return ruling, 2_000, True
     if scratched:
         return "취소", 2_000, True
     if position is None:

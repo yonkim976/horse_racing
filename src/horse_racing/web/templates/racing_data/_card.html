@@ -1,0 +1,31 @@
+{% macro story_card(slug, story) %}
+<article class="racing-data-card">
+  <div class="racing-data-card-copy">
+    <div class="racing-data-meta">
+      <span class="racing-data-topic">{{ story.topic }}</span>
+      <time datetime="{{ story.date }}">{{ story.date|replace('-', '.') }}</time>
+    </div>
+    <h2><a href="{{ url_for('racing_data_story', slug=slug).path }}">{{ story.title }}</a></h2>
+    <p>{{ story.description }}</p>
+    <span class="racing-data-cta" aria-hidden="true">노트 읽기 →</span>
+  </div>
+  {% if story.stat or story.chart %}
+  <div class="racing-data-stat">
+    {% if story.stat %}
+    <strong>{{ story.stat.value }}</strong>
+    <p>{{ story.stat.label }}</p>
+    {% endif %}
+    {% if story.chart %}
+    <div class="racing-data-preview" aria-hidden="true">
+      {% for row in story.chart.rows %}
+      <div{% if row.highlight %} class="is-highlighted"{% endif %}>
+        <span>{{ row.range }}</span>
+        <meter min="0" max="{{ story.chart.max }}" value="{{ row.gap }}"></meter>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+</article>
+{% endmacro %}

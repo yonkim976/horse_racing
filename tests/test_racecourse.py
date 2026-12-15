@@ -97,12 +97,16 @@ def test_seoul_start_points_follow_official_course_layout(
     assert f"{distance_m:,}m" in [marker.label for marker in view.start_markers]
 
 
-def test_seoul_long_distance_route_uses_inner_course_then_outer_finish() -> None:
-    view = build_seoul_racecourse_map(1800)
+@pytest.mark.parametrize("distance", [1700, 1800, 1900, 2000])
+def test_seoul_long_distance_route_uses_inner_course_then_outer_finish(distance) -> None:
+    view = build_seoul_racecourse_map(distance)
 
     assert len(view.diagram["rails"]) == 2
     assert view.route_path.endswith("H 555")
-    assert " L " not in view.route_path
+    # Cross the opening on a single straight, with a rounded landing before the finish.
+    path = view.route_path
+    assert path.count(" L ") == 1
+    assert path.index(" L ") < path.index(" Q ") < path.rindex(" H ")
 
 
 def test_racecourse_map_supports_seoul_and_jeju() -> None:

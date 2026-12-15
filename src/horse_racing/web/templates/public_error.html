@@ -1,0 +1,13 @@
+{% extends "mobile/base.html" if mobile_view else "base.html" %}
+{% block title %}{{ error_title }} · 마필로그{% endblock %}
+{% block meta_description %}{{ error_message }}{% endblock %}
+{% block content %}
+<section class="mapilog-missing" aria-labelledby="missing-title">
+  <h1 id="missing-title">{{ error_title }}</h1>
+  <p>{{ error_message }}</p>
+  <div class="mapilog-missing-actions">
+    <a class="mapilog-missing-primary" href="{{ recovery_href }}">{{ recovery_label }}</a>
+    {% if recovery_href != "/" %}<a href="/">홈으로 가기</a>{% endif %}
+  </div>
+</section>
+{% endblock %}

@@ -1,3 +1,7 @@
+{% if page.model and page.model.publication_mode == 'historical' %}
+<p class="intro-note" data-prediction-mode="historical"><strong>사후 예측</strong> · 사전 공개 실적에서 제외됩니다.</p>
+{% endif %}
+
 {% if not forecast_embedded|default(false) %}
 <section class="race-heading-line">
   <div><p class="panel-kicker">{{ page.selected_race.date }} · {{ page.selected_race.meet }}</p><h2>{{ page.selected_race.number }}경주 · {{ page.selected_race.distance }}m · {{ page.selected_race.grade }}</h2></div>

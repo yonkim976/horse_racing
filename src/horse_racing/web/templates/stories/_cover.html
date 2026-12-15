@@ -1,0 +1,26 @@
+{% macro story_cover(item, placement, priority=false) %}
+{% set detail = placement == 'detail' %}
+{% set heading = 'h1' if detail else 'h3' if placement == 'home' else 'h2' %}
+<div class="story-cover story-cover--{{ placement }}">
+  <div class="story-portrait">
+    <img src="/static/images/stories/{{ item.slug }}.jpg" width="1080" height="1920" alt=""
+         {% if priority %}fetchpriority="high"{% else %}loading="lazy"{% endif %}>
+  </div>
+  <div class="story-copy">
+    <div class="story-kicker">{{ '마필 이야기' if placement == 'carousel' else '마필로그 다큐멘터리' }}　제{{ item.episode }}편</div>
+    <{{ heading }}>{{ item.title }}</{{ heading }}>
+    <p>{{ item.summary }}</p>
+    <div class="story-actions">
+      <a href="{{ item.video_url }}" target="_blank" rel="noopener noreferrer">
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" stroke="none" d="M3 1.5v13l11-6.5z"/></svg>
+        영상 보기 <span>{{ item.duration }}</span><span class="mag-sr"> (YouTube 새 탭)</span>
+      </a>
+      {% if detail %}
+      <a href="/horses/{{ item.horse_id }}">{{ item.name }} 정보 <span aria-hidden="true">→</span></a>
+      {% else %}
+      <a href="{{ item.href }}">이야기 읽기 <span aria-hidden="true">→</span></a>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endmacro %}

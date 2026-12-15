@@ -26,10 +26,14 @@ NonemptyText = Annotated[str, Field(min_length=1)]
 RunnerNumber = Annotated[str, Field(pattern=r"^[1-9][0-9]?$")]
 Probability = Annotated[str, Field(pattern=r"^(?:\d{1,2}(?:\.\d+)?|100(?:\.0+)?)%$")]
 Reason = Annotated[str, Field(pattern=r"\S")]
-RaceType = Literal[
-    "강축 1두 · 후착 혼전", "복승 중심 2두 · 3착권 혼전", "우승권 혼전", "입상권 전체 혼전",
+AuthoringRaceType = Literal[
+    "우승 1순위 뚜렷 · 2·3착 혼전", "우승 후보 2두 · 3착권 혼전", "우승권 혼전", "입상권 전체 혼전",
 ]
-RACE_TYPES = get_args(RaceType)
+RaceType = Literal[
+    AuthoringRaceType, "강축 1두 · 후착 혼전", "복승 중심 2두 · 3착권 혼전",
+]
+RACE_TYPES = get_args(AuthoringRaceType)
+TWO_CONTENDER_RACE_TYPES = ("우승 후보 2두 · 3착권 혼전", "복승 중심 2두 · 3착권 혼전")
 
 
 def _https_source(value: str) -> str:
@@ -68,7 +72,7 @@ class SelectionReason(TypedDict):
 
 class FinalSelection(SelectionReason):
     role: Literal["우승 도전", "입상 도전"]
-    center: NotRequired[Literal["축", "복승 중심"]]
+    center: NotRequired[Literal["우승 1순위", "주요 우승 후보", "축", "복승 중심"]]
 
 
 class Recommendation(TypedDict):
@@ -193,10 +197,10 @@ def _validate_recommendation(document: ArticleDocument, recommendation: Recommen
     if len(set(numbers)) != len(numbers) or not set(numbers) <= (document.runners or {}).keys():
         raise ValueError("추천마와 추가마에는 출전마에 등록된 서로 다른 마번을 입력해 주세요.")
     centers = [pick["center"] for pick in final if "center" in pick]
-    if len(centers) > 2 or ("축" in centers and len(centers) != 1):
-        raise ValueError("중심마는 축 1두 또는 복승 중심 최대 2두로 표시해 주세요.")
+    if len(centers) > 2 or ({"우승 1순위", "축"}.intersection(centers) and len(centers) != 1):
+        raise ValueError("우승 1순위는 1두, 주요 우승 후보는 최대 2두까지 표시해 주세요.")
     if len(extras) > 1 and len(centers) != 2:
-        raise ValueError("추가마 2두는 복승 중심마가 2두일 때 넣을 수 있습니다.")
+        raise ValueError("주요 우승 후보를 2두 표시한 경우에 추가마를 2두까지 넣을 수 있습니다.")
 
 
 def load_article_files(paths: list[Path]) -> dict[str, dict]:

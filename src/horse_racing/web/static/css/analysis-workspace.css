@@ -1,0 +1,194 @@
+/* The shared masthead owns navigation, type controls and saved theme. */
+.analysis-page {
+  --av-paper: #fff;
+  --av-ink: #17241d;
+  --av-muted: #506459;
+  --av-green: #166448;
+  --av-on: #fff;
+  --av-wash: #f1f6f3;
+  --av-sel: #e3eee7;
+  --av-line: #dce6df;
+  --av-edge: #718579;
+  --av-focus: #1657b4;
+}
+[data-theme="dark"] .analysis-page {
+  --av-paper: #101714;
+  --av-ink: #e7efe9;
+  --av-muted: #aec1b6;
+  --av-green: #6ee7b7;
+  --av-on: #0a0f0d;
+  --av-wash: #19261f;
+  --av-sel: #1a362b;
+  --av-line: #33483c;
+  --av-edge: #809a8b;
+  --av-focus: #93c5fd;
+}
+html[data-layout][data-theme] body.analysis-page.mapilog-page {
+  color: var(--av-ink);
+  background: var(--av-paper);
+}
+.analysis-page .mag-header { background: var(--av-paper); }
+.analysis-page .mag-header .mag-nav a:not([aria-current]) { color: var(--av-ink); }
+.analysis-page .mag-header .mag-nav a:is([aria-current],:hover) { color: var(--av-green); }
+.analysis-page .mag-row { height: 72px; }
+.analysis-page .av-workspace {
+  min-width: 0;
+  color: var(--av-ink);
+  --ra-header-offset: 0px;
+}
+html[data-easy="1"]:has(.analysis-page) { font-size: 118.75%; }
+.av-workspace :is(a,button,summary,select,input,textarea) {
+  scroll-margin-block: calc(var(--ra-header-offset) + 66px) 82px;
+}
+.av-workspace :is(a,button,summary,select,input,textarea):focus-visible {
+  outline: 3px solid var(--av-focus);
+  outline-offset: -3px;
+}
+.av-workspace .ra-browser { border: 0; border-radius: 0; overflow: visible; background: none; }
+html[data-layout][data-theme] .av-workspace .ra-date-form.filters.schedule-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  padding: 0;
+  border: 0;
+}
+html[data-layout][data-theme] .av-workspace .ra-browser .schedule-toolbar-mainrow {
+  flex: 0 1 312px;
+}
+.av-workspace .ra-browser .schedule-venue-filter { display: flex; gap: 4px; flex-wrap: nowrap; }
+.av-workspace .schedule-date-nav { gap: 6px; }
+html[data-layout][data-theme] .av-workspace .ra-browser :is(.calendar-trigger,.schedule-venue-button,.schedule-date-arrow) {
+  min-height: 44px;
+  min-width: 44px;
+}
+.av-workspace .schedule-venue-button { justify-content: center; flex: 1 0 auto; padding-inline: 14px; font-size: .9em; }
+.av-workspace .schedule-venue-button[aria-current] { background: var(--av-sel); color: var(--av-green); }
+html[data-layout][data-theme] .av-workspace .ra-rounds {
+  display: flex;
+  gap: 8px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--av-line);
+  scroll-padding-inline: 8px;
+}
+html[data-layout][data-theme] .av-workspace .ra-rounds a {
+  position: relative;
+  flex: 1 0 auto;
+  max-width: 118px;
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  justify-content: center;
+  gap: 2px 8px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--av-line);
+  background: var(--av-paper);
+}
+.av-workspace .ra-rounds a :is(strong,span,small) { font-family: inherit; }
+.av-workspace .ra-rounds a strong { font-size: 1em; }
+.av-workspace .ra-rounds a :is(span,small) { font-size: .8125em; color: var(--av-muted); }
+.av-workspace .ra-rounds a small { grid-column: 1/-1; text-align: center; white-space: nowrap; }
+html[data-layout][data-theme] .av-workspace .ra-rounds a:is(.active,:hover) {
+  border-color: var(--av-green);
+  background: var(--av-sel);
+}
+.av-workspace .ra-rounds a.active strong { color: var(--av-green); }
+html[data-layout][data-theme] .av-workspace .ra-race-title {
+  display: block;
+  margin: 16px 0 12px;
+  padding: 0;
+}
+.av-heading,.av-facts { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+.av-heading h1,.av-empty-title { margin: 0; font-size: 2em; letter-spacing: -.045em; line-height: 1.3; }
+.av-empty-title { margin-bottom: 16px; }
+.av-status { padding: 4px 9px; color: var(--av-green); background: var(--av-sel); font-size: .82em; font-weight: 700; border-radius: 6px; }
+.av-heading a { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; min-height: 44px; color: var(--av-green); font-weight: 650; font-size: .93em; text-decoration: underline; text-underline-offset: 4px; }
+.av-heading a:hover { color: var(--av-ink); }
+html[data-layout][data-theme] .av-workspace .av-facts { color: var(--av-muted); font-size: .94em; line-height: 1.4; margin: 5px 0 0; }
+.av-facts b { color: var(--av-ink); }
+.av-facts span { border-left: 1px solid var(--av-line); padding-left: 12px; }
+html[data-layout][data-theme] .av-workspace .ra-section-nav {
+  gap: clamp(18px,3vw,48px);
+  top: var(--ra-header-offset);
+  scroll-margin-top: var(--ra-header-offset);
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--av-line);
+  border-radius: 0;
+  background: var(--av-paper);
+  margin: 0 0 24px;
+}
+html[data-layout][data-theme] .av-workspace .ra-section-nav a {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 12px 2px;
+  font-size: 1em;
+  font-weight: 650;
+  color: var(--av-muted);
+  border-radius: 0;
+}
+html[data-layout][data-theme] .av-workspace .ra-section-nav a[aria-current] {
+  color: var(--av-green);
+  background: none;
+  box-shadow: inset 0 -3px var(--av-green);
+  font-weight: 750;
+}
+.av-workspace .ra-section-nav a:hover { background: var(--av-wash); }
+@media (max-width:970px) {
+  .analysis-page .mag-row { height: 60px; }
+  .analysis-page .site-header { position: static; backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+  html[data-layout][data-theme] body.analysis-page.mapilog-page .page-shell { padding-block: 12px 40px; min-width: 0; }
+  html[data-layout][data-theme] .av-workspace .ra-browser { margin-bottom: 0; }
+  html[data-layout][data-theme] .av-workspace .ra-rounds { padding: 10px 0; }
+  html[data-layout][data-theme] .av-workspace .ra-rounds a {
+    grid-template-columns: auto;
+    justify-items: center;
+    padding: 4px 9px;
+    gap: 0;
+    min-width: 62px;
+  }
+  .av-workspace .ra-rounds small { display: none; }
+  .av-workspace .ra-section-nav { position: static; }
+}
+@media (max-width:760px) {
+  html[data-layout][data-theme] .av-workspace .ra-race-title { margin: 10px 0 14px; }
+  .av-heading { gap: 6px; }
+  .av-heading h1 { font-size: 1.56em; }
+  .av-heading a { font-size: .86em; }
+  .av-status { padding: 3px 6px; }
+  html[data-layout][data-theme] .av-workspace .av-facts { font-size: .84em; gap: 4px 7px; margin-top: 1px; }
+  .av-facts span { padding-left: 7px; }
+  html[data-layout][data-theme] .av-workspace .ra-section-nav {
+    display: grid;
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    gap: 6px 8px;
+    padding: 4px;
+    margin-bottom: 18px;
+    background: var(--av-wash);
+    border: 0;
+    border-radius: 12px;
+  }
+  html[data-layout][data-theme] .av-workspace .ra-section-nav a {
+    font-size: .9em;
+    border-radius: 9px;
+    padding: 5px 1px;
+    white-space: normal;
+  }
+  html[data-layout][data-theme] .av-workspace .ra-section-nav a[aria-current] {
+    background: var(--av-green);
+    color: var(--av-on);
+    outline-color: var(--av-on);
+    box-shadow: none;
+  }
+  .av-workspace .ra-toast { bottom: calc(80px + env(safe-area-inset-bottom)); }
+}
+@media (max-width:560px) {
+  html[data-layout][data-theme] .av-workspace .ra-browser .schedule-toolbar-mainrow { flex: 1 1 100%; }
+  html[data-layout][data-theme] .av-workspace .ra-browser .schedule-venue-filter { flex: 1 1 100%; }
+  .av-workspace .schedule-venue-button { flex: 1; padding-inline: 6px; }
+}

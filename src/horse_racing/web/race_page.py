@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, replace
-from itertools import combinations, groupby
+from itertools import combinations, groupby, permutations
 from statistics import median
 
 from sqlalchemy import select
@@ -15,7 +15,6 @@ from horse_racing.db.models import (
     OddsSnapshot,
     Race,
     RaceEntry,
-    RaceResult,
     RacePassingGroup,
     RaceScratch,
     RaceStewardReport,
@@ -25,10 +24,10 @@ from horse_racing.services.section_read import (
     load_official_segment_times,
     load_section_observations,
 )
-from horse_racing.web.dashboard import EntryRow, _entry_row, _status
+from horse_racing.web.dashboard import EntryRow, _entry_finish, _entry_row, race_status
 from horse_racing.web.entry_preview import load_entry_previews
-from horse_racing.web.race_care import load_race_care
 from horse_racing.web.formatting import (
+    MAX_NORMAL_FINISH,
     display_race_title,
     dividend_label,
     format_clock,
@@ -36,7 +35,8 @@ from horse_racing.web.formatting import (
     format_odds,
     format_race_time,
 )
-from horse_racing.web.race_scope import is_retired_halla_race
+from horse_racing.web.race_care import load_race_care
+from horse_racing.web.race_scope import active_race_clause, is_retired_halla_race
 from horse_racing.web.race_video import race_video_url
 from horse_racing.web.racecourse import (
     RacecourseMapView,
@@ -261,13 +261,13 @@ def load_race_page(session: Session, *, race_id: int) -> RacePageData | None:
     condition_parts = [part for part in (race.weather, race.track_condition) if part]
     if race.track_moisture_percent is not None:
         condition_parts.append(f"함수율 {race.track_moisture_percent:g}%")
-    status, status_label = _status(race.status)
+    status, status_label = race_status(race.status, race.scheduled_at_ms)
     meet_code = race.racecourse.kra_meet_code
     back_query = f"date={race.race_date_local.isoformat()}&meet={meet_code}&race_id={race.id}"
     title = display_race_title(race.grade, race.race_name)
     grade = race.grade or "등급 정보 없음"
     prev_race_id, next_race_id = _neighbor_race_ids(session, race)
-    dividends, dividend_board = _load_dividends(session, race.id)
+    dividends, dividend_board = _load_dividends(session, race)
 
     return RacePageData(
         care=load_race_care(session, race),
@@ -337,9 +337,11 @@ def _neighbor_race_ids(session: Session, race: Race) -> tuple[int | None, int | 
     rows = list(
         session.execute(
             select(Race.id, Race.race_number)
+            .join(Race.racecourse)
             .where(
                 Race.racecourse_id == race.racecourse_id,
                 Race.race_date_local == race.race_date_local,
+                active_race_clause(),
             )
             .order_by(Race.race_number)
         )
@@ -360,9 +362,23 @@ def _neighbor_race_ids(session: Session, race: Race) -> tuple[int | None, int | 
 _DIVIDEND_POOL_ORDER = ("WIN", "PLC", "QNL", "EXA", "QPL", "QLA", "TLA", "TRI")
 
 
-def _selection_key(numbers: list[int], *, ordered: bool) -> str:
+def _selection_key(numbers: tuple[int, ...], *, ordered: bool) -> str:
     values = numbers if ordered else sorted(numbers)
     return "-".join(str(number) for number in values)
+
+
+def _paying_orders(by_position: dict[int, list[int]], size: int) -> list[tuple[int, ...]]:
+    """Expand equal official ranks where they fill a paying finish position."""
+    orders: list[tuple[int, ...]] = [()]
+    place = 1
+    while place <= size:
+        tied = by_position.get(place)
+        if not tied:
+            return []
+        choices = list(permutations(tied, min(len(tied), size - place + 1)))
+        orders = [order + choice for order in orders for choice in choices]
+        place += len(tied)
+    return orders
 
 
 def _result_dividend_keys(
@@ -370,17 +386,14 @@ def _result_dividend_keys(
     *,
     starter_count: int,
 ) -> list[tuple[str, str]]:
-    """Paying selections for a finished race. Dead-heat exotics stay out unless the pair is the whole win."""
+    """Return the selection keys whose saved closing odds are official dividends."""
     by_position: dict[int, list[int]] = {}
     for number, position in finishes:
-        if 1 <= position <= 89:
+        if 1 <= position <= MAX_NORMAL_FINISH:
             by_position.setdefault(position, []).append(number)
     for numbers in by_position.values():
         numbers.sort()
-    first = by_position.get(1, [])
-    second = by_position.get(2, [])
-    third = by_position.get(3, [])
-    keys: list[tuple[str, str]] = [("WIN", str(number)) for number in first]
+    keys: list[tuple[str, str]] = [("WIN", str(number)) for number in by_position.get(1, [])]
     if starter_count >= 8:
         place_positions = (1, 2, 3)
     elif starter_count >= 5:
@@ -389,30 +402,25 @@ def _result_dividend_keys(
         place_positions = ()
     for position in place_positions:
         keys.extend(("PLC", str(number)) for number in by_position.get(position, []))
-    if starter_count >= 3 and len(first) == 1 and len(second) == 1:
-        winner, runner = first[0], second[0]
-        keys.append(("QNL", _selection_key([winner, runner], ordered=False)))
-        keys.append(("EXA", _selection_key([winner, runner], ordered=True)))
-    elif starter_count >= 3 and len(first) >= 2 and not second:
-        for pair in combinations(first, 2):
-            keys.append(("QNL", _selection_key(list(pair), ordered=False)))
-            keys.append(("EXA", _selection_key([pair[0], pair[1]], ordered=True)))
-            keys.append(("EXA", _selection_key([pair[1], pair[0]], ordered=True)))
-    if starter_count >= 5 and len(first) == len(second) == len(third) == 1:
-        placed = first + second + third
-        keys.extend(
-            ("QPL", _selection_key(list(pair), ordered=False))
-            for pair in combinations(placed, 2)
-        )
-        keys.append(("TLA", _selection_key(placed, ordered=False)))
-        keys.append(("TRI", _selection_key(placed, ordered=True)))
-    seen: set[tuple[str, str]] = set()
-    unique: list[tuple[str, str]] = []
-    for key in keys:
-        if key not in seen:
-            seen.add(key)
-            unique.append(key)
-    return unique
+    if starter_count >= 3:
+        for pair in _paying_orders(by_position, 2):
+            keys.append(("QNL", _selection_key(pair, ordered=False)))
+            keys.append(("EXA", _selection_key(pair, ordered=True)))
+    if starter_count >= 5:
+        triples = _paying_orders(by_position, 3)
+        if triples:
+            # Quinella place also pays the pair of two dead-heating third-place horses.
+            placed = [
+                number for position in (1, 2, 3) for number in by_position.get(position, [])
+            ]
+            keys.extend(
+                ("QPL", _selection_key(pair, ordered=False))
+                for pair in combinations(placed, 2)
+            )
+        for placed in triples:
+            keys.append(("TLA", _selection_key(placed, ordered=False)))
+            keys.append(("TRI", _selection_key(placed, ordered=True)))
+    return list(dict.fromkeys(keys))
 
 
 def _board_kind(bet_type: str) -> str:
@@ -444,23 +452,23 @@ def _expected_board_size(kind: str, runner_count: int) -> int:
     return runner_count
 
 
-def _load_dividends(session: Session, race_id: int) -> tuple[list[DividendPool], dict[str, object] | None]:
-    runners = session.execute(
-        select(RaceEntry.horse_number, RaceEntry.scratched, RaceResult.finish_position)
-        .outerjoin(RaceResult, RaceResult.race_entry_id == RaceEntry.id)
-        .where(RaceEntry.race_id == race_id)
-    ).all()
-    finishes = [
-        (number, position)
-        for number, scratched, position in runners
-        if not scratched and position is not None
-    ]
-    starter_count = sum(not scratched for _number, scratched, _position in runners)
-    wanted = _result_dividend_keys(finishes, starter_count=starter_count)
+def _load_dividends(
+    session: Session, race: Race
+) -> tuple[list[DividendPool], dict[str, object] | None]:
+    finishes = []
+    numbers = []
+    for entry in race.entries:
+        label, _, special = _entry_finish(entry, show_code=False)
+        if not special or label in {"실격", "주행중지"}:
+            numbers.append(entry.horse_number)
+        position = entry.result.finish_position if entry.result is not None else None
+        if not special and position is not None:
+            finishes.append((entry.horse_number, position))
+    wanted = _result_dividend_keys(finishes, starter_count=len(numbers))
     if not wanted:
         return [], None
     odds: dict[tuple[str, str], tuple[int, float]] = {}
-    for row in session.scalars(select(OddsSnapshot).where(OddsSnapshot.race_id == race_id)):
+    for row in session.scalars(select(OddsSnapshot).where(OddsSnapshot.race_id == race.id)):
         key = (row.bet_type, row.selection_key)
         current = odds.get(key)
         if current is None or row.observed_at_ms >= current[0]:
@@ -483,9 +491,7 @@ def _load_dividends(session: Session, race_id: int) -> tuple[list[DividendPool],
     ]
     if not pools:
         return [], None
-    numbers = sorted(
-        number for number, scratched, _position in runners if number and not scratched
-    )
+    numbers.sort()
     win_axis = next((int(selection) for bet_type, selection in wanted if bet_type == "WIN"), None)
     payload: dict[str, object] = {}
     for pool in pools:
@@ -1021,10 +1027,7 @@ def _section_rows(
     rows: list[SectionEntryRow] = []
     for entry in entries:
         by_code = {section.section_code: section for section in _effective_sections(entry)}
-        raw_finish = entry.result.finish_position if entry.result is not None else None
-        finish_label, finish_sort, _special = format_finish_position(
-            raw_finish, scratched=entry.scratched
-        )
+        finish_label, finish_sort, _special = _entry_finish(entry)
         cumulative = _entry_cumulative_times(entry, meet_code=meet_code)
         cells: list[SectionCell] = []
         previous_cumulative_ms = 0
@@ -1043,7 +1046,7 @@ def _section_rows(
             # Missing checkpoints must not turn the following cell into a longer interval.
             previous_cumulative_ms = cumulative_ms
             if column.code == FINISH_LABEL:
-                position = raw_finish
+                position = None
                 position_inferred = False
             else:
                 position = next(
@@ -1055,15 +1058,16 @@ def _section_rows(
                     position = inferred_positions.get(column.code, {}).get(
                         entry.horse_number
                     )
-            cells.append(
-                _section_cell(
-                    position,
-                    segment_ms,
-                    cumulative_ms,
-                    position_inferred=position_inferred,
-                    same_checkpoint=same_checkpoint,
-                )
+            cell = _section_cell(
+                position,
+                segment_ms,
+                cumulative_ms,
+                position_inferred=position_inferred,
+                same_checkpoint=same_checkpoint,
             )
+            if column.code == FINISH_LABEL:
+                cell = replace(cell, position=finish_label, sort_position=finish_sort)
+            cells.append(cell)
         rows.append(
             SectionEntryRow(
                 horse_id=entry.horse.kra_horse_id,

@@ -1,0 +1,56 @@
+<section id="racing-guide" aria-labelledby="mag-guide-title">
+  <div class="mag-between">
+    <h2 id="mag-guide-title">경마 길라잡이</h2>
+    <a class="mag-all" href="/racing-guide">전체 길라잡이 <span aria-hidden="true">›</span></a>
+  </div>
+  <div class="mag-guides">
+    {% for guide in guides %}
+    <details name="racing-lesson" id="lesson-{{ guide.number }}">
+      <summary>
+        <span class="mag-thumb"><img src="{{ url_for('static', path='/images/home/guide-' ~ guide.number ~ '.jpg') }}" width="1280" height="720" alt="" loading="lazy"></span>
+        <span><small>제{{ guide.number }}편　{{ guide.topic }}</small><strong>{{ guide.title }}</strong></span>
+      </summary>
+      <div class="mag-lesson">
+        <small>2022년 6월 24일 · 부산 1경주</small>
+        <p>{{ guide.text }}</p>
+        <a href="/racing-guide/{{ guide.number }}">해설 읽기 →</a>
+        {% if guide.video_id %}<a href="https://youtu.be/{{ guide.video_id }}" target="_blank" rel="noopener noreferrer">{{ guide.number }}편 영상 보기 ↗</a>{% endif %}
+        <a href="/schedule?date=2022-06-24&amp;meet=3">당일 기록 보기 →</a>
+      </div>
+    </details>
+    {% endfor %}
+  </div>
+</section>
+{% if featured_data_story %}
+{% set slug, story = featured_data_story %}
+<section class="mag-note" aria-label="마필로그 노트">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M7 16v-3m5 3V9m5 7v-5M7 8l5-4 5 2 4-4"/></svg>
+  <div>
+    <h2><a href="{{ url_for('racing_data_index').path }}">마필로그 노트</a></h2>
+    <a href="{{ url_for('racing_data_story', slug=slug).path }}">{{ story.title }} <span aria-hidden="true">›</span></a>
+  </div>
+</section>
+{% endif %}
+<section id="mapilog-tv" aria-labelledby="mag-tv-title">
+  <div class="mag-between">
+    <h2 id="mag-tv-title">마필로그</h2>
+    <small>YouTube에서 보기 ↗</small>
+  </div>
+  <div class="mag-playlist">
+    {% macro video(id, topic, title) %}
+    <a href="https://youtu.be/{{ id }}" target="_blank" rel="noopener noreferrer">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m10 8 6 4-6 4Z"/></svg>
+      <small>{{ topic }}</small><strong>{{ title }}</strong>
+    </a>
+    {% endmacro %}
+    {% if featured_story %}{{ video(featured_story.video_id, '마필 이야기', featured_story.title) }}{% endif %}
+    {% for guide in guides if guide.video_id %}
+      {{ video(guide.video_id, '길라잡이 ' ~ guide.number ~ '편', guide.title) }}
+    {% endfor %}
+    {{ video('CIOuNpIzCME', '2026.12.13', '서울 1~5경주 예상 분석') }}
+    {{ video('gfykA0bELxE', '2026.12.06', '그랑프리 복기 · 강풍마의 역전') }}
+    {% for guide in intro_guides|reverse %}
+      {{ video(guide.video_id, '길라잡이 ' ~ guide.number ~ '편', guide.title) }}
+    {% endfor %}
+  </div>
+</section>

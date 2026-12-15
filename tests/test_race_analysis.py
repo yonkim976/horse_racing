@@ -154,13 +154,13 @@ def test_history_preserves_abnormal_finishes_but_excludes_them_from_metrics(sess
     section(session, normal_entry, "S1F", 14000, position=2)
     section(session, normal_entry, "G3F", 40000, basis="closing")
     dnf = race(session, track, date(2026, 9, 12))
-    dnf_entry = entry(session, dnf, runner, finish=93, time_ms=90000)
+    dnf_entry = entry(session, dnf, runner, finish=92, time_ms=90000)
     section(session, dnf_entry, "S1F", 11000, position=1)
     future = race(session, track, date(2026, 9, 20))
     entry(session, future, runner, finish=1, time_ms=40000)
     selected = load_race_analysis_page(session, race_id=target.id).runners[0]
     assert [item.date for item in selected.history] == ["2026-09-12", "2026-09-01"]
-    assert selected.history[0].finish == "주행중지"
+    assert selected.history[0].finish == "92 · 주행중지"
     assert selected.history[0].time == "—"
     assert selected.history[0].section_details["S1F"]["time_ms"] is None
     assert selected.history_total == 2
@@ -171,6 +171,19 @@ def test_history_preserves_abnormal_finishes_but_excludes_them_from_metrics(sess
     assert selected.style == "자료 부족"
     assert selected.history[0].days_since_previous == 11
     assert selected.history[1].video_url.endswith("vod_type=r")
+
+
+def test_excluded_runner_remains_visible_without_resetting_start_interval(session):
+    track, runner = course(session), horse(session)
+    target = race(session, track, date(2026, 9, 18))
+    entry(session, target, runner, finish=93)
+    for day, position in [(1, 92), (5, 93), (10, 1)]:
+        entry(session, race(session, track, date(2026, 9, day)), runner, finish=position)
+    selected = load_race_analysis_page(session, race_id=target.id).runners[0]
+    assert selected.non_starter and selected.state == "출전제외"
+    assert selected.result_label == "93 · 출전제외"
+    assert selected.history[0].days_since_previous == 9
+    assert selected.metrics["last_start_days"] == 8
 
 
 def test_source_aware_closing_times_and_unknown_source_are_not_guessed(session):
@@ -306,6 +319,8 @@ def test_jockey_and_horse_combination_use_only_prior_365_days(session):
     ]:
         entry(session, race(session, track, day), horse_row, finish=finish, jockey=jockey)
     result = load_race_analysis_page(session, race_id=target.id).runners[0]
+    assert result.history[0].finish == "93 · 출전제외"
+    assert result.metrics["days_since_last"] == 365
     assert result.jockey_stats["starts"] == 2
     assert result.jockey_stats["wins"] == 1
     assert result.jockey_stats["top3_rate"] == 100

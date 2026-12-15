@@ -90,3 +90,49 @@ def test_fragment_does_not_bypass_query_validation():
     with TestClient(create_app(session_factory=unavailable_session)) as client:
         response = client.get("/analysis?history_limit=1000", headers=FRAGMENT)
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize("layout", ["desktop", "mobile"])
+def test_prediction_opens_same_runner_in_comparison_and_records(tmp_path: Path, layout: str):
+    from urllib.parse import parse_qs, urlsplit
+
+    with TestClient(create_app(seeded_session(tmp_path))) as client:
+        url = f"/analysis?layout={layout}&race_id=1&entry=1&sort_prob=win&history_limit=60"
+        response = client.get(url)
+        assert response.status_code == 200
+        page = BeautifulSoup(response.text, "html.parser")
+        assert page.html["data-layout"] == layout
+        assert len(page.select("[data-analysis-tab]")) == 6
+        assert page.select_one('[data-ap-entry="1"][data-ap-current]')
+        assert page.select_one('[data-ap-sort-header="win"][aria-sort="descending"]')
+        for selector in ['[data-ap-inline="1"]', '[data-ap-profile="1"]']:
+            links = page.select(f"{selector} [data-analysis-action]")
+            assert len(links) == 2
+            for link, tab in zip(links, ("field", "records"), strict=True):
+                dest = urlsplit(link["href"])
+                params = parse_qs(dest.query)
+                assert dest.path == "/analysis"
+                assert params["tab"] == [tab]
+                assert params["race_id"] == params["entry"] == ["1"]
+                assert params["history_limit"] == ["60"]
+                assert ("add_compare" in params) == (tab == "field")
+
+        for tab in ("field", "records", "overview", "pace", "memo"):
+            response = client.get(url + f"&tab={tab}")
+            assert response.status_code == 200
+            pane = BeautifulSoup(response.text, "html.parser")
+            visible = pane.select_one('[data-analysis-pane]:not([hidden])')
+            assert visible["data-analysis-pane"] == tab
+            assert pane.select_one("[data-analysis-prediction]") is None
+            assert pane.select_one(f'[data-analysis-tab="{tab}"][aria-current="page"]')
+
+
+def test_analysis_selection_is_not_reused_across_requests(tmp_path: Path):
+    with TestClient(create_app(seeded_session(tmp_path))) as client:
+        for sort in ("win", "place", "win"):
+            response = client.get(f"/analysis?race_id=1&sort_prob={sort}", headers=FRAGMENT)
+            assert response.status_code == 200
+            page = BeautifulSoup(response.text, "html.parser")
+            assert page.select_one("[data-analysis-prediction]")["data-ap-sort"] == sort
+        for query in ("entry=0", "entry=1&entry=2", "sort_prob=bad", "add_compare=bad"):
+            assert client.get("/analysis?race_id=1&" + query).status_code == 422

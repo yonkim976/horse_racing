@@ -1,15 +1,185 @@
-.home-dashboard-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-  grid-template-areas: "next stories" "later stories";
-  align-items: start;
-  gap: 24px;
+/* Magazine home shares its palette, silks and reading preferences with the race pages. */
+html[data-layout][data-theme] body.home-dashboard {
+  --mag-width: min(1280px, 92%);
+  min-width: 0;
+  background: var(--surface-1);
+  font-size: 16px;
+  letter-spacing: -.025em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
 }
+html[data-layout][data-theme][data-easy="1"] body.home-dashboard { font-size: 19px; }
+.home-dashboard::before { display: none; }
+.home-dashboard .page-shell, .home-dashboard .site-footer {
+  width: var(--mag-width);
+  margin: 0 auto;
+  padding-inline: 0;
+}
+.home-dashboard .page-shell { padding-block: 0 36px; overflow: visible; }
+.home-dashboard .site-footer { border-top: 1px solid var(--border); }
+.home-dashboard .site-footer-beta { color: var(--muted); }
+html[data-layout][data-theme] body.home-dashboard > .fb-launcher {
+  display: flex;
+  position: static;
+  width: fit-content;
+  margin: 0 auto 24px;
+  box-shadow: none;
+}
+.home-dashboard :is(a, button, summary):focus-visible { outline: 3px solid var(--accent-strong); outline-offset: 3px; }
+.home-dashboard :is(a, button, summary) { touch-action: manipulation; }
+.home-dashboard :is(button, summary) { cursor: pointer; }
+.home-dashboard .home-dashboard-grid svg {
+  width: 1.25em;
+  height: 1.25em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.home-dashboard-grid :is(h2, h3) { letter-spacing: -.04em; text-wrap: balance; }
+.home-dashboard-grid h2 { margin: 0; font-size: 1.6em; line-height: 1.25; }
+.home-dashboard-grid small { font-size: .88em; color: var(--muted); }
+.mag-between, .mag-rail, .mag-races, .mag-tag, .mag-actions,
+.mag-links, .mag-winner, .mag-note, .mag-all, .mag-rail strong, .mag-races a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mag-between { justify-content: space-between; }
+.mag-all:hover, .mag-winners a:hover,
+.mag-guides summary:hover strong, .mag-playlist a:hover { color: var(--accent-strong); }
+.mag-rail {
+  min-height: 76px;
+  gap: 28px;
+  border-bottom: 1px solid var(--border);
+  font-size: .95em;
+}
+.mag-rail svg { color: var(--accent-strong); }
+.mag-races a { justify-content: center; min-height: 46px; padding: 0 14px; border-radius: 10px; }
+.mag-races a:hover, .mag-races a[aria-current="true"], .mag-clock {
+  color: var(--control-selected-ink);
+  background: var(--control-selected-background);
+}
+.mag-races time { font-size: .94em; }
+.mag-all { margin-left: auto; min-height: 44px; font-size: .93em; font-weight: 600; color: var(--muted); }
+.mag-all span, .mag-winners a > span:last-child, .mag-note a span { font-size: 1.4em; }
+.mag-lead:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1.96fr) minmax(345px, 1fr);
+  gap: clamp(24px, 2.6vw, 42px);
+  margin-top: 32px;
+}
+.mag-cover {
+  position: relative;
+  display: flex;
+  align-items: center;
+  isolation: isolate;
+  min-height: clamp(370px, 31vw, 440px);
+  overflow: hidden;
+  border-radius: 18px;
+  color: white;
+  background: #092a1e;
+}
+.mag-cover img, .mag-cover::after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 68% 36%;
+  z-index: -2;
+}
+.mag-cover::after { content: ""; z-index: -1; background: linear-gradient(90deg,#031b1280,#091f1626 57%,transparent 85%); }
+.mag-recap img { object-position: 74% 45%; }
+.mag-recap::after { background: linear-gradient(90deg,#03130ed1,#0615155e 52%,transparent); }
+.mag-copy { padding: clamp(26px, 3.2vw, 52px); width: 100%; }
+.mag-tag { gap: 12px; font-size: .96em; font-weight: 620; color: #d2f8e4; }
+.mag-tag b { background: #c1f2d4; color: #133f2e; padding: 5px 11px; border-radius: 6px; }
+.mag-copy h2 {
+  font-size: clamp(1.95em, 3.3vw, 3.1em);
+  font-weight: 790;
+  letter-spacing: -.052em;
+  margin: 22px 0 14px;
+  line-height: 1.18;
+  max-width: 64%;
+  text-wrap: balance;
+  text-shadow: 0 2px 12px #052d248c;
+}
+.mag-copy p { max-width: min(60%, 370px); font-size: 1.05em; color: #eff7f3; line-height: 1.65; margin: 0; }
+.mag-copy :is(h2, p) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.mag-actions, .mag-links { gap: 10px; flex-wrap: wrap; margin-top: 26px; }
+.mag-actions a, .mag-links a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  border-radius: 11px;
+  font-size: .94em;
+  font-weight: 680;
+  padding: 0 18px;
+}
+.mag-actions a { background: #fff; color: #0b3927; }
+.mag-actions a + a { color: #fff; background: #122b258c; border: 1px solid #c6e6d884; }
+.mag-actions a:hover { color: #0b3927; background: #d3f5e0; }
+.mag-actions a:focus-visible { outline-color: white; }
+.mag-summary { display: flex; flex-direction: column; justify-content: center; padding: 8px 0; min-width: 0; }
+.mag-summary h2 { font-size: 1.82em; }
+.mag-clock { border-radius: 8px; font-size: .9em; font-weight: 680; padding: 6px 11px; }
+.mag-summary p { margin: 8px 0 0; color: var(--muted); }
+.mag-model { border-top: 1px solid var(--border); padding-top: 21px; margin: 21px 0 8px; }
+.mag-model strong { font-size: 1.12em; }
+.mag-leaders, .mag-winners { list-style: none; padding: 0; margin: 0; }
+.mag-leaders a, .mag-winners a { display: grid; align-items: center; gap: 10px; min-height: 54px; }
+.mag-leaders a { grid-template-columns: 30px 1.25fr minmax(42px, 1fr) 3.7em; }
+.mag-leaders a:hover strong { color: var(--accent-strong); text-decoration: underline; }
+.mag-leaders b { text-align: right; }
+.mag-leaders progress { appearance: none; height: 8px; width: 100%; background: var(--border); border: 0; border-radius: 4px; overflow: hidden; }
+.mag-leaders progress::-webkit-progress-bar { background: transparent; }
+.mag-leaders progress::-webkit-progress-value { background: var(--control-primary-background); border-radius: 4px; }
+.mag-leaders progress::-moz-progress-bar { background: var(--control-primary-background); border-radius: 4px; }
+.mag-summary .silk-number { box-shadow: none; width: 27px; height: 27px; border-radius: 6px; font-size: 14px; flex-shrink: 0; }
+.mag-winners { margin-top: 16px; }
+.mag-winners a { grid-template-columns: 4.5em 1fr 18px; border-top: 1px solid var(--border); }
+.mag-winner { min-height: 42px; }
+.mag-winner small { margin-left: auto; }
+.mag-links { margin-top: 20px; }
+.mag-links a { flex: 1; padding-inline: 6px; border: 1px solid var(--border); }
+.mag-links a:hover { background: var(--surface-3); }
+.mag-wait { padding-block: 20px; }
+#racing-guide, #mapilog-tv, .mag-more, .mag-note { margin-top: 30px; }
+.mag-guides { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 22px; margin-top: 12px; }
+.mag-guides summary { display: grid; grid-template-columns: 35% 1fr; align-items: center; gap: 16px; list-style: none; }
+.mag-guides summary::-webkit-details-marker { display: none; }
+.mag-guides strong { display: block; margin-top: 5px; line-height: 1.4; font-size: clamp(1.05em, 1.4vw, 1.32em); text-wrap: balance; }
+.mag-guides small, .mag-note h2, .mag-lesson a { color: var(--accent-strong); font-weight: 700; }
+.mag-thumb { position: relative; aspect-ratio: 1.18; overflow: hidden; border-radius: 12px; }
+.mag-thumb img { position: absolute; height: 100%; width: 216%; max-width: none; right: 0; object-fit: cover; object-position: right center; }
+.mag-guides details:last-child img { width: 204%; right: -2%; }
+.mag-lesson, .mag-note { border-radius: 14px; background: var(--surface-3); padding: 18px 22px; }
+.mag-lesson { margin-top: 14px; }
+.mag-lesson p { margin: 8px 0; line-height: 1.7; }
+.mag-lesson a { display: inline-flex; min-height: 44px; align-items: center; margin-right: 12px; }
+.mag-note { gap: 16px; }
+.mag-note > svg { color: var(--accent-strong); }
+.mag-note div { flex: 1; }
+.mag-note h2 { font-size: .9em; }
+.mag-note div > a { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 700; font-size: 1.1em; }
+.mag-note a:hover, .mag-lesson a:hover { text-decoration: underline; }
+.mag-playlist { display: grid; grid-template-columns: 1fr 1fr; column-gap: 26px; margin-top: 14px; }
+.mag-playlist a { display: flex; align-items: center; gap: 12px; min-height: 54px; border-top: 1px solid var(--border); }
+.mag-playlist small { min-width: 6em; }
+.mag-playlist svg { color: var(--accent-strong); }
+.mag-more { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.home-stories { grid-row: span 2; }
+.home-recent:only-child { grid-column: 1 / -1; }
+.home-entry-schedule { margin-top: 20px; }
+.home-entry-schedule a { font-weight: 680; color: var(--accent-strong); }
 
-.home-next { grid-area: next; }
-.home-later { grid-area: later; }
-.home-stories { grid-area: stories; }
-
+/* Additional race listings and published picks. */
 .home-section-head {
   display: flex;
   align-items: baseline;
@@ -34,43 +204,24 @@
 .home-section-head a { color: var(--accent-strong); }
 .home-section-head time { color: var(--muted); }
 
-.home-feature {
-  padding: 21px 24px 24px;
-  border: 1px solid var(--accent-line);
-  border-radius: 18px;
-  background: linear-gradient(130deg, var(--surface-1) 26%, var(--accent-soft));
-}
 
-.home-feature-status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 650;
-}
-
-.home-feature-status > span:first-child {
+.home-article-stage {
   padding: 3px 9px;
   border-radius: 999px;
   background: var(--accent-soft);
   color: var(--accent-strong);
 }
 
-.home-feature h2 {
-  margin: 10px 0 0;
-  color: var(--ink-strong);
-  font-size: 38px;
-  line-height: 1.15;
-  letter-spacing: -.05em;
+.home-article-stage[data-stage="planned"] {
+  background: var(--gold-soft);
+  color: color-mix(in srgb, var(--gold) 68%, var(--ink-strong));
 }
 
-.home-feature-meta {
-  margin: 6px 0 0;
+.home-article-stage[data-stage="pending"] {
+  background: var(--surface-3);
   color: var(--muted);
-  font-size: 14px;
-  font-weight: 650;
 }
+
 
 .home-feature-actions {
   display: flex;
@@ -120,6 +271,7 @@
 .home-story-list { display: grid; gap: 8px; }
 
 .home-story,
+.home-recent-card,
 .home-race-panel,
 .home-empty {
   border: 1px solid var(--border);
@@ -127,10 +279,8 @@
   background: var(--surface-1);
 }
 
-.home-story {
-  display: block;
-  padding: 13px 16px;
-}
+.home-story { display: block; padding: 13px 16px; }
+.home-recent-card { padding: 16px; }
 
 .home-story-meta {
   display: flex;
@@ -142,14 +292,45 @@
 }
 
 .home-story-meta strong { color: var(--accent-strong); }
+.home-story-meta .home-article-stage {
+  margin-inline-start: auto;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 650;
+}
 
-.home-story h3 {
+.home-story h3,
+.home-recent-card h3 {
   margin: 5px 0 0;
   color: var(--ink-strong);
   font-size: 16px;
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
+
+.home-recent-card h3 { font-size: 20px; }
+
+.home-recent-winners {
+  display: grid;
+  gap: 5px;
+  padding: 0;
+  margin: 10px 0 0;
+  list-style: none;
+}
+
+.home-recent-winners li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.home-recent-winners strong { color: var(--ink); }
+.home-recent-time { font-variant-numeric: tabular-nums; }
+.home-recent-winners .silk-number { width: 22px; height: 22px; box-shadow: none; }
+.home-recent-card .home-feature-actions { margin-top: 12px; }
 
 .home-story p {
   display: -webkit-box;
@@ -221,6 +402,22 @@
   white-space: nowrap;
 }
 
+.home-entry-schedule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  padding: 11px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-1);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.home-entry-schedule strong { color: var(--ink); font-size: 14px; }
+.home-entry-schedule time { color: var(--accent-strong); font-weight: 650; }
+
 .home-race-more,
 .home-race-more[open] .home-race-list { border-top: 1px solid var(--border); }
 
@@ -259,13 +456,75 @@
   font-size: 14px;
 }
 
-[data-layout="mobile"] .home-dashboard-grid {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "next" "stories" "later";
-  gap: 22px;
-  margin-inline: 14px;
-}
 
-[data-layout="mobile"] .home-feature { padding: 16px 16px 18px; }
-[data-layout="mobile"] .home-feature h2 { font-size: 32px; }
-[data-layout="mobile"] .home-section-head :is(h1, h2) { font-size: 18px; }
+@media (max-width: 1160px) {
+  html[data-layout][data-theme] body.home-dashboard { --mag-width: 94%; }
+  .mag-rail { gap: 12px; }
+  .mag-races { gap: 3px; }
+  .mag-races a { padding: 0 8px; font-size: .93em; }
+  .mag-guides, .mag-guides summary { gap: 12px; }
+  .mag-copy h2 { max-width: 74%; }
+  .mag-copy p { max-width: 66%; }
+}
+@media (max-width: 970px) {
+  html:has(.home-dashboard) { scroll-padding-block: 16px 85px; }
+  html[data-layout][data-theme] body.home-dashboard { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
+  .mag-rail { min-height: 58px; flex-wrap: wrap; font-size: .9em; gap: 0 12px; }
+  .mag-races { order: 4; display: grid; grid-template-columns: repeat(5, 1fr); width: 100%; padding-bottom: 8px; }
+  .mag-races a { flex-direction: column; gap: 0; padding: 5px 0; font-size: 1em; }
+  .mag-lead:not([hidden]) { grid-template-columns: minmax(0, 1fr); margin-top: 18px; gap: 22px; }
+  .mag-cover { min-height: 360px; }
+  .mag-copy h2 { font-size: 2.35em; max-width: 65%; }
+  .mag-copy p { max-width: 55%; }
+  .mag-summary { padding: 0; }
+  .mag-leaders a, .mag-winners a { min-height: 46px; }
+  .mag-guides { grid-template-columns: 100%; gap: 16px; }
+  .mag-guides summary { grid-template-columns: 116px 1fr; }
+  .mag-playlist, .mag-more { grid-template-columns: 100%; }
+}
+@media (max-width: 620px) {
+  html[data-layout][data-theme] body.home-dashboard { --mag-width: calc(100% - 32px); }
+  .mag-rail { font-size: .86em; gap: 0 8px; min-height: 50px; }
+  .mag-rail strong { gap: 5px; }
+  .mag-races { gap: 2px; }
+  .mag-races a { font-size: .96em; }
+  .mag-lead:not([hidden]) { margin-top: 16px; gap: 20px; }
+  .mag-cover { align-items: end; min-height: clamp(318px, 86vw, 414px); border-radius: 14px; }
+  .mag-cover img { object-position: 73% 42%; }
+  .mag-cover::after { background: linear-gradient(0deg,#021e16f5,#05251dd9 22%,#06251b05 72%),linear-gradient(90deg,#04191190,transparent 94%); }
+  .mag-copy { padding: 20px; }
+  .mag-copy h2 { max-width: 100%; font-size: clamp(1.62em, 7.75vw, 2.25em); margin: 14px 0 0; }
+  .mag-cover .mag-copy p { display: none; }
+  .mag-actions { margin-top: 16px; gap: 8px; }
+  .mag-actions a { padding: 0 12px; font-size: .87em; gap: 5px; }
+  .mag-tag { font-size: .85em; gap: 8px; color: white; }
+  .mag-summary h2 { font-size: 1.4em; }
+  .mag-summary p { font-size: .91em; margin-top: 4px; }
+  .mag-model { padding-top: 14px; margin: 12px 0 4px; }
+  .mag-leaders a { gap: 6px; }
+  .mag-links { margin-top: 10px; }
+  .mag-winners a { gap: 4px; grid-template-columns: 4em 1fr 14px; }
+  .mag-winner { gap: 6px; }
+  #racing-guide, #mapilog-tv, .mag-more, .mag-note { margin-top: 22px; }
+  .mag-between h2 { font-size: 1.3em; }
+  .mag-guides { margin-top: 6px; }
+  .mag-guides summary { grid-template-columns: 29% 1fr; }
+  .mag-thumb { aspect-ratio: 1.04; }
+  .mag-note { padding: 14px; gap: 10px; }
+  .mag-note div > a { font-size: 1em; }
+  .mag-playlist a { gap: 8px; font-size: .92em; }
+  .mag-playlist small { min-width: 5.8em; }
+  .mag-playlist strong { padding-block: 8px; }
+  .mag-more .home-section-head h2 { font-size: 18px; }
+}
+@media (max-width: 370px) {
+  html[data-layout][data-theme] body.home-dashboard { --mag-width: calc(100% - 20px); }
+  .mag-rail { font-size: .8em; }
+  .mag-copy { padding: 15px; }
+  .mag-actions a { padding-inline: 8px; }
+  .mag-winner { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:has(.home-dashboard) { scroll-behavior: auto; }
+  body.home-dashboard { transition: none; }
+}

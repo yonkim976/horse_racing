@@ -3,91 +3,108 @@
 
 {% block title %}{{ page.date_label }} {{ page.course_name }} 주행심사 {{ page.race_number }}R 결과·구간기록 · 마필로그 Mapilog{% endblock %}
 {% block meta_description %}{{ page.date_label }} {{ page.course_name }} 주행심사 결과와 구간기록을 확인합니다.{% endblock %}
+{% block body_class %}race-v2 trial-v2{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', path='/css/race-v2.css') }}?v=8">
+<script src="{{ url_for('static', path='/js/race-video.js') }}?v=1" defer></script>
+{% endblock %}
 
 {% block content %}
-<section class="page-intro compact-intro">
-  <nav class="crumb-nav" aria-label="주행심사 이동">
-    <a class="back-link" href="/schedule?{{ page.back_query }}">← 통합 달력</a>
-    {% if page.prev_trial_id %}<a class="chip-link trial-chip" href="/running-trials/{{ page.prev_trial_id }}">이전 심사</a>{% else %}<span class="chip-link disabled">이전 심사</span>{% endif %}
-    {% if page.next_trial_id %}<a class="chip-link trial-chip" href="/running-trials/{{ page.next_trial_id }}">다음 심사</a>{% else %}<span class="chip-link disabled">다음 심사</span>{% endif %}
-  </nav>
-</section>
-
-<section class="panel race-detail-hero trial-detail-hero">
-  <div class="race-hero">
-    <div class="race-badge trial-badge">
-      <span>{{ page.course_name }}</span>
-      <strong>{{ page.race_number }}R</strong>
-    </div>
-    <div class="race-hero-copy">
-      <div class="race-title-row">
-        <div>
-          <p>{{ page.date_label }} · {{ page.trial_round }}</p>
-          <h1 class="race-page-title">주행심사 결과</h1>
-        </div>
-        <div class="race-hero-actions">
-          <div class="trial-title-badges">
-            <span class="event-type trial">주행심사</span>
-            <span class="model-scope-badge">예측 대상 아님 · 과거 변수로만 사용</span>
-          </div>
-          {% if page.video_url %}<a class="race-video-button" href="{{ page.video_url }}" target="_blank" rel="noopener noreferrer" data-race-video aria-label="{{ page.course_name }} {{ page.race_number }}경주 주행심사 영상 · 새 창" title="KRA 공식 주행심사 영상 · 영상 공개 후 시청할 수 있습니다">
-            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M 8 5 L 19 12 L 8 19 Z" fill="currentColor"/></svg>
-            주행심사 영상 <span aria-hidden="true">↗</span>
-          </a>{% endif %}
-        </div>
-      </div>
-      <div class="race-meta">
-        <span>{{ page.distance }}</span><span>{{ page.weather_track }}</span>
-        <span>참가 {{ page.entries | length }}두</span><span>합격 {{ page.pass_count }}두</span>
-      </div>
-      <nav class="page-toc" aria-label="이 주행심사 목차">
-        <a href="#trial-result">심사 결과</a><a href="#trial-sections">구간기록</a><a href="#trial-reasons">검사 사유</a>
-      </nav>
-    </div>
+{% set from_all = request.query_params.get('from_meet') == 'all' %}
+{% set detail_query = '?from_meet=all' if from_all else '' %}
+<nav class="race-v2-path" aria-label="주행심사 이동">
+  <a class="race-v2-back" href="/schedule?{% if from_all %}date={{ page.date_iso }}&amp;trial_id={{ page.id }}{% else %}{{ page.back_query }}{% endif %}"><span aria-hidden="true">←</span> 일정으로</a>
+  <div class="race-v2-neighbors">
+    {% if page.prev_trial_id %}<a href="/running-trials/{{ page.prev_trial_id }}{{ detail_query }}">이전 심사</a>{% else %}<span aria-disabled="true">이전 심사</span>{% endif %}
+    {% if page.next_trial_id %}<a href="/running-trials/{{ page.next_trial_id }}{{ detail_query }}">다음 심사</a>{% else %}<span aria-disabled="true">다음 심사</span>{% endif %}
   </div>
-</section>
+</nav>
+
+<header class="race-v2-event">
+  <div>
+    <div class="race-v2-event-line">
+      <time datetime="{{ page.date_iso }}">{{ page.date_label }}</time>
+      <span>{{ page.course_name }} {{ page.race_number }}R</span>
+      <span>{{ page.trial_round }}</span>
+    </div>
+    <h1>주행심사 결과</h1>
+    <ul class="race-v2-facts" aria-label="주행심사 조건">
+      <li>{{ page.distance }}</li>
+      <li>{{ page.weather_track }}</li>
+      <li>참가 {{ page.entries | length }}두</li>
+    </ul>
+    <p class="race-v2-event-note">주행심사 결과는 정식 경주 전적에 포함되지 않으며, 경주 예측에는 과거 기록으로만 쓰입니다.</p>
+  </div>
+  {% if page.video_url %}
+  <div class="race-v2-actions">
+    <a class="race-v2-action race-v2-primary" href="{{ page.video_url }}" target="_blank" rel="noopener noreferrer" data-race-video aria-label="{{ page.course_name }} {{ page.race_number }}경주 주행심사 영상, 새 창" title="한국마사회 주행심사 영상 열기">
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7Z" fill="currentColor"/></svg>
+      주행심사 영상 <span aria-hidden="true">↗</span>
+    </a>
+  </div>
+  {% endif %}
+</header>
+
+<nav class="race-v2-trial-nav" aria-label="이 주행심사 목차">
+  <a href="#trial-result">심사 결과</a>
+  {% if page.entries %}
+    <a href="#trial-sections">구간기록</a>
+    <a href="#trial-reasons">검사 사유</a>
+  {% endif %}
+</nav>
 
 <section id="trial-result" class="panel">
   <div class="panel-heading entries-heading">
-    <div><p class="panel-kicker trial-kicker">QUALIFYING RESULT</p><h2>참가마 및 판정</h2></div>
-    <span>합격 {{ page.pass_count }} · 불합격 {{ page.fail_count }}</span>
+    <h2>참가마 및 판정</h2>
+    <span>합격 {{ page.pass_count }}두 · 불합격 {{ page.fail_count }}두{% for label, count in page.other_counts.items() %} · {{ label }} {{ count }}두{% endfor %}</span>
   </div>
-  <div class="table-scroll">
-    <table class="entry-table trial-result-table" data-sortable>
-      <thead><tr><th>순위</th><th>마번 / 마명</th><th>판정</th><th>기수</th><th>조교사</th><th>부담중량</th><th>마체중</th><th>기록</th><th>착차</th></tr></thead>
+  {% if page.entries %}
+  {% if page.has_rank_codes %}
+  <p class="race-v2-event-note trial-code-note">‘위’가 없는 순위 숫자는 마사회 코드입니다. 판정과 착차를 함께 확인하세요.</p>
+  {% endif %}
+  <p class="race-v2-scroll-note">표를 좌우로 밀면 전체 항목을 볼 수 있습니다.</p>
+  <div class="table-scroll" role="region" aria-label="참가마 및 판정 표" tabindex="0">
+    <table class="entry-table trial-result-table race-v2-identity-table" data-sortable>
+      <thead><tr><th class="race-v2-rank">순위</th><th class="race-v2-horse">마번 / 마명</th><th>판정</th><th>기록</th><th>기수</th><th>조교사</th><th>부담중량</th><th>마체중</th><th>착차</th></tr></thead>
       <tbody>
         {% for row in page.entries %}
         <tr class="{{ row.row_class }}">
-          <td><strong class="placing">{{ row.finish_position }}</strong></td>
-          <td><div class="horse-cell">{{ silk(row.horse_number) }}<span>{% if row.horse_id %}<a class="entity-link" href="/horses/{{ row.horse_id }}"><strong>{{ row.horse_name }}</strong></a>{% else %}<strong>{{ row.horse_name }}</strong>{% endif %}<small>{{ row.horse_meta }}</small></span></div></td>
+          <td class="race-v2-rank"><strong class="placing">{{ row.finish_position }}</strong></td>
+          <td class="race-v2-horse"><div class="horse-cell">{{ silk(row.horse_number) }}<span>{% if row.horse_id %}<a class="entity-link" href="/horses/{{ row.horse_id }}"><strong>{{ row.horse_name }}</strong></a>{% else %}<strong>{{ row.horse_name }}</strong>{% endif %}<small>{{ row.horse_meta }}</small></span></div></td>
           <td><span class="trial-judgement {{ row.judgement_class }}">{{ row.judgement }}</span></td>
+          <td class="numeric result-time">{{ row.finish_time }}</td>
           <td>{% if row.jockey_id %}<a class="entity-link" href="/jockeys/{{ row.jockey_id }}">{{ row.jockey_name }}</a>{% else %}{{ row.jockey_name }}{% endif %}</td>
           <td>{% if row.trainer_id %}<a class="entity-link" href="/trainers/{{ row.trainer_id }}">{{ row.trainer_name }}</a>{% else %}{{ row.trainer_name }}{% endif %}</td>
-          <td class="numeric">{{ row.carried_weight }}</td><td class="numeric">{{ row.body_weight }}</td><td class="numeric result-time">{{ row.finish_time }}</td><td>{{ row.margin }}</td>
+          <td class="numeric">{{ row.carried_weight }}</td><td class="numeric">{{ row.body_weight }}</td><td>{{ row.margin }}</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
+  {% else %}
+  <div class="empty-state compact"><p>공개된 주행심사 자료가 없습니다.</p></div>
+  {% endif %}
 </section>
 
+{% if page.entries %}
 <section id="trial-sections" class="panel">
-  <div class="panel-heading"><div><p class="panel-kicker trial-kicker">SECTION TIMES</p><h2>구간기록 · 전개</h2></div><span>S1F · G3F · G1F</span></div>
-  <div class="table-scroll">
-    <table class="entry-table trial-section-table">
-      <thead><tr><th>마번</th><th>마명</th><th>S1F</th><th>G3F</th><th>G1F</th><th>통과순위</th></tr></thead>
-      <tbody>{% for row in page.entries %}<tr><td>{{ silk(row.horse_number) }}</td><td>{% if row.horse_id %}<a class="entity-link" href="/horses/{{ row.horse_id }}">{{ row.horse_name }}</a>{% else %}{{ row.horse_name }}{% endif %}</td><td class="numeric result-time">{{ row.s1f }}</td><td class="numeric result-time">{{ row.g3f }}</td><td class="numeric result-time">{{ row.g1f }}</td><td>{{ row.passing_order }}</td></tr>{% endfor %}</tbody>
+  <div class="panel-heading"><h2>구간기록 · 전개</h2><span>S1F · G3F · G1F</span></div>
+  <div class="table-scroll" role="region" aria-label="주행심사 구간기록 표" tabindex="0">
+    <table class="entry-table trial-section-table race-v2-identity-table">
+      <thead><tr><th class="race-v2-rank">마번</th><th class="race-v2-horse">마명</th><th>S1F</th><th>G3F</th><th>G1F</th><th>통과순위</th></tr></thead>
+      <tbody>{% for row in page.entries %}<tr><td class="race-v2-rank">{{ silk(row.horse_number) }}</td><td class="race-v2-horse">{% if row.horse_id %}<a class="entity-link" href="/horses/{{ row.horse_id }}">{{ row.horse_name }}</a>{% else %}{{ row.horse_name }}{% endif %}</td><td class="numeric result-time">{{ row.s1f }}</td><td class="numeric result-time">{{ row.g3f }}</td><td class="numeric result-time">{{ row.g1f }}</td><td>{{ row.passing_order }}</td></tr>{% endfor %}</tbody>
     </table>
   </div>
 </section>
 
 <section id="trial-reasons" class="panel">
-  <div class="panel-heading"><div><p class="panel-kicker trial-kicker">EXAMINATION</p><h2>검사 사유와 불합격 사유</h2></div></div>
+  <div class="panel-heading"><h2>검사 사유와 불합격 사유</h2></div>
   <div class="trial-reason-grid">
     {% for row in page.entries %}
     <article><div>{{ silk(row.horse_number) }}<strong>{{ row.horse_name }}</strong><span class="trial-judgement {{ row.judgement_class }}">{{ row.judgement }}</span></div><dl><dt>검사 사유</dt><dd>{{ row.inspection_reason }}</dd><dt>불합격 사유</dt><dd>{{ row.failure_reason }}</dd></dl></article>
     {% endfor %}
   </div>
 </section>
-<script src="{{ url_for('static', path='/js/race-video.js') }}?v=1" defer></script>
+{% endif %}
 {% endblock %}

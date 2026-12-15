@@ -1,39 +1,25 @@
+{% from "_schedule_nav.html" import filters, empty %}
 {% set by_time = dashboard.race_groups and dashboard.race_groups[0].kind == 'schedule' %}
 {% set timeline = dashboard.race_groups[0].races if by_time else [] %}
-<nav class="mobile-day-chrome" aria-label="경주일과 경마장" data-mobile-chrome>
-  <div class="mobile-filter-row" data-chrome-filters>
-    <div class="mobile-weekend-bar" aria-label="경주일">
-      {% for day in dashboard.weekend_days %}
-        <a href="{{ day.href }}" class="{% if day.selected %}active{% endif %}" aria-label="{{ day.month_day }} {{ day.weekday }}" {% if day.selected %}aria-current="page"{% endif %}>
-          <strong>{{ day.month_day|replace("월 ", ".")|replace("일", "") }}</strong>
-          <span>{{ day.weekday[:1] }}</span>
-        </a>
-      {% endfor %}
-    </div>
-    {% if dashboard.day_meets %}
-    <div class="mobile-meet-bar" aria-label="경마장">
-      {% for meet in dashboard.day_meets %}
-      <a href="{{ meet.href }}" class="{% if meet.selected %}active{% endif %}" {% if meet.selected %}aria-current="page"{% endif %}>{{ meet.label }}</a>
-      {% endfor %}
-    </div>
-    {% endif %}
-  </div>
+<div class="mobile-day-chrome" role="region" aria-label="경주일과 경마장" data-mobile-chrome>
+  {{ filters(dashboard, request.url.path, mobile=true) }}
   {% include "_race_follow.html" %}
   {% if by_time and timeline|length > 1 %}
   <nav class="mobile-round-jump" aria-label="시간순 경주">
     {% for race in timeline %}
-    <a href="#round-{{ race.id }}" class="{% if race.is_current %}is-next active{% endif %}" {% if race.is_current %}aria-current="true"{% endif %}>
+    {% set selected = race.id == dashboard.selected_race.id if dashboard.selected_race else false %}
+    <a href="#round-{{ race.id }}" data-round-id="round-{{ race.id }}" class="{% if race.is_current %}is-next {% endif %}{% if selected %}active{% endif %}" {% if selected %}aria-current="true"{% endif %}>
       <strong>{{ race.course_name }} {{ race.race_number }}R</strong>
-      <span>{% if race.status == 'completed' %}<span class="ma-finished-label">종료 · </span>{% elif race.is_current %}<span class="ma-next-label">예정 · </span>{% endif %}<span data-race-follow-clock>{{ race.start_time }}</span></span>
+      <span><span data-race-follow-state{% if race.status == 'completed' %} class="ma-finished-label"{% elif race.status == 'scheduled' and not race.awaiting_result %} class="ma-next-label"{% endif %}>{{ '결과 대기' if race.awaiting_result else race.status_label }} · </span><span data-race-follow-clock>{{ race.start_time }}</span></span>
     </a>
     {% endfor %}
   </nav>
   {% endif %}
-</nav>
+</div>
 
 <section class="mobile-race-card" aria-label="선택일 경주 목록">
+  {% if dashboard.selection_notice %}<p class="schedule-selection-notice" role="status">{{ dashboard.selection_notice }}</p>{% endif %}
   {% if dashboard.races %}
-    {% include "mobile/_prediction_guide.html" %}
     {% for group in dashboard.race_groups %}
       {% set meet_name = group.course_name or group.races[0].course_name %}
       <section class="mobile-meet-block">
@@ -51,55 +37,68 @@
         {% endif %}
         {% endif %}
         {% for race in group.races %}
-        <section class="mobile-round{% if race.is_current %} is-current{% endif %}{% if race.stakes_grade %} is-stakes{% endif %}" id="round-{{ race.id }}">
-          <a class="mobile-round-head" href="{{ race.analysis_href }}" aria-label="{{ race.course_name }} {{ race.race_number }}R 경주 분석 열기">
+        <section class="mobile-round{% if race.is_current %} is-current{% endif %}{% if race.stakes_grade %} is-stakes{% endif %}" id="round-{{ race.id }}" data-rendered-state="{{ race.status }}"{% if dashboard.selected_race and race.id == dashboard.selected_race.id and not race.is_current %} data-schedule-selected{% endif %}>
+          {% set finished = race.status == 'completed' %}
+          {% set race_label = race.course_name ~ ' ' ~ race.race_number ~ 'R' %}
+          <a class="mobile-round-head" href="{{ race.detail_href }}{% if finished %}{{ '&' if '?' in race.detail_href else '?' }}view=full{% endif %}"
+             data-race-label="{{ race_label }}" aria-label="{{ race_label }} 경주 {{ '결과' if finished else '분석' }} 열기"
+             aria-describedby="race-status-{{ race.id }} race-clock-{{ race.id }}">
             <span class="mobile-round-title">
               <strong class="mobile-race-no">{{ race.course_name }}</strong>
               <span class="mobile-round-race">{{ race.race_number }}R</span>
-              {% if race.status == 'completed' %}<span class="mobile-complete-tag">종료</span>{% elif race.awaiting_result %}<span class="mobile-awaiting-tag">결과 대기</span>{% elif race.is_current %}<span class="mobile-live-tag">예정</span>{% endif %}
-              {% if race.stakes_grade %}<span class="mobile-stakes-tag">{{ race.stakes_grade }} 대상경주</span>{% endif %}
-              <span class="mobile-round-field">{{ race.runner_count }}두</span>
-              <span class="mobile-round-analysis" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M4 12h16M14 6l6 6-6 6"/>
-                </svg>
+              <span data-race-follow-state id="race-status-{{ race.id }}" class="{{ 'mobile-complete-tag' if finished else 'mobile-awaiting-tag' if race.awaiting_result else 'schedule-cancelled' if race.status == 'cancelled' else 'mobile-live-tag' }}">{{ '경주 취소' if race.status == 'cancelled' else '결과 대기' if race.awaiting_result else race.status_label }}</span>
+              <span class="schedule-mobile-clock" id="race-clock-{{ race.id }}">
+                <strong data-race-follow-clock>{{ race.start_time }}</strong>
+                <small>{{ '출발 시각' if race.start_time == '미정' else '출발' }}</small>
               </span>
             </span>
             <span class="mobile-round-sub">
-              <span class="mobile-round-meta"><span data-race-follow-clock>{{ race.start_time }}</span> · {{ race.race_label }} · {{ race.distance }}</span>
-              {% if race.prediction_state %}<span class="mobile-field-state" data-state="{{ race.prediction_state }}">{{ race.prediction_state }}</span>{% endif %}
+              <span class="mobile-round-meta">{{ race.race_label }} · {{ race.distance }}{% if race.status != 'cancelled' %} · <span class="mobile-round-field">{{ race.runner_count }}두</span>{% endif %}</span>
+              {% if race.stakes_grade %}<span class="mobile-stakes-tag">{{ race.stakes_grade }} 대상경주</span>{% endif %}
+              {% if race.status != 'cancelled' and race.prediction_state %}<span class="mobile-field-state" data-state="{{ race.prediction_state }}">{{ race.prediction_state }}</span>{% endif %}
+              <span class="schedule-mobile-detail" aria-hidden="true">{{ '결과' if finished else '상세' }} <span>›</span></span>
             </span>
           </a>
+          {% if race.status != 'cancelled' %}
+          {% if race.posters %}
+          <div class="schedule-mobile-posters-head">
+            <span>출전마</span>
+            {% if race.status == 'completed' %}<span>착순 · 기록</span>{% endif %}
+            <span>입상 확률 <small>3위 이내</small></span>
+          </div>
+          {% endif %}
           <div class="mobile-poster-row">
             {% for horse in race.posters %}
-            {% if not race.prediction_state or race.prediction_count < race.runner_count or horse.is_candidate %}
-            <a class="mobile-poster{% if horse.scratched %} is-scratched{% endif %}" href="/races/{{ race.id }}#entry-{{ horse.entry_id }}">
+            {% if not race.prediction_state or race.prediction_count < race.runner_count or horse.is_candidate or (race.status == 'completed' and 1 <= horse.finish_sort <= 3) %}
+            <a class="mobile-poster{% if horse.scratched %} is-scratched{% endif %}" href="{{ race.detail_href }}#entry-{{ horse.entry_id }}">
               <span class="mobile-poster-cap silk-{{ horse.number }}">
                 <span class="mobile-poster-num">{{ horse.number }}</span>
               </span>
               <span class="mobile-poster-top">
                 <strong>{{ horse.name }}</strong>
+                <small>{{ horse.jockey }}{% if horse.form and horse.form != '—' %} · {% if horse.form.startswith('심 ') %}심사 {{ horse.form[2:] }}{% else %}최근 {{ horse.form }}{% endif %}{% endif %}</small>
               </span>
-              {% if race.status == 'completed' and horse.result_label != '—' %}
+              {% if race.status == 'completed' %}
               <span class="mobile-poster-odds mobile-poster-result">
                 <span class="mobile-poster-pct">{{ horse.result_label }}</span>
                 <span class="mobile-poster-role">{{ horse.result_time }}</span>
               </span>
+              <span class="mobile-poster-odds schedule-mobile-probability" aria-label="{{ '예측 ' ~ horse.win_pct if horse.win_pct is not none else '입상 확률 미제공' }}">
+                <span class="mobile-poster-pct" title="3위 안 입상 확률">{{ horse.win_pct if horse.win_pct is not none else '—' }}</span>
+                {% if horse.win_label %}<span class="mobile-poster-role">{{ '관심마' if horse.win_label == '입상후보' else horse.win_label }}</span>{% endif %}
+              </span>
               {% else %}
               <span class="mobile-poster-odds" data-role="{{ '관심마' if horse.win_label == '입상후보' else horse.win_label or '예측없음' }}">
                 <span class="mobile-poster-pct" title="3위 안 입상 확률">{{ horse.win_pct if horse.win_pct is not none else '—' }}</span>
-                <span class="mobile-poster-role">{{ '관심마' if horse.win_label == '입상후보' else horse.win_label or '예측없음' }}</span>
+                {% if horse.scratched %}<span class="mobile-poster-role">출전 취소</span>
+                {% elif horse.win_label %}<span class="mobile-poster-role">{{ '관심마' if horse.win_label == '입상후보' else horse.win_label }}</span>{% endif %}
               </span>
               {% endif %}
-              <span class="mobile-poster-meta">{{ horse.jockey }}</span>
-              {% if horse.form and horse.form != '—' %}
-              <span class="mobile-poster-meta">{% if horse.form.startswith('심 ') %}심사 {{ horse.form[2:] }}{% else %}최근 {{ horse.form }}{% endif %}</span>
-              {% endif %}
-              {% if race.status == 'completed' and horse.win_pct %}<span class="mobile-poster-meta">예측 {{ horse.win_pct }}{% if horse.win_label %} · {{ '관심마' if horse.win_label == '입상후보' else horse.win_label }}{% endif %}</span>{% endif %}
             </a>
             {% endif %}
             {% endfor %}
           </div>
+          {% endif %}
         </section>
         {% endfor %}
       </section>
@@ -107,25 +106,23 @@
   {% endif %}
 
   {% if dashboard.trials %}
-    <p class="mobile-section-label">주행심사 · 예측 대상 제외</p>
+    <h2 class="mobile-section-label">주행심사 <small>예측 대상 제외</small></h2>
     <ul class="mobile-race-list">
       {% for trial in dashboard.trials %}
-        <li>
-          <div class="mobile-trial-summary">
-            <span class="mobile-race-no">{{ trial.race_number }}R</span>
-            <span class="mobile-race-time">{{ trial.trial_round }}</span>
-            <span class="mobile-race-label">{{ trial.course_name }} · {{ trial.distance }}</span>
-            <span class="mobile-race-field">{{ trial.entry_count }}두</span>
-          </div>
+        <li id="trial-{{ trial.id }}"{% if dashboard.selected_trial_id == trial.id %} data-schedule-selected{% endif %}>
+          <a class="mobile-trial-summary" href="{{ trial.detail_href }}"{% if dashboard.selected_trial_id == trial.id %} aria-current="true"{% endif %}>
+            <strong>{{ trial.course_name }} {{ trial.race_number }}R</strong>
+            <span>{{ trial.trial_round }} · {{ trial.distance }} · {{ trial.entry_count }}두</span>
+            <span>합격 {{ trial.pass_count }} · 불합격 {{ trial.fail_count }}{% for label, count in trial.other_counts.items() %} · {{ label }}&nbsp;{{ count }}{% endfor %}</span>
+            <span class="schedule-mobile-detail">심사 상세 <span aria-hidden="true">›</span></span>
+          </a>
         </li>
       {% endfor %}
     </ul>
   {% endif %}
 
   {% if not dashboard.races and not dashboard.trials %}
-    <div class="mobile-empty">
-      <strong>표시할 경주나 주행심사가 없습니다.</strong>
-      <p>다른 날짜나 경마장을 선택해 주세요.</p>
-    </div>
+    {{ empty(dashboard, request.url.path) }}
   {% endif %}
 </section>
+{% if dashboard.races %}{% include "mobile/_prediction_guide.html" %}{% endif %}

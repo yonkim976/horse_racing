@@ -155,7 +155,7 @@ def test_section_day_is_stored_ignores_special_finish_codes(tmp_path: Path) -> N
         session.add(racecourse)
         race = Race(
             racecourse=racecourse,
-            race_date_local=date(2026, 1, 2),
+            race_date_local=date(2016, 12, 31),
             race_number=1,
             distance_m=1200,
             status="completed",
@@ -181,7 +181,10 @@ def test_section_day_is_stored_ignores_special_finish_codes(tmp_path: Path) -> N
                 )
         session.commit()
 
-        assert section_day_is_stored(session, race_date=date(2026, 1, 2), meet=1)
+        assert section_day_is_stored(session, race_date=date(2016, 12, 31), meet=1)
+        race.race_date_local = date(2026, 1, 2)
+        session.commit()
+        assert not section_day_is_stored(session, race_date=date(2026, 1, 2), meet=1)
 
 
 def test_section_day_is_stored_true_when_all_races_cancelled(tmp_path: Path) -> None:
@@ -252,14 +255,7 @@ def test_ingest_race_sections_links_entries_and_is_idempotent(tmp_path: Path) ->
         )
 
         assert first.records_fetched == 2
-        assert first.records_written == 6
-        assert second.records_written == 6
-        assert session.scalar(select(func.count()).select_from(RaceSectionResult)) == 6
-        assert section_day_is_stored(session, race_date=date(2026, 8, 22), meet=1)
-
-        s1f = session.scalar(
-            select(RaceSectionResult).where(RaceSectionResult.section_code == "S1F")
-        )
-        assert s1f is not None
-        assert s1f.elapsed_time_ms == 12_300
-        assert s1f.position == 2
+        assert first.records_written == 0
+        assert second.records_written == 0
+        assert session.scalar(select(func.count()).select_from(RaceSectionResult)) == 0
+        assert not section_day_is_stored(session, race_date=date(2026, 8, 22), meet=1)

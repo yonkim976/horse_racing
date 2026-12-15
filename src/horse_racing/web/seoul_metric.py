@@ -82,10 +82,26 @@ def span(points, start, end):
     return "M " + " L ".join(f"{x:.2f} {y:.2f}" for x, y in coords)
 
 
-# Leave the inner 1C-2C turn along its end tangent (-41, -17) so the transfer
-# has no corner; both cross the open rail end at x > 595.
-INNER_EXIT = " C 613.4 174.8 606 178 590 178"
-OUTER_EXIT = " C 613.4 174.8 606 151 590 151"
+_OUTER_LEFT = "M 213 151 C 127 151 74 211 74 285 C 74 360 130 418 213 418"
+# Run straight through the rail openings. The exit handle of each turn,
+# the L segment and the first handle of the short Q fillet are collinear.
+# The Q ends horizontally on the shared straight.
+_INNER_LEFT = "M 213 178 C 149 178 105 224 105 285 C 105 328 132 356.5 155 377"
+_INNER_FINISH_MERGE = "M 155 377 L 191.8 409.8 Q 201 418 213 418"
+
+_INNER_RIGHT = "M 590 392 C 658 392 706 346 706 285 C 706 243 685 217 658 195"
+_INNER_BACKSTRETCH = "M 658 195 C 644.5 184 621 178 590 178"
+_OUTER_BACKSTRETCH_MERGE = "M 658 195 L 614.8 159.8 Q 604 151 590 151"
+
+
+def _without_move(path):
+    return path.split(maxsplit=3)[3]
+
+
+def merge_marker(path, label):
+    points = sample(path)
+    x, y = points[len(points) // 2]
+    return dict(x=round(x, 2), y=round(y, 2), label=label)
 
 
 def gate_label_dx(x, y, markers):
@@ -102,39 +118,42 @@ def gate_label_dx(x, y, markers):
 
 
 def metric_route(distance, x, y):
-    outer_left = "M 213 151 C 127 151 74 211 74 285 C 74 360 130 418 213 418"
-    inner_left = (
-        "M 213 178 C 149 178 105 224 105 285 C 105 333 135 366 165 385 "
-        "Q 185 400 195 409 Q 203 418 213 418"
-    )
-    inner_right = "M 590 392 C 658 392 706 346 706 285 C 706 237 679 202 638 185"
+    merge = None
     if distance == 1000:
         pieces = [
             (130, "M 234 43 L 129 108"),
             (470, "M 129 108 C 68 145 35 212 46 281 C 51 337 86 383 144 407 Q 176 418 213 418"),
         ]
     elif distance in (1200, 1300, 1400):
-        pieces = [(distance - 850, f"M {x} 151 H 213"), (450, outer_left)]
+        pieces = [(distance - 850, f"M {x} 151 H 213"), (450, _OUTER_LEFT)]
     elif distance == 1600:
         pieces = [
             (300, "M 741 345 C 730 250 713 205 678 177 Q 643 151 590 151"),
             (450, "M 590 151 H 213"),
-            (450, outer_left),
+            (450, _OUTER_LEFT),
         ]
-    elif distance in (1700, 1800, 1900, 2000):
-        inner = distance != 2000
+    elif distance in (1700, 1800, 1900):
         pieces = [
-            (distance - (1550 if inner else 1650), f"M {x} {y} H 590"),
-            (350, inner_right + (INNER_EXIT if inner else OUTER_EXIT)),
-            (450, f"M 590 {178 if inner else 151} H 213"),
-            (350 if inner else 450, inner_left if inner else outer_left),
+            (distance - 1550, f"M {x} {y} H 590"),
+            (350, f"{_INNER_RIGHT} {_without_move(_INNER_BACKSTRETCH)}"),
+            (450, "M 590 178 H 213"),
+            (350, f"{_INNER_LEFT} {_without_move(_INNER_FINISH_MERGE)}"),
         ]
+        merge = merge_marker(_INNER_FINISH_MERGE, "4코너 결승 직선 합류")
+    elif distance == 2000:
+        pieces = [
+            (350, f"M {x} {y} H 590"),
+            (350, f"{_INNER_RIGHT} {_without_move(_OUTER_BACKSTRETCH_MERGE)}"),
+            (450, "M 590 151 H 213"),
+            (450, _OUTER_LEFT),
+        ]
+        merge = merge_marker(_OUTER_BACKSTRETCH_MERGE, "2코너 외주로 진입")
     elif distance == 2300:
         pieces = [
             (550, "M 122 418 H 590"),
             (450, "M 590 418 C 678 418 738 356 738 285 C 738 210 678 151 590 151"),
             (450, "M 590 151 H 213"),
-            (450, outer_left),
+            (450, _OUTER_LEFT),
         ]
     else:
         return None
@@ -169,6 +188,8 @@ def metric_route(distance, x, y):
     checkpoints = sorted({0, 200, *corners.values(), distance - 600,
                           distance - SEOUL_4C_REMAINING_METRES, distance - 200, distance})
     return dict(
+        path=" ".join([pieces[0][1], *(_without_move(path) for _, path in pieces[1:])]),
+        merge=merge,
         total=sum(p[0] for p in pieces),
         markers=markers,
         early=span(points, 0, 200),

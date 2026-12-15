@@ -287,8 +287,7 @@ footer {
 .site-nav a.active,
 .site-nav summary.active {
   color: #06251a;
-  background: linear-gradient(120deg, var(--lime), #4ade80);
-  box-shadow: var(--glow-accent);
+  background: var(--accent);
 }
 
 .site-nav-dropdown {
@@ -564,7 +563,7 @@ footer {
 .filters button {
   padding: 0 22px;
   color: #06251a;
-  background: linear-gradient(120deg, var(--lime), #4ade80);
+  background: var(--accent);
   border-color: transparent;
   border-radius: var(--radius-sm);
   cursor: pointer;
@@ -573,7 +572,6 @@ footer {
 
 .filters button:hover {
   filter: brightness(1.06);
-  box-shadow: var(--glow-accent);
 }
 
 .date-nav,
@@ -1907,8 +1905,6 @@ th[aria-sort] {
   --race-badge-end: #4ade80;
   --race-badge-ink: #06251a;
   --race-time-color: rgb(190 242 100 / 70%);
-  --race-action-start: var(--lime);
-  --race-action-end: #4ade80;
   background: var(--hero-bg);
 }
 
@@ -1918,8 +1914,6 @@ th[aria-sort] {
   --race-badge-end: #38bdf8;
   --race-badge-ink: #082f49;
   --race-time-color: #bae6fd;
-  --race-action-start: #7dd3fc;
-  --race-action-end: #38bdf8;
   background: linear-gradient(125deg, #102c49 0%, #164e77 58%, #1d6590 100%);
 }
 
@@ -1929,8 +1923,6 @@ th[aria-sort] {
   --race-badge-end: #ef5947;
   --race-badge-ink: #3b120e;
   --race-time-color: #fecaca;
-  --race-action-start: #ff9078;
-  --race-action-end: #ef5947;
   background: linear-gradient(125deg, #492027 0%, #702933 58%, #873540 100%);
 }
 
@@ -1943,8 +1935,6 @@ th[aria-sort] {
   --race-badge-end: #34d399;
   --race-badge-ink: #064e3b;
   --race-time-color: #a7f3d0;
-  --race-action-start: #6ee7b7;
-  --race-action-end: #34d399;
   background: linear-gradient(125deg, #0b382d 0%, #0c5b42 58%, #0f6a4c 100%);
 }
 
@@ -1954,8 +1944,6 @@ th[aria-sort] {
   --race-badge-end: #61479d;
   --race-badge-ink: #ffffff;
   --race-time-color: #ddd6fe;
-  --race-action-start: #7a60b7;
-  --race-action-end: #61479d;
   background: linear-gradient(125deg, #2d234b 0%, #47366f 58%, #55417c 100%);
 }
 
@@ -2363,7 +2351,7 @@ th[aria-sort] {
   min-height: 34px;
   padding: 0 14px;
   color: var(--race-badge-ink);
-  background: linear-gradient(120deg, var(--race-action-start), var(--race-action-end));
+  background: var(--race-badge-start);
   border-radius: 999px;
   font-size: 12px;
   font-weight: 800;
@@ -2918,7 +2906,7 @@ th[aria-sort] {
 
 .history-tabs button.is-active {
   color: #06251a;
-  background: linear-gradient(120deg, var(--lime), #4ade80);
+  background: var(--accent);
   border-color: transparent;
 }
 
@@ -3023,7 +3011,7 @@ th[aria-sort] {
   min-width: 30px;
   height: 30px;
   color: #06251a;
-  background: linear-gradient(120deg, var(--lime), #4ade80);
+  background: var(--accent);
   border-radius: var(--radius-sm);
   place-items: center;
 }
@@ -3516,7 +3504,7 @@ th[aria-sort] {
 }
 
 .race-video-button { display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:10px 15px; border:1px solid rgb(255 255 255 / 35%); border-radius:12px; background:#d5f5a5; color:#173b29; font-size:13px; font-weight:750; text-decoration:none; white-space:nowrap; transition:background .15s, box-shadow .15s; }
-.race-video-button:hover { background:#e6ffc4; box-shadow:0 3px 12px rgb(0 0 0 / 12%); }
+.race-video-button:hover { background:#e6ffc4; }
 .race-video-button:focus-visible { outline:3px solid #fff; outline-offset:3px; }
 @media (max-width:600px) {
   :where(html:not([data-layout="desktop"])) { .race-title-row { flex-wrap:wrap; } .race-hero-actions { flex-direction:row; align-items:center; flex-wrap:wrap; }

@@ -1,53 +1,97 @@
-.horse-evaluation { margin-bottom: 24px; scroll-margin-top: 96px; }
-.evaluation-status { color: var(--accent); white-space: nowrap; }
-.evaluation-context { display: flex; flex-wrap: wrap; gap: 16px 32px; padding: 8px 22px 16px; }
-.evaluation-context div { display: grid; gap: 5px; }
-.evaluation-context span { color: var(--muted); font-size: 12px; }
-.evaluation-context strong { font-size: 14px; }
-.evaluation-metrics { min-width: 620px; table-layout: fixed; }
+.horse-evaluation {
+  --evaluation-inset: clamp(12px, 3vw, 22px);
+  margin-bottom: 24px;
+  padding-bottom: 12px;
+  scroll-margin-top: 96px;
+  container-type: inline-size;
+}
+.horse-evaluation .panel-heading { min-height: 0; flex-wrap: wrap; gap: 6px 16px; padding: 16px var(--evaluation-inset); }
+.horse-evaluation .panel-note { padding-inline: var(--evaluation-inset); color: var(--quiet); font-size: .875em; }
+.horse-evaluation .panel-heading .evaluation-status { color: var(--green); font: 650 .875em/1.4 var(--font-sans); overflow-wrap: anywhere; }
+.evaluation-context { display: flex; flex-wrap: wrap; gap: 12px 24px; padding: 8px var(--evaluation-inset) 16px; }
+.evaluation-context div { display: grid; gap: 4px; min-width: 0; }
+.evaluation-context span { color: var(--quiet); font-size: .8125em; }
+.evaluation-context strong { font-size: .875em; overflow-wrap: anywhere; }
+.evaluation-metrics { min-width: 39rem; table-layout: fixed; }
 .evaluation-metrics thead th:first-child { width: 34%; }
 .evaluation-metrics thead th:nth-child(2), .evaluation-metrics thead th:nth-child(3) { width: 16%; }
-.evaluation-scroll-hint { display: none; }
-.horse-evaluation th { text-align: left; }
-.horse-evaluation small { display: block; margin-top: 5px; color: var(--muted); font-size: 12px; font-weight: 400; white-space: normal; }
-.evaluation-primary { font-weight: 700; color: var(--accent); }
-.evaluation-interpretation { display: block; margin-top: 8px; color: var(--text); font-size: 13px; line-height: 1.7; font-weight: 500; white-space: normal; }
-.evaluation-explanation { margin: 12px 22px 20px; padding: 16px; border: 1px solid var(--border-strong); border-radius: 10px; }
-.evaluation-explanation p, .evaluation-record p { margin: 8px 0 0; font-size: 13px; line-height: 1.8; overflow-wrap: anywhere; }
-.evaluation-records { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0 22px 24px; }
-.evaluation-record { min-width: 0; padding: 16px; border: 1px solid var(--border-strong); border-radius: 10px; }
-.evaluation-record h3 { margin: 0; font-size: 15px; }
+.horse-evaluation .evaluation-scroll-hint { display: none; margin-block: 0 6px; color: var(--quiet); font-size: .8125em; }
+.horse-evaluation .table-scroll:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
+.horse-evaluation table { border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
+.horse-evaluation table :is(th, td) {
+  height: auto;
+  padding: 12px clamp(8px, 1vw, 14px);
+  text-align: left;
+  font-size: max(.875rem, .875em);
+}
+.horse-evaluation table tbody th {
+  background: var(--paper);
+  color: var(--tone);
+  letter-spacing: normal;
+}
+.horse-evaluation table thead th {
+  background: var(--tint);
+  color: var(--quiet);
+  line-height: 1.4;
+}
+.horse-evaluation .evaluation-metrics tr > :is(:nth-child(2), :nth-child(3)),
+.horse-evaluation .evaluation-history tr > :is(:nth-child(3), :nth-child(n+5)) {
+  text-align: right;
+}
+.horse-evaluation .evaluation-history tr > :nth-child(2) { text-align: center; }
+.horse-evaluation .evaluation-metrics tr > :last-child { padding-inline-start: 24px; }
+.horse-evaluation small { display: block; margin-top: 5px; color: var(--quiet); font-size: max(.8125rem, .85em); font-weight: 400; white-space: normal; overflow-wrap: anywhere; }
+.evaluation-primary { font-weight: 700; color: var(--green); }
+.evaluation-interpretation { display: block; margin-top: 8px; color: var(--tone); font-size: max(.8125rem, .9em); line-height: 1.6; font-weight: 500; white-space: normal; overflow-wrap: anywhere; }
+.evaluation-explanation { margin: 12px var(--evaluation-inset) 20px; padding: var(--evaluation-inset); border: 1px solid var(--line); border-radius: 10px; }
+.evaluation-explanation p, .evaluation-record p { margin: 8px 0 0; font-size: .875em; line-height: 1.7; overflow-wrap: anywhere; }
+.evaluation-records { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0 var(--evaluation-inset) 24px; }
+.evaluation-record { min-width: 0; padding: var(--evaluation-inset); border: 1px solid var(--line); border-radius: 10px; }
+.evaluation-record h3 { margin: 0; font-size: 1em; }
 .evaluation-flow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
-.evaluation-flow div { display: grid; gap: 8px; padding: 10px 0; }
-.evaluation-flow span { color: var(--muted); font-size: 12px; }
-.evaluation-flow strong { font-size: 20px; font-variant-numeric: tabular-nums; }
-.evaluation-flow div:last-child strong, .evaluation-conclusion { color: var(--accent); }
-.evaluation-formula { border-top: 1px solid var(--border); margin-top: 12px; }
-.horse-evaluation .evaluation-formula summary { white-space: normal; line-height: 1.7; font-size: 12px; }
+.evaluation-flow div { display: grid; align-content: space-between; gap: 6px; padding: 8px 0; }
+.evaluation-flow span { color: var(--quiet); font-size: .875em; word-break: keep-all; overflow-wrap: anywhere; }
+.evaluation-flow strong { font-size: 1.125em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.evaluation-flow div:last-child strong, .evaluation-conclusion { color: var(--green); }
+.evaluation-formula { border-top: 1px solid var(--line); margin-top: 12px; }
+.horse-evaluation a { color: var(--green); text-decoration: underline; text-underline-offset: .14em; }
+.evaluation-history a { display: inline-flex; align-items: center; min-height: 44px; }
+.horse-evaluation .evaluation-formula summary { line-height: 1.5; font-size: .875em; }
 .horse-evaluation .evaluation-metrics thead th { white-space: normal; }
-.evaluation-caption { text-align: left; font-weight: 600; padding: 0 22px 12px; }
-.evaluation-best { margin: 16px 22px; padding: 14px 16px; border: 1px solid var(--border-strong); border-radius: 10px; line-height: 1.8; font-size: 13px; }
+.horse-evaluation .evaluation-caption { margin-inline: var(--evaluation-inset); margin-bottom: 8px; text-align: start; }
+.evaluation-best { margin: 16px var(--evaluation-inset); padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; line-height: 1.7; font-size: .875em; overflow-wrap: anywhere; }
 .evaluation-best strong { display: block; }
-.evaluation-history, .evaluation-method { margin: 18px 22px 0; }
-.horse-evaluation summary { cursor: pointer; font-size: 14px; font-weight: 600; padding: 12px 0; }
-.evaluation-history table { min-width: 1250px; }
-.evaluation-method { border-top: 1px solid var(--border); color: var(--muted); }
-.evaluation-method p { max-width: 90ch; font-size: 13px; line-height: 1.9; }
-@media (max-width: 640px) {
-  :where(html:not([data-layout="desktop"])) {
-  .horse-evaluation .panel-heading { align-items: flex-start; gap: 12px; }
-  .evaluation-context { gap: 16px 24px; }
-  .evaluation-context div { flex: 1 1 42%; min-width: 0; }
-  .evaluation-context strong { overflow-wrap: anywhere; }
-  .evaluation-scroll-hint { display: block; }
+.evaluation-history, .evaluation-method { margin: 12px var(--evaluation-inset) 0; }
+.horse-evaluation summary { cursor: pointer; min-height: 44px; font-size: .875em; font-weight: 650; padding: 11px 0; }
+.evaluation-history table { min-width: 60rem; }
+.evaluation-method { border-top: 1px solid var(--line); color: var(--quiet); }
+.evaluation-method p { max-width: 90ch; font-size: .875em; line-height: 1.7; }
+.evaluation-method p + p { margin-block-start: 8px; }
+@container (width < 55rem) {
   .evaluation-records { grid-template-columns: 1fr; }
-  .evaluation-flow strong { font-size: 18px; }
-
+}
+@container (width < 63rem) {
+  .horse-evaluation #evaluation-history-hint { display: block; }
+  .horse-evaluation .evaluation-history tr > :first-child {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    border-inline-end: 1px solid var(--line);
   }
 }
-@media (min-width: 641px) and (max-width: 1000px) {
-  :where(html:not([data-layout="desktop"])) {
-  .evaluation-records { grid-template-columns: 1fr; }
-
+@container (width < 39rem) {
+  .horse-evaluation #evaluation-metrics-hint { display: block; }
+  .evaluation-metrics thead th:first-child { width: 10rem; }
+  .horse-evaluation .evaluation-metrics tr > :first-child {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    border-inline-end: 1px solid var(--line);
   }
+}
+@container (width < 30rem) {
+  .evaluation-context div { flex: 1 1 42%; }
+  .evaluation-flow { grid-template-columns: 1fr; gap: 0; }
+  .evaluation-flow div { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; border-block-start: 1px solid var(--line); }
+  .horse-evaluation .evaluation-metrics tr > :last-child { padding-inline-start: 12px; }
 }

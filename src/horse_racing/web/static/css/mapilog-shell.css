@@ -1,0 +1,255 @@
+/* Shared magazine navigation and reading controls. */
+.mag-row { width: var(--mag-width); margin: 0 auto; }
+.mag-sr, .mag-skip:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.mag-skip:focus { position: fixed; z-index: 60; top: 6px; left: 8px; background: var(--surface-1); padding: 12px; }
+:is(.home-dashboard, .mapilog-page) .mag-header svg {
+  width: 1.25em;
+  height: 1.25em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.mag-header { border-bottom: 1px solid var(--border); padding-top: env(safe-area-inset-top); }
+.mag-row, .mag-controls, .mag-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mag-row { justify-content: space-between; }
+.mag-row { height: 82px; }
+.mag-row .brand { gap: 6px; }
+.mag-row .brand-symbol { width: 55px; }
+.mag-row .brand-wordmark { width: 102px; }
+.mag-nav { height: 100%; gap: clamp(16px, 2.45vw, 40px); font-weight: 650; }
+.mag-nav > a { display: flex; align-items: center; height: 100%; }
+.mag-nav > a[aria-current], .mag-racing-info--desktop[data-current] > summary { box-shadow: inset 0 -3px var(--accent-strong); }
+.mag-nav > a[aria-current], .mag-header a:hover { color: var(--accent-strong); }
+.mag-nav > a > svg { display: none; }
+.mag-racing-info--desktop { position: relative; align-self: stretch; }
+.mag-racing-info--mobile { display: none; }
+.mag-racing-info > summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+  min-height: 44px;
+  width: max-content;
+  list-style: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mag-racing-info > summary::-webkit-details-marker { display: none; }
+.mag-racing-info:is([open], [data-current]) > summary, .mag-racing-info > summary:hover { color: var(--accent-strong); }
+:is(.home-dashboard, .mapilog-page) .mag-racing-info > summary svg { width: .82em; height: .82em; }
+.mag-racing-info[open] > summary svg { transform: rotate(180deg); }
+.mag-racing-info-panel {
+  position: absolute;
+  z-index: 55;
+  inset-block-start: calc(100% + 1px);
+  width: 17em;
+  max-height: calc(100dvh - 96px - env(safe-area-inset-top));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px;
+  color: var(--ink);
+  background: var(--surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: var(--shadow-soft);
+}
+.mag-racing-info--desktop > .mag-racing-info-panel { left: 50%; transform: translateX(-50%); }
+.mag-racing-info-panel ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 4px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.mag-racing-info-panel a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-weight: 650;
+}
+.mag-racing-info-panel a:is(:hover, [aria-current]) {
+  color: var(--control-selected-ink);
+  background: var(--control-selected-background);
+}
+.mag-racing-info-panel a:focus-visible { outline-offset: -3px; }
+.mag-racing-info-courses { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
+.mag-racing-info-courses p { margin: 0 8px 2px; color: var(--muted); font-size: .88em; font-weight: 650; }
+.mag-controls { gap: 2px; }
+.mag-controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  font: 650 18px/1 var(--font-sans);
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+}
+.mag-controls [data-easy-toggle] sup { font-size: 12px; transform: translateY(-4px); }
+.mag-controls button:hover, .mag-controls button[aria-pressed="true"] { background: var(--control-selected-background); }
+.mag-controls .theme-toggle:hover { transform: none; }
+.mag-controls .theme-toggle .icon-sun, [data-theme="light"] .mag-controls .theme-toggle .icon-moon { display: block; }
+.mag-controls .theme-toggle .icon-moon, [data-theme="light"] .mag-controls .theme-toggle .icon-sun { display: none; }
+@media (min-width: 971px) {
+  .mag-row { display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); }
+  .mag-row .brand { justify-self: start; }
+  .mag-controls { justify-self: end; }
+}
+@media (max-width: 1160px) {
+  .mag-row .brand-symbol { width: 42px; }
+  .mag-row .brand-wordmark { width: 85px; }
+  .mag-nav { font-size: .93em; gap: 1.5vw; }
+}
+@media (max-width: 970px) {
+  .mag-row { position: relative; height: 66px; }
+  .mag-nav {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    position: fixed;
+    z-index: 50;
+    inset: auto 0 0;
+    height: auto;
+    padding: 6px 0 calc(6px + env(safe-area-inset-bottom));
+    background: var(--surface-1);
+    border-top: 1px solid var(--border);
+    gap: 0;
+    font-size: .76em;
+  }
+  .mag-nav > a { flex-direction: column; justify-content: center; gap: 4px; min-height: 48px; }
+  .mag-nav > a[aria-current] { box-shadow: none; }
+  .mag-nav > a > span { display: none; }
+  .mag-nav > a > svg { display: block; width: 21px; height: 21px; }
+  .mag-racing-info--desktop { display: none; }
+  .mag-racing-info--mobile { display: block; }
+  .mag-racing-info--mobile > summary { padding-inline: 8px; border-radius: 8px; font-size: .86em; font-weight: 680; }
+  .mag-racing-info--mobile:is([open], [data-current]) > summary { background: var(--control-selected-background); }
+  .mag-racing-info--mobile > .mag-racing-info-panel {
+    inset-inline-end: 0;
+    max-width: 100%;
+    max-height: calc(100dvh - 138px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 620px) {
+  .mag-row { height: 60px; }
+  .mag-row .brand { gap: 3px; }
+  .mag-row .brand-symbol { width: 37px; }
+  .mag-row .brand-wordmark { width: 76px; }
+  .mag-controls { gap: 0; }
+}
+@media (max-width: 390px) {
+  .mag-row { gap: 4px; }
+  .mag-row .brand-symbol { display: none; }
+}
+@media (max-width: 370px) {
+  .mag-row .brand-wordmark { width: 72px; }
+  .mag-racing-info--mobile > summary { padding-inline: 5px; }
+  .mag-racing-info--mobile:not([open], [data-current]) > summary { box-shadow: inset 0 0 0 1px var(--border-strong); }
+  .mag-racing-info--mobile > summary svg { display: none; }
+}
+
+/* Record views use the same masthead as home. Only wide data regions scroll. */
+html[data-layout][data-theme] body.mapilog-page {
+  --mag-width: min(1280px, 92%);
+  --ml-ink: var(--ink);
+  --ml-muted: var(--muted);
+  --ml-green: var(--accent-strong);
+  --ml-tint: var(--control-selected-background);
+  --ml-line: var(--border);
+  --ml-paper: var(--surface-1);
+  --mobile-topbar-height: 0px;
+  --mobile-sticky-clearance: 132px;
+  min-width: 0;
+  background: var(--ml-paper);
+  color: var(--ml-ink);
+  font: 400 16px/1.55 var(--font-sans);
+  letter-spacing: -.025em;
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.mapilog-page::before { display: none; }
+.mapilog-page :is(.page-shell, .site-footer) {
+  width: var(--mag-width);
+  max-width: none;
+  margin-inline: auto;
+  padding-inline: 0;
+}
+.mapilog-page .page-shell { overflow: visible; padding-block: 24px 44px; }
+.mapilog-page .site-footer { border-top: 1px solid var(--ml-line); }
+.mapilog-page .site-footer-beta { color: var(--ml-muted); }
+html[data-layout][data-theme] body.mapilog-page > .fb-launcher {
+  display: flex;
+  position: static;
+  width: fit-content;
+  margin: 0 auto 24px;
+  box-shadow: none;
+}
+.mapilog-page :is(a, button, summary, select, input):focus-visible {
+  outline: 3px solid var(--ml-green);
+  outline-offset: 2px;
+}
+.mapilog-page :is(button, summary) { cursor: pointer; }
+.mapilog-page :is(a, button, summary) { touch-action: manipulation; }
+html[data-layout][data-theme][data-easy="1"] body.mapilog-page { font-size: 19px; }
+.mapilog-missing { max-width: 36rem; margin: clamp(40px, 9vh, 96px) auto; text-align: center; }
+.mapilog-missing h1 { font-size: clamp(1.5em, 4vw, 2em); line-height: 1.25; }
+.mapilog-missing p { margin: 12px 0 24px; color: var(--ml-muted); }
+.mapilog-missing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.mapilog-missing-actions a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 16px;
+  color: var(--ml-green);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.mapilog-missing-actions .mapilog-missing-primary {
+  border-radius: 12px;
+  font-weight: 700;
+  color: var(--ml-paper);
+  background: var(--ml-green);
+  text-decoration: none;
+}
+@media (max-width: 970px) {
+  html:has(.mapilog-page) { scroll-padding-block: 12px 88px; }
+  html[data-layout][data-theme] body.mapilog-page { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 700px) {
+  html[data-layout][data-theme] body.mapilog-page { --mag-width: calc(100% - 32px); }
+  .mapilog-page .page-shell { padding-block: 16px 28px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:has(.mapilog-page) { scroll-behavior: auto; }
+  .mapilog-page *, .mapilog-page *::before, .mapilog-page *::after {
+    animation-duration: .01ms;
+    transition-duration: .01ms;
+  }
+}

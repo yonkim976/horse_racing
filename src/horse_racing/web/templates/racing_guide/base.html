@@ -1,0 +1,31 @@
+{% extends "mobile/base.html" if mobile_view else "base.html" %}
+{% if guide is defined and guide.number in (3, 4, 5) %}
+  {% set share_image = ('home/guide-' ~ guide.number ~ '.jpg', 1280, 720, guide.title) %}
+{% else %}
+  {% set share_image = ('home/hero.webp', 1672, 941, '경마 길라잡이 · 마필로그') %}
+{% endif %}
+{% block body_class %}guidebook{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="{{ url_for('static', path='/css/racing-guide.css') }}?v=1">
+{% endblock %}
+
+{% macro video_link(item) %}
+<a class="book-video" href="https://youtu.be/{{ item.video_id }}" target="_blank" rel="noopener noreferrer">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M10 8.5v7l5-3.5z" fill="currentColor"/></svg>
+  <span>제{{ item.number }}편 영상 보기<span class="mag-sr"> (YouTube 새 탭)</span></span><span aria-hidden="true">↗</span>
+</a>
+{% endmacro %}
+
+{% macro note() %}
+{% if featured_data_story %}
+{% set slug, story = featured_data_story %}
+<section class="book-note" aria-labelledby="book-note-title">
+  <h2 id="book-note-title"><a href="/racing-data">마필로그 노트 <span aria-hidden="true">›</span></a></h2>
+  <a href="{{ url_for('racing_data_story', slug=slug).path }}">
+    <strong>{{ story.title }}</strong>
+    {% if story.stat %}<b>{{ story.stat.value }}</b><small>{{ story.stat.label }}</small>{% endif %}
+    <span>노트 읽기 <span aria-hidden="true">→</span></span>
+  </a>
+</section>
+{% endif %}
+{% endmacro %}

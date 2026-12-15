@@ -1,4 +1,47 @@
+{% macro filters(dashboard, calendar_path, mobile=false) %}
+<form class="filters schedule-toolbar" method="get" action="{{ calendar_path }}" data-filter-form{% if mobile %} data-chrome-filters{% endif %}>
+  {% with calendar=dashboard %}{% include "_race_date_control.html" %}{% endwith %}
+  {% if dashboard.selected_meet %}
+    <input type="hidden" name="meet" value="{{ dashboard.selected_meet }}">
+  {% endif %}
+  <nav class="schedule-week{% if mobile %} mobile-weekend-bar{% endif %}" aria-label="선택한 주의 날짜">
+    {% for day in dashboard.schedule_days %}
+      <a class="schedule-date-arrow schedule-week-day" href="{{ day.href }}"
+        aria-label="{{ day.month_day }} {{ day.weekday }}{% if day.has_race %}, 경주{% endif %}{% if day.has_trial %}, 주행심사{% endif %}"
+        {% if day.selected %}aria-current="date"{% endif %}>
+        <span>{{ day.weekday[:1] }}</span>
+        <strong>{{ day.value[8:] | int }}</strong>
+        <span class="schedule-week-events" aria-hidden="true">
+          {% if day.has_race %}<i class="schedule-week-race"></i>{% endif %}
+          {% if day.has_trial %}<i class="schedule-week-trial"></i>{% endif %}
+        </span>
+      </a>
+    {% endfor %}
+  </nav>
+  {% if dashboard.day_meets %}
+    <nav class="schedule-venue-filter{% if mobile %} mobile-meet-bar{% endif %}" aria-label="{{ '경마장' if mobile else '당일 경마장 선택' }}">
+      {% for meet in dashboard.day_meets %}
+        <a class="schedule-venue-button" href="{{ meet.href }}" data-meet="{{ meet.code if meet.code is not none else 'all' }}"
+          {% if meet.selected %}aria-current="page"{% endif %}>{{ meet.label }}</a>
+      {% endfor %}
+    </nav>
+  {% endif %}
+</form>
+{% endmacro %}
+
+{% macro empty(dashboard, calendar_path) %}
+<div class="schedule-empty">
+  <strong>선택한 조건의 경주나 주행심사가 없습니다.</strong>
+  <p>달력에서 기록이 있는 날짜를 고를 수 있습니다.</p>
+  <div class="schedule-empty-actions">
+    {% if dashboard.prev_date_href %}<a href="{{ dashboard.prev_date_href }}">이전 일정</a>{% endif %}
+    {% if dashboard.next_date_href %}<a href="{{ dashboard.next_date_href }}">다음 일정</a>{% endif %}
+  </div>
+</div>
+{% endmacro %}
+
 <nav class="schedule-records-nav" aria-label="기록 바로가기">
+  <h2>경마 기록</h2>
   <a href="/racecourses/seoul/distances">거리별 분석</a>
   <a href="/horses">말 정보</a>
   <a href="/jockeys">기수 정보</a>

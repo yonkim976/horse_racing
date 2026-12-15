@@ -1,0 +1,26 @@
+{% extends "racing_data/base.html" %}
+{% from "racing_data/_card.html" import story_card with context %}
+
+{% block title %}마필로그 노트 | 마필로그 Mapilog{% endblock %}
+{% block meta_description %}구간 기록과 경주 데이터를 마필로그의 표와 그래프로 읽어보세요.{% endblock %}
+
+{% block content %}
+<section class="racing-data-index" aria-labelledby="racing-data-title">
+  <header class="racing-data-index-header">
+    <div>
+      <h1 id="racing-data-title">마필로그 노트</h1>
+      <p>구간별 기록을 비교하고 다음 경주에서 눈여겨볼 숫자를 살펴봅니다.</p>
+    </div>
+    <a class="racing-data-link" href="/racing-guide">경마 길라잡이 <span aria-hidden="true">→</span></a>
+  </header>
+  {% if data_stories %}
+  <ul class="racing-data-list" role="list">
+    {% for slug, story in data_stories.items() %}
+    <li>{{ story_card(slug, story) }}</li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="racing-data-empty">아직 공개된 노트가 없습니다. <a class="racing-data-link" href="/articles">분석글 보기 <span aria-hidden="true">→</span></a></p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,386 @@
+.horse-history {
+  --history-ink: #17241d;
+  --history-muted: #5d7066;
+  --history-paper: #fff;
+  --history-subtle: #f0f5f1;
+  --history-line: #d9e5de;
+  --history-green: #166448;
+  --history-link: #047857;
+  --history-selected: #e3eee7;
+  --history-on-selected: #175c43;
+  --history-warning: #a2440b;
+  min-width: 0;
+  color: var(--history-ink);
+}
+
+[data-theme="dark"] .horse-history {
+  --history-ink: #e7efe9;
+  --history-muted: #a4baad;
+  --history-paper: #101714;
+  --history-subtle: #151e1a;
+  --history-line: #354c42;
+  --history-green: #34d399;
+  --history-link: #6ee7b7;
+  --history-selected: #1a362b;
+  --history-on-selected: #6ee7b7;
+  --history-warning: #fbbf24;
+}
+
+.horse-history__tabs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 6.25rem), 1fr));
+  gap: 8px;
+  margin-block: 16px 20px;
+}
+
+.horse-history__tabs a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 4px 6px;
+  border: 1px solid var(--history-line);
+  border-radius: 10px;
+  background: var(--history-paper);
+  color: var(--history-muted);
+  font-size: .875rem;
+  font-weight: 650;
+  line-height: 1.3;
+  text-align: center;
+  text-decoration: none;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.horse-history__tabs a span {
+  font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.horse-history__tabs a:hover {
+  background: var(--history-subtle);
+  color: var(--history-green);
+}
+
+.horse-history__tabs a[aria-selected="true"] {
+  border-color: var(--history-green);
+  background: var(--history-selected);
+  color: var(--history-on-selected);
+  font-weight: 780;
+}
+
+.horse-history :is(a, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--history-link);
+  outline-offset: 3px;
+}
+
+.horse-history__panel {
+  min-width: 0;
+  padding: clamp(12px, 2.4vw, 24px);
+  border: 1px solid var(--history-line);
+  border-radius: 12px;
+  background: var(--history-paper);
+  scroll-margin-block: 6rem;
+}
+
+.horse-history__panel:not([hidden]) + .horse-history__panel:not([hidden]) {
+  margin-block-start: 16px;
+}
+
+.horse-history .horse-history__panel[hidden] {
+  display: none;
+}
+
+.horse-history__heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-block-end: 12px;
+}
+
+.horse-history__heading h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 760;
+  line-height: 1.3;
+}
+
+.horse-history__heading span,
+.horse-history .horse-history__note {
+  color: var(--history-muted);
+  font-size: max(.875rem, .875em);
+  font-variant-numeric: tabular-nums;
+}
+
+.horse-history .horse-history__note {
+  margin-block: 0 12px;
+  line-height: 1.55;
+}
+
+.horse-history .horse-history__note:last-child {
+  margin-block-end: 0;
+}
+
+.horse-history .horse-history__subheading {
+  margin-block: 16px 8px;
+  font-size: 1rem;
+  font-weight: 750;
+}
+
+.horse-history__scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.horse-history .horse-history__scroll-hint {
+  display: none;
+  position: sticky;
+  inset-inline-start: 0;
+  max-width: 100%;
+  margin-block-end: 6px;
+  color: var(--history-muted);
+  font-size: max(.8125rem, .8125em);
+}
+
+.horse-history__scroll[data-overflow] .horse-history__scroll-hint {
+  display: block;
+}
+
+.horse-history .horse-history__table {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  border-top: 2px solid var(--history-ink);
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--history-paper);
+  color: var(--history-ink);
+  font-size: max(.875rem, .875em);
+  line-height: 1.45;
+}
+
+.horse-history .horse-history__table--rating {
+  min-width: 17rem;
+}
+
+.horse-history .horse-history__table--weight {
+  min-width: 21rem;
+}
+
+.horse-history .horse-history__table--standard {
+  min-width: 30rem;
+}
+
+.horse-history .horse-history__table--training {
+  min-width: 39rem;
+}
+
+.horse-history .horse-history__table--trial {
+  min-width: 54rem;
+}
+
+.horse-history .horse-history__table :is(th, td) {
+  position: static;
+  height: auto;
+  padding: 10px clamp(6px, 1vw, 12px);
+  border: 0;
+  border-block-end: 1px solid var(--history-line);
+  background: var(--history-paper);
+  color: var(--history-ink);
+  font: inherit;
+  text-align: start;
+  vertical-align: middle;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.horse-history .horse-history__table thead th {
+  background: var(--history-subtle);
+  color: var(--history-muted);
+  font-weight: 690;
+}
+
+.horse-history .horse-history__table [scope="row"] {
+  font-variant-numeric: tabular-nums;
+  font-weight: 660;
+  white-space: nowrap;
+}
+
+.horse-history__scroll[data-overflow] .horse-history__table tr > :first-child {
+  position: sticky;
+  z-index: 1;
+  inset-inline-start: 0;
+  border-inline-end: 1px solid var(--history-line);
+}
+
+.horse-history .horse-history__table--rating :is(th, td):nth-child(2),
+.horse-history .horse-history__table--rating :is(th, td):nth-child(3) {
+  white-space: nowrap;
+}
+
+.horse-history .horse-history__table :is(.horse-history__number, .horse-history__date) {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.horse-history .horse-history__table .horse-history__number { text-align: end; }
+
+.horse-history__table a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--history-link);
+  text-decoration: underline;
+  text-underline-offset: .15em;
+}
+
+.horse-history__judgement {
+  display: inline-block;
+  padding: 3px 7px;
+  border: 1px solid var(--history-line);
+  border-radius: 6px;
+  background: var(--history-subtle);
+  color: var(--history-muted);
+  font-weight: 740;
+  white-space: nowrap;
+}
+
+.horse-history__judgement--pass {
+  background: var(--history-selected);
+  color: var(--history-on-selected);
+}
+
+.horse-history__judgement--fail {
+  color: var(--history-warning);
+}
+
+.horse-history__disclosure {
+  margin-block-start: 8px;
+}
+
+.horse-history__disclosure summary {
+  width: fit-content;
+  min-height: 44px;
+  padding-block: 11px;
+  color: var(--history-link);
+  cursor: pointer;
+  font-size: .875rem;
+  font-weight: 700;
+}
+
+.horse-history__disclosure--chart {
+  margin-block-start: 4px;
+}
+
+.horse-history__values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: 4px 16px;
+  margin-block: 0 8px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--history-line);
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.horse-history__values > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.horse-history__values dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.horse-history__chart {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px 8px;
+  width: min(100%, 42rem);
+  margin: 0 0 14px;
+  color: var(--history-muted);
+  font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.horse-history__chart svg {
+  display: block;
+  width: 100%;
+  height: clamp(104px, 19vw, 144px);
+  overflow: visible;
+}
+
+.horse-history__scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding-block: 3px 7px;
+  text-align: end;
+}
+
+.horse-history__scale span:only-child {
+  margin-block: auto;
+}
+
+.horse-history__dates {
+  display: flex;
+  grid-column: 2;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  padding-inline: 2.4%;
+}
+
+.horse-history__chart path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.horse-history__gridlines {
+  stroke: var(--history-line);
+  stroke-dasharray: 4 4;
+}
+
+.horse-history__trace,
+.horse-history__dot {
+  stroke: var(--history-green);
+  stroke-width: 2px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.horse-history__dot {
+  stroke-width: 8px;
+}
+
+@media (max-width: 700px) {
+  .horse-history__tabs {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 5rem), 1fr));
+    margin-block: 12px 16px;
+  }
+
+  .horse-history :is(.horse-history__table--training, .horse-history__table--trial) {
+    table-layout: fixed;
+  }
+
+  .horse-history :is(.horse-history__table--training, .horse-history__table--trial) thead th:first-child {
+    width: 7rem;
+  }
+
+  .horse-history .horse-history__table--training thead th:nth-child(n+2):nth-child(-n+4) {
+    width: 3.125rem;
+  }
+
+  .horse-history .horse-history__table--trial thead th:nth-child(2) {
+    width: 5rem;
+  }
+
+  .horse-history .horse-history__table--trial thead th:nth-child(3) {
+    width: 4.5rem;
+  }
+}

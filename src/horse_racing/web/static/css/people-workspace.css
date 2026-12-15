@@ -1,0 +1,464 @@
+/* Shared race directory. The masthead, search, controls, figures and tabs
+   use the horse workspace palette and type scale. */
+.people-workspace .find-note {
+  margin: 14px 0 4px;
+  color: #d0e6db;
+  font-size: .91em;
+}
+.people-workspace #results { margin-top: 26px; scroll-margin-top: 12px; }
+.people-workspace .people-controls {
+  min-height: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: start;
+  gap: 12px 18px;
+  margin-block: 14px;
+  border: none;
+  padding: 0;
+}
+.people-workspace .visits { margin-top: 16px; }
+.people-workspace .visits ul { display: flex; gap: 4px 12px; }
+.people-workspace .visits li a { min-height: 44px; }
+.people-workspace .visits h2 { font-size: 1em; }
+.people-sort, .jockey-period-tabs, .jockey-detail-periods, .jockey-partner-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.people-sort { margin-left: auto; }
+.people-sort select {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding-inline: 12px;
+  font-size: .93em;
+  font-weight: 600;
+  cursor: pointer;
+}
+.people-sort button {
+  padding: 0 18px;
+  color: var(--on);
+  background: var(--green);
+  font-size: .94em;
+}
+.people-sort button:hover { color: white; background: #0c4332; }
+.people-sort a, .jockey-period-tabs a, .jockey-detail-periods a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding-inline: 12px;
+  color: var(--quiet);
+  font-weight: 640;
+  border-radius: 9px;
+  font-size: .92em;
+}
+.people-sort a { padding-inline: 6px; font-weight: 540; }
+.jockey-period-tabs a:is([aria-current],:hover),
+.jockey-detail-periods a:is([aria-current],:hover) {
+  background: var(--tint);
+  color: var(--green);
+}
+.jockey-period-tabs a[aria-current], .jockey-detail-periods a[aria-current] {
+  box-shadow: inset 0 0 0 1px var(--green);
+}
+.jockey-period-range, .jockey-partner-toolbar p { color: var(--quiet); font-size: .875em; }
+.people-results {
+  border-top: 2px solid var(--tone);
+  font-variant-numeric: tabular-nums;
+}
+.people-results table {
+  width: 100%;
+  min-width: 0;
+  border-collapse: collapse;
+  table-layout: auto;
+  font: inherit;
+  color: var(--tone);
+}
+.people-results table :is(th,td) {
+  position: static;
+  border: 0;
+  height: auto;
+  border-bottom: 1px solid var(--line);
+  padding: 8px;
+  text-align: right;
+  background: none;
+  color: inherit;
+  font: 560 .96em/1.45 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  letter-spacing: inherit;
+}
+.people-results table th {
+  height: 48px;
+  font-size: .9em;
+  background: var(--tint);
+  color: var(--quiet);
+  font-weight: 690;
+  cursor: pointer;
+}
+.people-results table th:nth-child(2), .people-results table td.person { text-align: left; }
+.people-results table td.person { max-width: 16em; white-space: normal; }
+.people-results table :is(.seq,th:first-child) { text-align: center; color: var(--quiet); }
+.people-results table .seq { font-size: .86em; width: 4em; }
+.people-results table .place-pct { color: var(--green); font-weight: 740; }
+.people-results table .affiliation, .people-results table .managed { color: var(--quiet); }
+.people-results .person .entity-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  border: 0;
+  color: var(--tone);
+  font: inherit;
+  font-size: 1.1em;
+  text-decoration: none;
+  vertical-align: middle;
+}
+.people-results .person .entity-link:hover, .person-recent a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.people-results tr { cursor: pointer; }
+.people-results tbody tr:is(:hover,:focus-within) { background: var(--tint); }
+.people-results .person .save {
+  display: inline-flex;
+  vertical-align: middle;
+  justify-content: center;
+  padding: 0;
+  width: 44px;
+  color: var(--quiet);
+  background: none;
+}
+.people-results .person .save:hover { color: var(--green); }
+.people-results .person .save[aria-pressed=true] { color: #8b6100; }
+[data-theme=dark] .people-results .person .save[aria-pressed=true] { color: #ffd779; }
+.people-results .sortable-col::after { margin-left: 4px; }
+@media (min-width: 761px) {
+  .people-results table th:nth-child(2) { width: 14%; }
+  .people-results .owner-list-table th:nth-child(2) { width: 17%; }
+  .people-results table th:nth-child(3) { width: 8%; }
+  .people-results table tr > :nth-child(n+3) { padding-inline: 6px 20px; }
+  .people-results table th.sortable-col:not(:nth-child(2)) { position: relative; }
+  .people-results table th.sortable-col:not(:nth-child(2))::after {
+    position: absolute;
+    inset-inline-end: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    margin: 0;
+  }
+  .people-results table th.sortable-col:first-child { padding-inline: 15px; }
+  .people-results table th.sortable-col:first-child::after { inset-inline-end: 2px; }
+}
+.people-results th:focus-visible { outline: 3px solid var(--green); outline-offset: -3px; }
+.people-workspace .topline > :is(button,a), .people-workspace .heading button { flex: none; }
+.people-workspace .person-crumb { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.people-workspace .horse-title, .people-workspace h1 { min-width: 0; }
+.people-workspace .heading h1 { overflow-wrap: anywhere; }
+.people-workspace .person-recent { margin-top: 10px; border-top: 2px solid var(--tone); }
+.person-recent li {
+  display: grid;
+  grid-template-columns: 54px minmax(0,1.1fr) minmax(0,1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.person-recent b { min-height: 36px; padding: 4px; border-radius: 9px; font-size: .9em; text-align: center; }
+.person-recent a { display: grid; align-content: center; min-height: 44px; font-weight: 670; }
+.person-recent :is(a,b), .people-workspace #person-profile .facts > div {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.person-recent a:last-child { text-align: right; color: var(--green); }
+.person-recent small { font-weight: 480; }
+.people-workspace .unit .hint { margin-top: 10px; }
+.people-workspace .starts-scroll { max-inline-size: 100%; overscroll-behavior-inline: contain; }
+.people-workspace .starts-scroll:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
+.people-workspace .starts-scroll table { border-collapse: separate; border-spacing: 0; margin-top: 0; }
+.people-workspace .starts-scroll :is(th,td) {
+  padding: 10px clamp(8px, 1vw, 12px);
+  text-align: right;
+  white-space: nowrap;
+}
+.people-workspace .starts-scroll thead th { font-size: max(.875rem, .9em); }
+.people-workspace .starts-scroll tr > :first-child { text-align: left; }
+.people-workspace .starts-scroll tbody a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: .16em;
+}
+.people-workspace .starts-scroll :is(th,td):has(a) { padding-block: 2px; }
+.people-workspace .starts-scroll .horse-cell { display: flex; gap: 8px; align-items: center; }
+/* Keep corresponding figures on the same axis in the period and year tables. */
+.people-workspace .people-stats thead th:first-child { width: 14%; }
+.people-workspace .people-stats thead th:nth-child(n+2):nth-child(-n+5) { width: 11%; }
+.people-workspace .people-stats thead th:nth-child(n+6) { width: 14%; }
+
+.people-workspace .person-records .record-race { width: 8rem; }
+.people-workspace .person-records .record-rank { width: 5rem; text-align: center; }
+.people-workspace .person-records .record-horse { width: 15%; text-align: left; }
+.people-workspace .person-records tr > :nth-child(4) { width: 8%; }
+.people-workspace .person-records tr > :nth-child(5) { text-align: center; }
+.people-workspace .person-records tr > :nth-last-child(-n+3) { text-align: left; }
+.people-workspace .person-records tr > :nth-last-child(3) { padding-inline-start: clamp(16px, 2vw, 28px); }
+.people-workspace .person-records tbody tr > :nth-last-child(-n+3) {
+  min-width: 5em;
+  max-width: 12em;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.people-workspace .person-records .margin span {
+  display: inline;
+  margin: 0;
+  color: inherit;
+  font-size: inherit;
+}
+.people-workspace .person-records .margin .margin-fraction { font-size: 1.15em; }
+
+.people-workspace :is(.jockey-partner-table, .managed-horses) tr > :first-child {
+  width: 4.5rem;
+  text-align: center;
+}
+.people-workspace :is(.jockey-partner-table, .managed-horses) tr > :nth-child(2) {
+  width: 16%;
+  text-align: left;
+}
+.people-workspace .jockey-partner-table tr > :nth-child(3) { width: 12%; }
+.people-workspace #frequent-horses tr > :first-child { width: 16%; }
+.people-workspace .managed-horses tr > :is(:nth-child(3), :nth-child(4)) { text-align: center; }
+.people-workspace .managed-horses tr > :last-child { width: 21%; }
+.people-workspace .person-records :is(.horse-cell,a,span) { font-family: var(--font-sans); }
+.people-workspace .person-records tr:hover { cursor: pointer; }
+.people-workspace .jockey-partner-toolbar { gap: 12px 22px; flex-wrap: wrap; margin-top: 24px; }
+.people-workspace .jockey-partner-places { color: var(--green); font-weight: 760; }
+.people-workspace .unit th[scope=row] a { font-weight: 690; }
+@media (max-width: 1100px) {
+  .people-results table :is(th,td) { padding-inline: 5px; }
+  .people-results table td.person { max-width: 13em; }
+}
+@media (max-width: 960px) {
+  .people-workspace .people-controls { gap: 8px 12px; }
+  .people-workspace .jockey-period-range { order: 3; flex-basis: 100%; }
+}
+@media (max-width: 760px) {
+  .people-results table, .people-results table tbody { display: block; }
+  .people-results table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .people-results table:has(thead:focus-within) thead {
+    position: static;
+    display: block;
+    width: 100%;
+    height: auto;
+    clip-path: none;
+    overflow-x: auto;
+  }
+  .people-results table tbody tr {
+    position: relative;
+    display: grid;
+    align-items: center;
+    grid-template-columns: repeat(12,minmax(0,1fr));
+    padding: 8px 0 14px;
+    border-bottom: 1px solid var(--line);
+    row-gap: 6px;
+  }
+  .people-results table tbody td {
+    display: block;
+    padding: 0;
+    background: none;
+    border: 0;
+    font-size: .94em;
+    font-weight: 650;
+    text-align: left;
+    min-width: 0;
+    white-space: normal;
+  }
+  .people-results table tbody .seq { display: none; }
+  .people-results table tbody .person { grid-column: span 6; max-width: none; font-size: 1.05em; }
+  .people-results .person .save { position: absolute; top: 8px; right: 0; }
+  .people-results table tbody .affiliation {
+    grid-column: 7 / 13;
+    padding-right: 52px;
+    text-align: right;
+    font-size: .89em;
+  }
+  .people-results .trainer-list-table tbody td.person { grid-column: span 5; }
+  .people-results .trainer-list-table tbody td.affiliation { grid-column: 6 / 9; padding-right: 0; }
+  .people-results .trainer-list-table tbody td.managed { grid-column: 9 / 13; padding-right: 46px; text-align: right; font-size: .87em; }
+  .people-results table tbody :is(.starts,.first,.second,.third) { grid-column: span 3; }
+  .people-results table tbody :is(.win-pct,.pair-pct,.place-pct) { grid-column: span 4; }
+  .people-results table tbody :is(.first,.second,.pair-pct) { text-align: center; }
+  .people-results table tbody :is(.third,.place-pct) { text-align: right; }
+  .people-results td[data-label]::before { content: attr(data-label) ' '; font-size: .87em; color: var(--quiet); font-weight: 490; }
+}
+@media (max-width: 700px) {
+  .people-workspace .find-note { margin: 12px 0 6px; font-size: .82em; }
+  .people-workspace #results { margin-top: 18px; }
+  .people-workspace .people-controls { margin: 12px 0; gap: 10px; }
+  .people-workspace .jockey-period-range { order: initial; flex-basis: 100%; }
+  .jockey-period-tabs, .jockey-detail-periods, .people-sort { width: 100%; }
+  .jockey-period-tabs a, .jockey-detail-periods a { flex: 1; padding-inline: 4px; }
+  .people-sort select { flex: 1; min-width: 0; }
+  .people-workspace .topline { gap: 6px; }
+  .people-workspace .heading { gap: 8px; }
+  .people-workspace .heading h1 { font-size: 1.86em; }
+  .people-workspace .dossier .save { font-size: .8em; }
+  .person-recent li { grid-template-columns: 44px minmax(0,1fr) minmax(0,1fr); gap: 8px; }
+  .people-workspace .metrics dd { font-size: 1.09em; }
+  .people-workspace .starts-scroll table { font-size: .91em; }
+  .people-workspace .starts-scroll :is(th,td) { padding-inline: 8px; }
+}
+@media (max-width: 480px) {
+  .people-results table tbody td[data-label] { font-size: .87em; }
+  .people-results table tbody :is(.starts,.first,.second,.third)::before { display: block; }
+  .people-results .trainer-list-table tbody td.person { grid-column: span 4; }
+  .people-results .trainer-list-table tbody td.affiliation { grid-column: 5 / 8; }
+  .people-results .trainer-list-table tbody td.managed { grid-column: 8 / 13; }
+}
+@media (max-width: 370px) {
+  .people-results table tbody :is(.win-pct,.pair-pct,.place-pct)::before { display: block; }
+  .people-results .trainer-list-table tbody td.managed { padding-right: 42px; }
+  .people-workspace .topline { font-size: .8em; }
+  .people-workspace .find input { font-size: 16px; }
+  .people-workspace .find form { padding-left: 6px; }
+}
+
+.people-workspace .directory-heading .entity-region-tabs {
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  background: none;
+}
+.people-workspace .directory-heading .entity-region-tabs a { border: 0; box-shadow: none; }
+.people-workspace .unit h2 em { margin-inline-start: .35em; }
+.people-workspace .person-records .horse-cell a {
+  font-weight: 660;
+}
+.people-workspace .starts-scroll .person-records .race-number {
+  display: inline-grid;
+  align-content: center;
+  min-height: 44px;
+  font-size: 1em;
+}
+.people-workspace .person-records .race-number small { white-space: nowrap; }
+.people-workspace .starts-scroll .person-records .horse-cell { font-size: 1em; }
+.people-workspace .starts-scroll table tr > :first-child {
+  background: var(--paper);
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+}
+.people-workspace .starts-scroll table thead tr > :first-child { background: var(--tint); }
+.people-workspace .starts-scroll td .placing { box-shadow: none; padding: 4px; }
+.people-workspace .starts-scroll[data-wide]::before {
+  content: '표를 좌우로 밀어 볼 수 있습니다.';
+  display: block;
+  position: sticky;
+  left: 0;
+  width: fit-content;
+  margin-bottom: 6px;
+  color: var(--quiet);
+  font-size: .82em;
+}
+@media (max-width:700px) {
+  .people-workspace .directory-heading .entity-region-tabs { border-bottom: 1px solid var(--line); }
+  .people-workspace .directory-heading .entity-region-tabs a[aria-current] {
+    box-shadow: inset 0 -3px var(--green);
+  }
+}
+.people-results .regional-ownership { font-size: .82em; font-weight: 500; }
+.people-workspace .person-recent:has([data-rank="None"]) li {
+  grid-template-columns: 4.5em minmax(0,1.1fr) minmax(0,1fr);
+}
+.people-workspace .person-recent [data-rank="None"] {
+  font-size: .77em;
+  white-space: nowrap;
+}
+
+@media (max-width: 1100px) {
+  .people-workspace .unit :is(a, .starts-scroll),
+  .people-workspace .jockey-detail-periods a { scroll-margin-block-start: 64px; }
+}
+@media (min-width: 701px) and (max-width: 940px) {
+  .people-workspace .split {
+    display: grid;
+    grid-template-columns: minmax(0,1.15fr) minmax(0,1fr);
+    gap: 24px;
+  }
+}
+@media (max-width: 1100px) {
+  .people-workspace .person-records .placing { border-radius: 6px; }
+  .people-workspace .person-records .silk-number { flex-shrink: 0; box-shadow: none; }
+  .people-workspace .starts-scroll:has(.person-records) {
+    --record-race-width: clamp(5.375rem, 18vw, 7.5rem);
+    --record-horse-width: clamp(7.25rem, 24vw, 9.5rem);
+    scroll-padding-inline-start: calc(var(--record-race-width) + var(--record-horse-width));
+  }
+  .people-workspace .person-records .record-race {
+    box-sizing: border-box;
+    width: var(--record-race-width);
+    min-width: var(--record-race-width);
+    max-width: var(--record-race-width);
+    padding-inline: 5px;
+  }
+  .people-workspace .person-records .record-rank {
+    width: 3.5rem;
+    padding-inline: 4px;
+  }
+  .people-workspace .person-records .record-horse {
+    box-sizing: border-box;
+    position: sticky;
+    inset-inline-start: var(--record-race-width);
+    z-index: 1;
+    width: var(--record-horse-width);
+    min-width: var(--record-horse-width);
+    max-width: var(--record-horse-width);
+    padding-inline: 6px;
+    box-shadow: inset -1px 0 var(--line);
+  }
+  .people-workspace .person-records :is(.record-race, .record-horse) {
+    white-space: normal;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  .people-workspace .starts-scroll :is(.jockey-partner-table, .managed-horses) tr > :first-child { position: static; }
+  .people-workspace .starts-scroll :is(.jockey-partner-table, .managed-horses) tr > :nth-child(2) {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    max-width: 8em;
+    box-shadow: inset -1px 0 var(--line);
+  }
+  .people-workspace .starts-scroll :is(.jockey-partner-table, .managed-horses) tbody th,
+  .people-workspace #frequent-horses .starts-scroll tbody th {
+    white-space: normal;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+  .people-workspace .person-records tbody .record-horse,
+  .people-workspace :is(.jockey-partner-table, .managed-horses) tbody tr > th:nth-child(2) {
+    background: var(--paper);
+  }
+}
+@media (max-width: 700px) {
+  .people-workspace .starts-scroll :is(.people-stats, .jockey-partner-table, .managed-horses) :is(th,td),
+  .people-workspace #frequent-horses .starts-scroll :is(th,td) { padding-inline: 5px; }
+  .people-workspace .starts-scroll :is(.jockey-partner-table, .managed-horses) tr > :first-child { width: 2.75rem; }
+  .people-workspace .starts-scroll .jockey-partner-table tr > :nth-child(2) { min-width: 4.5em; }
+  .people-workspace .starts-scroll .managed-horses tr > :nth-child(2),
+  .people-workspace #frequent-horses .starts-scroll tr > :first-child { min-width: 7em; }
+  .people-workspace .starts-scroll .managed-horses th:last-child {
+    min-width: 5.5em;
+    white-space: normal;
+    word-break: keep-all;
+  }
+  .people-workspace .person-records .horse-cell { gap: 5px; }
+  .people-workspace .person-records .horse-cell .silk-number { width: 25px; height: 25px; }
+}
+.people-workspace .starts-scroll tbody tr:is(:hover,:focus-within) > :is(th,td) {
+  background: var(--tint);
+}

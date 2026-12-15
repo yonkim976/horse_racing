@@ -1,0 +1,15 @@
+{% extends "stories/base.html" %}
+{% block title %}마필 이야기 | 마필로그{% endblock %}
+{% block meta_description %}첫 출발부터 잊지 못할 승부까지, 경주마와 그 곁을 지킨 사람들의 이야기를 마필로그 다큐멘터리와 실제 경주 기록으로 만나보세요.{% endblock %}
+{% block content %}
+<header class="story-index-title">
+  <h1>마필 이야기</h1>
+  <p>경주마 한 마리와 그 곁을 지킨 사람들의 이야기.</p>
+</header>
+{% for item in stories %}
+  {{ story_cover(item, 'index', loop.first) }}
+{% else %}
+  <p>공개된 마필 이야기가 없습니다.</p>
+{% endfor %}
+<a class="story-link" href="/horses">마필 검색 <span aria-hidden="true">→</span></a>
+{% endblock %}

@@ -50,18 +50,12 @@ document.querySelectorAll('[data-seoul-map]').forEach((root) => {
     root.querySelector('[data-seoul-route-title]').textContent = button.dataset.routeTitle;
     root.querySelector('[data-seoul-route-description]').textContent = button.dataset.routeDescription;
     svg.setAttribute('aria-label', `${root.dataset.courseName || "서울"} ${label} 표준 경로 구조도`);
-    svg.querySelector('title').textContent = `${root.dataset.courseName || "서울"} ${label} 표준 경로 구조도`;
   }));
   sourceButton?.addEventListener('click', () => {
     const show = source.hidden;
     source.hidden = !show;
     viewport.classList.toggle('with-source', show);
     sourceButton.setAttribute('aria-pressed', String(show));
-  });
-  root.querySelector('[data-seoul-zoom]')?.addEventListener('click', (event) => {
-    const zoom = viewport.classList.toggle('zoomed');
-    event.currentTarget.setAttribute('aria-pressed', String(zoom));
-    event.currentTarget.textContent = zoom ? '전체 보기' : '확대 보기';
   });
 });
 

@@ -34,7 +34,7 @@ TOP_DEG = degrees(
 TOP_LEFT_DEG = TOP_RIGHT_DEG = TOP_DEG
 CHUTE_1000_DEG, CHUTE_1600_DEG = 100.0, -6.0
 RAIL_OPEN_DEG = 55.0  # right-turn rail starts here; the 2C gap lets long races cross
-TRANSFER_EXIT_DEG, TRANSFER_MERGE_M = 65.0, 50  # long races cross inside that gap
+TRANSFER_EXIT_DEG, TRANSFER_MERGE_M = 61.5, 50  # long races cross inside that gap
 
 
 def _point(centre, radius, deg):
@@ -120,6 +120,7 @@ def _home_inner(metres_before_right):
 GOAL_X = round(_point(*_left(OUTER), 270)[0] + (RIGHT_C[0] - LEFT_C[0]) * GOAL_M / HOME_M, 2)
 FINISH_Y = round(_point(*_left(OUTER), 270)[1], 2)
 INNER_HOME_Y = round(_point(*_left(INNER), 270)[1], 2)
+TRANSFER_MERGE = _top_outer(BACK_M - TRANSFER_MERGE_M)
 
 
 def route_pieces(d):
@@ -129,13 +130,18 @@ def route_pieces(d):
         chute_m = d - sum(m for m, _ in tail)
         start = _along(joint, CHUTE_1000_DEG, chute_m * CHUTE_SCALE)
         return [(chute_m, f"M {_fmt(start)} L {_fmt(joint)}"), *tail]
-    if d in (1200, 1300, 1400):
-        back_m = d - LEFT_OUTER_M - GOAL_M
-        pieces = [(back_m, f"M {_fmt(_top_outer(back_m))} L {_fmt(_top_outer(0))}")]
-        return [*pieces, *_outer_tail()]
     rc, rr = _right(OUTER)
     top = _point(rc, rr, TOP_RIGHT_DEG)
     back = (BACK_M, f"M {_fmt(top)} L {_fmt(_top_outer(0))}")
+    if d == 1200:
+        back_m = d - LEFT_OUTER_M - GOAL_M
+        return [(back_m, f"M {_fmt(_top_outer(back_m))} L {_fmt(_top_outer(0))}"), *_outer_tail()]
+    if d in (1300, 1400):
+        # The chute uses a different drawing scale from the common back straight.
+        # Calibrate them separately so shared timing points have shared coordinates.
+        back_m = d - LEFT_OUTER_M - GOAL_M
+        chute = (back_m - BACK_M, f"M {_fmt(_top_outer(back_m))} L {_fmt(top)}")
+        return [chute, back, *_outer_tail()]
     if d == 1600:
         joint = _point(rc, rr, CHUTE_1600_DEG)
         arc_m = RIGHT_OUTER_M * (TOP_RIGHT_DEG - CHUTE_1600_DEG) / (TOP_RIGHT_DEG + 90)
@@ -154,16 +160,19 @@ def route_pieces(d):
     bottom = _point(ic, ir, -90)
     exit_ = _point(ic, ir, TRANSFER_EXIT_DEG)
     arc_m = RIGHT_INNER_M * (TRANSFER_EXIT_DEG + 90) / (TOP_RIGHT_DEG + 90)
-    merge = _top_outer(BACK_M - TRANSFER_MERGE_M)
-    transfer = (
-        f"M {_fmt(exit_)} C {_fmt(_along(exit_, TRANSFER_EXIT_DEG, -30))} "
-        f"{_fmt(_top_outer(BACK_M - 15))} {_fmt(merge)}"
-    )
+    # Intersect the inner turn tangent with the outer back straight.
+    # The turn centre lies one outer radius from that straight.
+    angle = radians(TOP_RIGHT_DEG - TRANSFER_EXIT_DEG)
+    tangent_length = (rr - ir * cos(angle)) / sin(angle)
+    joint = _along(exit_, TRANSFER_EXIT_DEG, -tangent_length)
+    landing = hypot(joint[0] - TRANSFER_MERGE[0], joint[1] - TRANSFER_MERGE[1])
+    lead = _along(joint, TRANSFER_EXIT_DEG, landing)
+    transfer = f"M {_fmt(exit_)} L {_fmt(lead)} Q {_fmt(joint)} {_fmt(TRANSFER_MERGE)}"
     return [
         (inner_m, f"M {_fmt(_home_inner(inner_m))} L {_fmt(bottom)}"),
         (arc_m, f"M {_fmt(bottom)} " + _arc(ic, ir, -90, TRANSFER_EXIT_DEG)),
         (RIGHT_INNER_M - arc_m + TRANSFER_MERGE_M, transfer),
-        (BACK_M - TRANSFER_MERGE_M, f"M {_fmt(merge)} L {_fmt(_top_outer(0))}"),
+        (BACK_M - TRANSFER_MERGE_M, f"M {_fmt(TRANSFER_MERGE)} L {_fmt(_top_outer(0))}"),
         *_outer_tail(),
     ]
 
@@ -270,6 +279,15 @@ def build_yeongcheon_diagram(distance):
         )
         x, y = at(points, 0)
         label, description = ROUTE_TEXT.get(d, ROUTE_TEXT["long"])
+        merge = (
+            dict(
+                x=round(TRANSFER_MERGE[0], 2),
+                y=round(TRANSFER_MERGE[1], 2),
+                label="2코너 외주로 합류",
+            )
+            if d >= 1800
+            else None
+        )
         variants.append(
             dict(
                 distance=d,
@@ -280,6 +298,7 @@ def build_yeongcheon_diagram(distance):
                 label=label,
                 description=description,
                 selected=d == distance,
+                merge=merge,
                 metric=metric,
             )
         )

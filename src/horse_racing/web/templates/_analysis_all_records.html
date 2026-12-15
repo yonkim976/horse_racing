@@ -34,8 +34,9 @@
   <div class="ra-all-records-identity">
     <div class="ra-all-records-name">{{ stone(runner.number) }}<a href="/horses/{{ runner.profile.get('official_id', runner.horse_id) }}?tab=records">{{ runner.horse }}</a></div>
     <span title="이번 경주의 기수와 부담중량">{{ runner.jockey }} · {{ runner.weight }}</span>
-    <span>{{ runner.trainer }} 조교사{% if runner.state == '출전취소' %} · 출전취소{% endif %}</span>
+    <span>{{ runner.trainer }} 조교사{% if runner.non_starter %} · {{ runner.state }}{% endif %}</span>
     <span>경주 {{ runner.history|length }}건 · 심사 {{ runner.trials|length }}건</span>
+    <button type="button" class="ra-button" data-select-runner="{{ runner.entry_id }}" aria-label="{{ runner.horse }} 기록·영상">기록·영상</button>
   </div>
 </th>
 {%- endmacro %}
@@ -43,7 +44,9 @@
 <section id="all-runner-records" class="ra-panel ra-all-records" aria-labelledby="all-records-title">
   <div class="ra-panel-heading">
     <div><h2 id="all-records-title">출전마 최근 경주·주행심사</h2><p>마번 순서 · 경주와 주행심사를 최신순으로 함께 표시 · 경주 최근 {{ page.history_limit }}전, 주행심사 최근 12회까지</p></div>
+    <label class="ra-check-label"><input type="checkbox" data-same-distance> 현재 거리 {{ page.selected_race.distance }}m만</label>
   </div>
+  <p class="ra-footnote" data-overview-count role="status" hidden></p>
   <div class="ra-table-scroll" tabindex="0" aria-label="전체 출전마 최근 경주와 주행심사 기록표">
     <table class="ra-all-records-table">
       <thead><tr>
@@ -59,7 +62,7 @@
         {% for record in runner.trials %}{% set rows.items = rows.items + [{'kind':'trial', 'record':record}] %}{% endfor %}
         {% for item in rows.items | sort(attribute='record.date', reverse=true) %}
         {% set record, kind = item.record, item.kind %}
-        <tr data-all-records-kind="{{ kind }}">
+        <tr data-all-records-kind="{{ kind }}" data-history-distance="{{ record.distance }}">
           {% if loop.first %}{{ horse_identity(runner, rows.items|length) }}{% endif %}
           <td class="ra-all-records-date">
             <div class="ra-all-records-date-line">{% if kind == 'race' and record.race_id %}<a href="/races/{{ record.race_id }}">{{ record.date }}</a>{% else %}<span>{{ record.date }}</span>{% endif %}{% if record.video_url %}{{ video(record.video_url, runner.horse ~ ' · ' ~ record.date ~ (' 경주' if kind == 'race' else ' 주행심사')) }}{% endif %}</div>

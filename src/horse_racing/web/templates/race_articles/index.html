@@ -2,19 +2,53 @@
 
 {% block title %}분석글 | 마필로그 Mapilog{% endblock %}
 {% block meta_description %}마필로그의 경주별 예상 전개와 관심마, 경주 후 복기를 읽어보세요.{% endblock %}
+{% block body_class %}article-index{% endblock %}
 {% block article_head %}
-<script src="{{ url_for('static', path='/js/race-article-dates.js') }}?v=4" defer></script>
+<link rel="stylesheet" href="{{ url_for('static', path='/css/article-index.css') }}?v=1">
+<script src="{{ url_for('static', path='/js/race-article-dates.js') }}?v=5" defer></script>
 {% endblock %}
+
+{% macro chapter(item) %}
+<a class="edition-video" href="{{ item.video[0] }}" target="_blank" rel="noopener noreferrer">
+  <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M5 3 17 10 5 17Z" fill="currentColor"/></svg>
+  영상 {{ item.video[1] }}부터 <span aria-hidden="true">↗</span><span class="mag-sr">{{ item.race }} 새 탭에서 열기</span>
+</a>
+{% endmacro %}
 
 {% block content %}
 <section class="race-articles" aria-labelledby="race-articles-title">
-  <h1 id="race-articles-title">분석글</h1>
+  <div class="edition-heading">
+    <h1 id="race-articles-title">분석글</h1>
+    <a href="/racing-guide">경마 길라잡이 <span aria-hidden="true">→</span></a>
+  </div>
+  {% if lead %}
+  <section class="edition-lead" aria-labelledby="lead-title">
+    <img src="{{ url_for('static', path='/images/home/hero.webp') }}" width="1672" height="941" alt="" fetchpriority="high">
+    <div>
+      <p><strong>{{ '경주 복기' if lead.is_review else '경주 프리뷰' }}</strong>
+        <time datetime="{{ lead.date }}">{{ lead.date_label or lead.date }}</time> · {{ lead.race }}</p>
+      <h2 id="lead-title">{{ lead.card_title }}</h2>
+      <div class="edition-actions">
+        <a href="/articles/{{ lead.slug }}">분석글 읽기 <span aria-hidden="true">→</span></a>
+        {% if lead.video %}{{ chapter(lead) }}{% endif %}
+      </div>
+    </div>
+  </section>
+  {% endif %}
+  <div class="edition-kinds" role="group" aria-label="글 종류" hidden>
+    {% for key, label in [('all','전체'), ('preview','경주 프리뷰'), ('review','경주 복기'), ('note','기획 분석')] %}
+    <button type="button" data-kind="{{ key }}">{{ label }}</button>
+    {% endfor %}
+  </div>
   <div class="race-articles-date-toolbar">
-    <nav class="race-articles-dates" aria-label="이번 주 분석글" data-article-date-tabs data-default-day="{{ default_day }}">
+    {% if archive_days %}
+    <a href="#day-{{ archive_days[-1] }}" class="edition-recent">지난 경주 <time datetime="{{ archive_days[-1] }}">{{ archive_days[-1][5:]|replace('-', '.') }}</time></a>
+    {% endif %}
+    <nav class="race-articles-dates" aria-label="이번 주 분석글" data-article-date-tabs data-default-day="{{ default_day }}" data-initial-day="{{ initial_day }}">
       {% for tab in weekend %}
       <a href="#day-{{ tab.day }}" id="article-tab-{{ tab.day }}">
         <span class="race-articles-weekday">
-          <span class="race-articles-tab-regions" role="img" aria-label="{{ tab.venues|join(', ') }}">
+          <span class="race-articles-tab-regions"{% if not by_day.get(tab.day.isoformat()) %} hidden{% endif %} role="img" aria-label="{{ tab.venues|join(', ') }}">
             {% for venue in tab.venues %}
             <abbr class="race-articles-region-badge" data-racecourse="{{ venue }}" title="{{ venue }}" aria-hidden="true">{{ venue[0] }}</abbr>
             {% endfor %}
@@ -27,7 +61,9 @@
     </nav>
     {% if archive_days %}
     <button class="race-articles-archive-button" type="button" aria-haspopup="dialog"
-      aria-controls="article-archive-calendar" data-article-archive-open hidden>이전 글 달력</button>
+      aria-controls="article-archive-calendar" data-article-archive-open hidden>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4"/></svg>
+      이전 글 달력</button>
     {% endif %}
   </div>
   {% if archive_days %}
@@ -41,7 +77,7 @@
       </div>
       <div class="race-articles-calendar-controls">
         <label for="article-calendar-month">연월</label>
-        <select id="article-calendar-month" autofocus></select>
+        <select id="article-calendar-month" name="month" autofocus></select>
       </div>
       <div class="calendar-weekdays" aria-hidden="true">
         <span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span><span>일</span>
@@ -51,7 +87,26 @@
     </div>
   </dialog>
   {% endif %}
-  {% set by_day = dict(articles|groupby('date')) %}
+  <div class="edition-tools" hidden>
+    <p role="status" aria-live="polite"></p>
+    <div class="edition-venues" role="group" aria-label="경마장">
+      <button type="button" data-venue="">전체 경마장</button>
+      {% for venue in venues %}<button type="button" data-venue="{{ venue }}">{{ venue }}</button>{% endfor %}
+    </div>
+  </div>
+  <div id="edition-notes">
+    {% for slug, story in data_stories.items() %}
+    <a class="edition-note" href="{{ url_for('racing_data_story', slug=slug).path }}">
+      <div>
+        <strong>마필로그 노트 · {{ story.topic }}</strong>
+        <h2>{{ story.title }}</h2>
+        <p>{{ story.description }}</p>
+        <span>기획 분석 읽기 →</span>
+      </div>
+      {% if story.stat %}<div class="edition-stat"><b>{{ story.stat.value }}</b>{{ story.stat.label }}</div>{% endif %}
+    </a>
+    {% else %}<p>공개된 기획 분석이 없습니다.</p>{% endfor %}
+  </div>
   <div id="article-days">
     {% for date in article_days %}
     {% set day_articles = by_day.get(date, []) %}
@@ -65,12 +120,12 @@
           <h3 id="{{ venue_heading }}">{{ venue }}</h3>
           <ul class="race-articles-list">
             {% for article in venue_articles %}
-            <li>
+            <li data-article-kind="{{ 'review' if article.is_review else 'preview' }}">
               <a class="race-articles-card" href="/articles/{{ article.slug }}">
                 <div class="race-articles-card-head">
                   <h4>
                     <span class="race-articles-card-round">{{ article.round_label }}</span>
-                    {% if article.card_title %}<span class="race-articles-card-title" data-fit-article-title="13">{{ article.card_title }}</span>{% endif %}
+                    {% if article.card_title %}<span class="race-articles-card-title">{{ article.card_title }}</span>{% endif %}
                   </h4>
                   {% if article.start_time %}<time datetime="{{ article.start_time }}">{{ article.start_time }}</time>{% endif %}
                 </div>
@@ -96,6 +151,7 @@
                 {% endif %}
                 <span class="race-articles-card-cta">글 보러가기 <span aria-hidden="true">→</span></span>
               </a>
+              {% if article.video %}{{ chapter(article) }}{% endif %}
             </li>
             {% endfor %}
           </ul>
@@ -105,13 +161,17 @@
       {% else %}
       <div class="race-articles-empty-day">
         <p>이 날짜에 발행된 분석글이 아직 없습니다.</p>
-        {% if archive_days %}
-        <button type="button" data-article-archive-open hidden>이전 글 달력 보기 <span aria-hidden="true">→</span></button>
-        {% endif %}
+        {% if lead %}<a href="#day-{{ initial_day }}">최근 경주 글 보기 →</a>{% endif %}
+        <a href="/racing-guide">경마 길라잡이 읽기 →</a>
+        <a href="https://youtu.be/gfykA0bELxE" target="_blank" rel="noopener noreferrer">강풍마의 역전 보기 ↗<span class="mag-sr">새 탭에서 열기</span></a>
       </div>
       {% endif %}
     </section>
     {% endfor %}
+  </div>
+  <div class="edition-no-match" hidden>
+    <p>조건에 맞는 글이 없습니다.</p>
+    <button type="button">전체 글 보기 →</button>
   </div>
   <script id="article-archive-dates" type="application/json">{{ archive_days|tojson }}</script>
 </section>

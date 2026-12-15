@@ -2,6 +2,13 @@
   <span class="silk-number silk-{{ number }}">{{ number }}</span>
 {%- endmacro %}
 
+{% macro finish_label(value) -%}
+  {%- if ' · ' in value -%}
+    {% set code, ruling = value.split(' · ', 1) -%}
+    <span class="race-finish-code">{{ code }}</span> <span class="race-finish-ruling"{% if code == '93' and ruling == '출전제외' %} title="출발제외 · 실제 출전에서 제외"{% endif %}>{{ ruling }}</span>
+  {%- else -%}{{ value }}{%- endif -%}
+{%- endmacro %}
+
 {% macro equipment_label(label) -%}
   {%- for group in label.split(',') -%}
     {%- if not loop.first %} {% endif -%}
@@ -37,31 +44,39 @@
   {%- endif -%}
 {%- endmacro %}
 
-{% macro entry_table(entries, scheduled=false, highlight_weight_changes=false, show_forecast=false) %}
+{% macro jockey_link(entry) -%}
+  {%- if entry.jockey_id -%}
+    <a class="entity-link" href="/jockeys/{{ entry.jockey_id }}">{{ entry.jockey_name }}</a>
+  {%- else -%}
+    {{ entry.jockey_name }}
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro entry_table(entries, scheduled=false, highlight_weight_changes=false, show_forecast=false, sticky_identity=false) %}
   {% set show_rating = entries | rejectattr('rating', 'equalto', '—') | list %}
-  <div class="table-scroll">
-    <table class="entry-table{% if scheduled %} scheduled-entry-table{% endif %}" data-sortable>
+  <div class="table-scroll"{% if sticky_identity %} tabindex="0" role="region" aria-label="{{ '출전표' if scheduled else '출전마 결과표' }}"{% endif %}>
+    <table class="entry-table{% if scheduled %} scheduled-entry-table{% endif %}{% if sticky_identity %} race-v2-identity-table{% endif %}" data-sortable>
       <thead>
         <tr>
-          <th>순위</th>
-          <th>마번 / 마명</th>
+          <th{% if sticky_identity %} class="race-v2-rank" scope="col"{% endif %}>순위</th>
+          <th{% if sticky_identity %} class="race-v2-horse" scope="col"{% endif %}>마번 / 마명</th>
           <th>기수</th>
           <th>조교사</th>
           <th>마주</th>
           {% if scheduled %}
-          <th title="괄호는 직전 실제 출전 대비 증감 · kg">부담중량</th>
-          <th title="직전 실제 출전일부터 이번 경주일까지 · 주 단위 반올림">출전주기</th>
+          <th class="entry-number" title="괄호는 직전 실제 출전 대비 증감 · kg">부담중량</th>
+          <th class="entry-number" title="직전 실제 출전일부터 이번 경주일까지 · 주 단위 반올림">출전주기</th>
           <th title="출전표 기준 · + 신규 착용, - 해제">장구현황</th>
-          <th title="최근 1개월 · 경주일 기준, 경주 당일 제외 · 수집된 조교 세션 수">조교횟수</th>
-          {% if show_rating %}<th>레이팅</th>{% endif %}
+          <th class="entry-number" title="최근 1개월 · 경주일 기준, 경주 당일 제외 · 수집된 조교 세션 수">조교횟수</th>
+          {% if show_rating %}<th class="entry-number">레이팅</th>{% endif %}
           {% else %}
-          <th>부담중량</th>
-          <th>마체중</th>
-          {% if show_rating %}<th>레이팅</th>{% endif %}
-          <th>기록</th>
-          <th>착차</th>
-          <th>단승</th>
-          <th>연승</th>
+          <th class="entry-number">부담중량</th>
+          <th class="entry-number">마체중</th>
+          {% if show_rating %}<th class="entry-number">레이팅</th>{% endif %}
+          <th class="entry-number">기록</th>
+          <th class="entry-number">착차</th>
+          <th class="entry-number">단승</th>
+          <th class="entry-number">연승</th>
           {% endif %}
           {% if show_forecast %}
           <th class="forecast-rank">예상순위</th>
@@ -72,12 +87,12 @@
       <tbody>
         {% for entry in entries %}
           <tr class="{{ entry.row_class }}">
-            <td>
+            <td{% if sticky_identity %} class="race-v2-rank"{% endif %}>
               <strong class="placing {% if entry.special_outcome %}special{% endif %}">
-                {{ entry.finish_position }}
+                {{ finish_label(entry.finish_position) if sticky_identity else entry.finish_position }}
               </strong>
             </td>
-            <td>
+            <td{% if sticky_identity %} class="race-v2-horse"{% endif %}>
               <div class="horse-cell">
                 {{ silk(entry.horse_number) }}
                 <span>
@@ -88,13 +103,7 @@
                 </span>
               </div>
             </td>
-            <td>
-              {% if entry.jockey_id %}
-                <a class="entity-link" href="/jockeys/{{ entry.jockey_id }}">{{ entry.jockey_name }}</a>
-              {% else %}
-                {{ entry.jockey_name }}
-              {% endif %}
-            </td>
+            <td>{{ jockey_link(entry) }}</td>
             <td>
               {% if entry.trainer_id %}
                 <a class="entity-link" href="/trainers/{{ entry.trainer_id }}">{{ entry.trainer_name }}</a>

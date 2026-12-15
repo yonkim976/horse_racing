@@ -14,11 +14,17 @@ from functools import lru_cache
 from pathlib import Path
 from statistics import mean, stdev
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
-from horse_racing.db.models import Horse, Race, Racecourse, RaceEntry, RaceResult
-from horse_racing.web.formatting import format_finish_position, format_race_time, today_seoul
+from horse_racing.db.models import Horse, Race, Racecourse, RaceEntry
+from horse_racing.web.formatting import (
+    finish_ruling,
+    format_finish_position,
+    format_race_time,
+    today_seoul,
+)
+from horse_racing.web.starts import actual_start_clause
 
 REFERENCE_PATH = Path(__file__).with_name("data") / "horse_evaluation_v1.json"
 MEETS = {1: "서울", 3: "부산경남"}
@@ -103,7 +109,7 @@ class EvaluatedStart:
 
     @property
     def finish_label(self) -> str:
-        if self.source.disqualified:
+        if self.source.disqualified or self.source.outcome_remark == "실격":
             return "실격"
         if self.source.outcome_remark in ("중지", "주행중지"):
             return "주행중지"
@@ -373,18 +379,7 @@ def load_horse_evaluation(
                 Racecourse.kra_meet_code.in_([1, 3]),
                 Race.status == "completed",
                 Race.race_date_local <= as_of - timedelta(days=2),
-                # Historical text-imported stops/DQs can have scratched=True.
-                or_(
-                    RaceEntry.scratched.is_(False),
-                    RaceResult.disqualified.is_(True),
-                    RaceResult.rank_remark.in_(["중지", "주행중지", "실격"]),
-                ),
-                or_(
-                    RaceResult.finish_position.between(1, 20),
-                    RaceResult.finish_position.in_([93, 96]),
-                    RaceResult.disqualified.is_(True),
-                    RaceResult.rank_remark.in_(["중지", "주행중지", "실격"]),
-                ),
+                actual_start_clause(max_finish=20),
             )
             .options(
                 joinedload(RaceEntry.race).joinedload(Race.racecourse), joinedload(RaceEntry.result)
@@ -409,7 +404,7 @@ def load_horse_evaluation(
             body_weight=e.body_weight_kg,
             carried_weight=e.carried_weight_kg,
             race_id=e.race.id,
-            outcome_remark=e.result.rank_remark,
+            outcome_remark=finish_ruling(e.result.rank_remark, e.result.margin_text),
         )
         for e in entries
     ]

@@ -1,0 +1,66 @@
+{% macro racing_info(placement) %}
+{% set path = request.url.path %}
+<details class="mag-racing-info mag-racing-info--{{ placement }}" data-racing-info{% if active_nav in ['horses', 'jockeys', 'trainers', 'owners', 'distances'] %} data-current{% endif %}>
+  <summary>
+    경마정보
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+  </summary>
+  <div class="mag-racing-info-panel">
+    <ul role="list">
+      {% for href, label in [('/horses', '마필 정보'), ('/jockeys', '기수 정보'), ('/trainers', '조교사 정보'), ('/owners', '마주 정보')] %}
+      <li><a href="{{ site|default('') }}{{ href }}"{% if path == href or path.startswith(href ~ '/') %} aria-current="{{ 'page' if path == href else 'location' }}"{% endif %}>{{ label }}</a></li>
+      {% endfor %}
+    </ul>
+    <div class="mag-racing-info-courses">
+      <p id="mag-racing-courses-{{ placement }}">경주로 정보</p>
+      <ul role="list" aria-labelledby="mag-racing-courses-{{ placement }}">
+        {% for course, label in [('seoul', '서울'), ('busan', '부산'), ('jeju', '제주'), ('yeongcheon', '영천')] %}
+        {% set prefix = '/racecourses/' ~ course ~ '/' %}
+        {% set href = prefix ~ 'course' %}
+        <li><a href="{{ site|default('') }}{{ href }}"{% if path.startswith(prefix) %} aria-current="{{ 'page' if path == href else 'location' }}"{% endif %}>{{ label }} 경주로</a></li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+</details>
+{% endmacro %}
+<a class="mag-skip" href="#mag-main">본문으로 건너뛰기</a>
+<header class="mag-header{% if analysis_workspace|default(false) and not analysis_mobile %} site-header{% endif %}">
+  <div class="mag-row">
+    <a class="brand" href="/" aria-label="마필로그 홈">
+      {% for part, width in [('symbol', 55), ('wordmark', 102)] %}
+      {% for color in ['color', 'white'] %}
+      <img class="brand-{{ part }} brand-logo-{{ color }}" width="{{ width }}" height="38"
+           src="{{ url_for('static', path='/images/brand/mapilog-' ~ part ~ '-' ~ color ~ '.svg') }}" alt="">
+      {% endfor %}
+      {% endfor %}
+    </a>
+    {% set current_menu = {'home': '/', 'analysis': '/analysis', 'races': '/schedule', 'articles': '/articles'}.get(active_nav) %}
+    <nav class="mag-nav" aria-label="주요 메뉴">
+      {% for href, label, path in [
+        ('/', '홈', 'M3 10 12 3l9 7v10H3ZM9 20v-7h6v7'),
+        ('/analysis', '경주 예측', 'M3 3v18h18M7 16v-4m5 4V8m5 8V5'),
+        ('/articles', '분석글', 'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14'),
+        ('/schedule', '일정·기록', 'M4 5h16v16H4ZM8 3v4m8-4v4M4 10h16M8 14h1m3 0h1m3 0h1')
+      ] %}
+      <a href="{{ href }}"{% if href == current_menu %} aria-current="{{ 'page' if request.url.path in [href, '/'] else 'location' }}"{% endif %}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{ path }}"/></svg>
+        {{ label }}
+      </a>
+      {% endfor %}
+      {{ racing_info('desktop') }}
+      <a href="/racing-guide"{% if active_nav == 'racing-guide' %} aria-current="{{ 'page' if request.url.path == '/racing-guide' else 'location' }}"{% endif %}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9 12 4l10 5-10 5ZM6 11v6q6 5 12 0v-6m4-2v7"/></svg>
+        <span>경마&nbsp;</span>길라잡이
+      </a>
+    </nav>
+    <div class="mag-controls">
+      {{ racing_info('mobile') }}
+      <button type="button" data-easy-toggle aria-pressed="false" aria-label="큰글씨 모드로 보기">가<sup>+</sup></button>
+      <button type="button" class="theme-toggle" data-theme-toggle aria-label="다크 모드로 전환">
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 16A9 9 0 0 1 8 6a7 7 0 0 0 10 10Z"/></svg>
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></svg>
+      </button>
+    </div>
+  </div>
+</header>

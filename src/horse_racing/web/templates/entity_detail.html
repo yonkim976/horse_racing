@@ -1,620 +1,148 @@
-{% extends "base.html" %}
+{% extends "_directory_base.html" %}
 {% from "_macros.html" import silk %}
+{% from "_jockey_stats_table.html" import stats_table %}
+{% set jockey = detail.jockey_detail %}
+{% set trainer = active_nav == 'trainers' %}
+{% set owner = active_nav == 'owners' %}
+{% set meta = dict(detail.meta_rows) %}
+{% set tab = horse_tab %}
+{% set base_path = '/' ~ active_nav ~ '/' ~ detail.official_id|urlencode %}
+{% set special = ('partners','함께 입상') if jockey else ('managed','관리 마필') if trainer else ('horses','출전 마필') %}
+{% block title %}{{ detail.name_ko }} · {{ role }} · 마필로그 Mapilog{% endblock %}
+{% block meta_description %}{{ detail.name_ko }} {{ role }}의 기본 정보와 최근 출전, 기간별 경주 성적을 확인하세요.{% endblock %}
+{% block crumb %}<a href="/{{ active_nav }}" id="back">‹ {{ role }} 검색</a><span aria-hidden="true">/</span><span class="person-crumb">{{ detail.name_ko }}</span>{% endblock %}
 
-{% block title %}{{ detail.name_ko }} · {{ detail.kind.label }} · 마필로그 Mapilog{% endblock %}
-{% block meta_description %}{{ detail.name_ko }}의 기본 정보와 출전 이력을 확인합니다.{% endblock %}
-{% block extra_head %}
-  {% if detail.kind.slug in ['horses', 'jockeys'] %}
-    <link rel="stylesheet" href="{{ url_for('static', path='/css/horse-detail.css') }}?v=4">
-  {% endif %}
-  {% if detail.kind.slug == 'jockeys' %}
-    <link rel="stylesheet" href="{{ url_for('static', path='/css/jockey-detail.css') }}?v=3">
-  {% endif %}
-  {% if detail.evaluation %}
-    <link rel="stylesheet" href="{{ url_for('static', path='/css/horse-evaluation.css') }}?v=3">
-  {% endif %}
-{% endblock %}
+{% macro tab_link(key) -%}
+{{ base_path }}?tab={{ key }}{% if jockey %}&amp;period={{ jockey.partner_period }}{% endif %}
+{%- endmacro %}
 
-{% block content %}
-{% set is_horse = detail.kind.slug == 'horses' %}
-{% set is_jockey = detail.kind.slug == 'jockeys' %}
-{% set has_detail_tabs = is_horse or is_jockey %}
-<section class="page-intro compact-intro">
-  <div>
-    <p class="eyebrow">{{ detail.kind.label | upper }} PROFILE</p>
-    <div class="entity-title-line">
-      <h1>{{ detail.name_ko }}</h1>
-      {% if detail.status_label %}<span class="horse-status-badge" data-status="{{ detail.status_key }}">{{ detail.status_label }}</span>{% endif %}
-    </div>
-    <p>{{ detail.kind.id_label }} {{ detail.official_id }}</p>
+{% macro frequent_horses() %}
+<section class="unit" id="frequent-horses">
+  <h2>{{ '자주 기승한 말' if jockey else '출전이 많은 말' }}</h2>
+  <p class="hint">경주 당시 {{ role }} 기준으로 출전이 많은 최대 10두를 표시합니다.{% if owner %} 현재 소유 현황과 다를 수 있습니다.{% endif %}</p>
+  {% if stats.horses %}
+  <div class="starts-scroll" role="region" aria-label="마필별 성적" tabindex="0">
+    <table><thead><tr><th>마명</th><th>출전</th><th>1위</th><th>2위</th><th>3위</th><th>승률</th><th>입상률</th></tr></thead>
+      <tbody>{% for h in stats.horses %}
+        <tr><th scope="row"><a href="/horses/{{ h.official_id|urlencode }}">{{ h.name }}</a></th>
+          <td>{{ h.starts }}</td><td>{{ h.wins }}</td><td>{{ h.seconds }}</td><td>{{ h.thirds }}</td>
+          <td>{{ h.win_rate }}</td><td>{{ h.place_rate }}</td></tr>
+      {% endfor %}</tbody>
+    </table>
   </div>
-  <a class="back-link" href="/{{ detail.kind.slug }}">← {{ detail.kind.plural_label }} 목록</a>
+  {% else %}<p class="hint">집계할 출전 기록이 없습니다.</p>{% endif %}
 </section>
+{% endmacro %}
 
-{% if is_horse %}
-<nav class="horse-detail-tabs" aria-label="말 상세 메뉴">
-  {% for key, label in [('profile', '기본정보'), ('records', '전적'), ('evaluation', '말별 평가표'), ('history', '말이력')] %}
-  <a href="/horses/{{ detail.official_id }}?tab={{ key }}"{% if horse_tab == key %} aria-current="page"{% endif %}>{{ label }}</a>
-  {% endfor %}
-</nav>
-{% endif %}
-
-{% if is_jockey %}
-<nav class="horse-detail-tabs" aria-label="기수 상세 메뉴">
-  {% for key, label in [('profile', '기본정보'), ('records', '출전 이력'), ('performance', '기간별 성적'), ('partners', '함께 입상')] %}
-  <a href="/jockeys/{{ detail.official_id }}?tab={{ key }}&amp;period={{ detail.jockey_detail.partner_period }}"{% if horse_tab == key %} aria-current="page"{% endif %}>{{ label }}</a>
-  {% endfor %}
-</nav>
-{% endif %}
-
-{% if not has_detail_tabs %}
-<section class="summary-grid" aria-label="성적 요약">
-  <article class="summary-card primary">
-    <span>출전</span>
-    <strong data-countup>{{ detail.entry_count }}</strong>
-    <small>STARTS</small>
-  </article>
-  <article class="summary-card">
-    <span>1위</span>
-    <strong data-countup>{{ detail.win_count }}</strong>
-    <small>WINS</small>
-  </article>
-  <article class="summary-card">
-    <span>입상(1~3위)</span>
-    <strong data-countup>{{ detail.place_count }}</strong>
-    <small>PLACES</small>
-  </article>
-  <article class="summary-card">
-    <span>승률</span>
-    <strong class="rate">{{ detail.win_rate }}</strong>
-    <small>WIN RATE</small>
-  </article>
-</section>
-{% endif %}
-
-{% if is_horse and horse_tab == 'evaluation' %}
-  {% if detail.evaluation %}
-    {% include "_horse_evaluation.html" %}
-  {% else %}
-    <section id="horse-evaluation" class="panel">
-      <div class="panel-heading"><h2>말별 평가표</h2></div>
-      <div class="empty-state"><strong>제공되는 평가표가 없습니다.</strong><p>이 말의 경마장·거리에서 지원되는 평가 자료가 아직 없습니다.</p></div>
-    </section>
-  {% endif %}
-{% endif %}
-
-{% if detail.kind.slug == 'trainers' %}
-<section id="trainer-managed-horses" class="panel">
-  <div class="panel-heading">
-    <div>
-      <p class="panel-kicker">CURRENT HORSES</p>
-      <h2>위탁관리 말</h2>
-    </div>
-    <span>{{ detail.managed_horses | length }}두</span>
+{% macro managed_horses(preview=false) %}
+<section id="trainer-managed-horses" class="unit">
+  <div class="between">
+    <h2>위탁관리 말 <em>{{ detail.managed_horses|length }}두</em></h2>
+    {% if preview and detail.managed_horses|length > 5 %}<a href="{{ tab_link('managed') }}">전체 보기 ›</a>{% endif %}
   </div>
-  <p class="panel-note">최신 말 프로필에 연결된 조교사 번호 기준입니다.</p>
   {% if detail.managed_horses %}
-    <div class="table-scroll">
-      <table class="entry-table">
-        <thead>
-          <tr>
-            <th>순번</th>
-            <th>말</th>
-            <th>경마장</th>
-            <th>등급</th>
-            <th>나이</th>
-            <th>마지막 경주 레이팅</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for horse in detail.managed_horses %}
-            <tr>
-              <td class="numeric">{{ loop.index }}</td>
-              <td>
-                <a class="entity-link" href="/horses/{{ horse.official_id }}"><strong>{{ horse.name_ko }}</strong></a>
-              </td>
-            <td>{{ horse.meet_label }}</td>
-            <td>{{ horse.grade }}</td>
-              <td class="numeric">{{ horse.age }}</td>
-              <td class="numeric">{{ horse.rating }}</td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  {% else %}
-    <div class="empty-state">
-      <strong>연결된 현역 말이 없습니다.</strong>
-      <p>최신 말 프로필에서 이 조교사 번호로 확인된 현역 말이 없습니다.</p>
-    </div>
-  {% endif %}
-</section>
-{% endif %}
-
-{% if not has_detail_tabs or horse_tab in ['profile', 'records'] %}
-<section class="{% if has_detail_tabs %}horse-detail-content{% else %}board-layout entity-detail-layout{% endif %}">
-  {% if not has_detail_tabs or horse_tab == 'profile' %}
-  <article id="horse-profile" class="panel">
-    <div class="panel-heading">
-      <div>
-        <p class="panel-kicker">PROFILE</p>
-        <h2>기본 정보</h2>
-      </div>
-    </div>
-    {% if is_horse %}
-      {% include "_horse_profile.html" %}
-    {% elif is_jockey %}
-      {% include "_jockey_profile.html" %}
-    {% else %}
-    <dl class="meta-list">
-      {% for label, value in detail.meta_rows %}
-        <div>
-          <dt>{{ label }}</dt>
-          <dd>{{ value }}</dd>
-        </div>
+  <p class="hint">최신 마필 프로필에서 이 조교사가 관리하는 현역마입니다.</p>
+  <div class="starts-scroll" role="region" tabindex="0" aria-label="위탁관리 말 목록">
+    <table class="managed-horses"><thead><tr><th>순번</th><th>마명</th><th>경마장</th><th>등급</th><th>나이</th><th>마지막 경주 레이팅</th></tr></thead>
+    <tbody>
+      {% set horses = detail.managed_horses[:5] if preview else detail.managed_horses %}
+      {% for h in horses %}
+        <tr><td>{{ loop.index }}</td><th scope="row"><a href="/horses/{{ h.official_id|urlencode }}">{{ h.name_ko }}</a></th>
+          <td>{{ h.meet_label }}</td><td>{{ h.grade }}</td><td>{{ h.age }}</td><td>{{ h.rating }}</td></tr>
       {% endfor %}
-    </dl>
-    {% endif %}
-  </article>
-  {% endif %}
-
-  {% if has_detail_tabs and horse_tab == 'profile' %}
-<section class="panel seo-summary" aria-label="최근 출전 요약">
-  <div class="panel-heading"><h2>{{ detail.name_ko }} 최근 출전 기록</h2></div>
-  <div class="seo-summary-content">
-  {% if detail.history %}
-  <p>수집된 출전 {{ detail.entry_count }}건 중 최근 {{ [detail.history|length, 5]|min }}건입니다. 각 경주에서 전체 결과와 구간기록을 확인할 수 있습니다.</p>
-  <ul>
-    {% for row in detail.history[:5] %}
-    <li><a class="entity-link" href="{{ row.dashboard_href }}">{{ row.race_date.strftime('%Y.%m.%d') }} {{ row.course_name }} {{ row.race_number }}경주</a>
-      · {{ row.horse_name }} · {{ row.distance }} · {{ row.finish_position }} · {{ row.finish_time }}</li>
-    {% endfor %}
-  </ul>
-  {% else %}<p>아직 연결된 출전 기록이 없습니다.</p>{% endif %}
-  <a class="entity-link" href="/{{ detail.kind.slug }}/{{ detail.official_id }}?tab=records">전체 전적 보기 →</a>
+    </tbody></table>
   </div>
+  {% else %}<p class="hint">연결된 현역 말이 없습니다.</p>{% endif %}
 </section>
-{% endif %}
-
-  {% if not has_detail_tabs or horse_tab == 'records' %}
-  <article id="start-history" class="panel">
-    <div class="panel-heading">
-      <div>
-        <p class="panel-kicker">START HISTORY</p>
-        <h2>{{ '전적' if is_horse else '출전 이력' }}</h2>
-      </div>
-      <span>최신순{% if detail.entry_count > detail.history | length %} · 최근 {{ detail.history | length }}건{% endif %}</span>
-    </div>
-
-    {% if detail.history %}
-      <div class="table-scroll">
-        <table class="entry-table">
-          <thead>
-            <tr>
-              <th>날짜</th>
-              <th>경주</th>
-              {% if has_detail_tabs %}<th>조건</th>{% endif %}
-              <th>마번 / 마명</th>
-              <th>기수</th>
-              <th>조교사</th>
-              <th>마주</th>
-              <th>순위</th>
-              <th>기록</th>
-              <th>착차</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for row in detail.history %}
-              <tr class="clickable-row {% if row.finish_sort <= 3 %}placed placed-{{ row.finish_sort }}{% elif row.finish_sort >= 1000 %}non-finisher{% endif %}"
-                tabindex="0" data-href="{{ row.dashboard_href }}">
-                <td class="numeric">{{ row.race_date.strftime('%Y.%m.%d') }}</td>
-                <td>
-                  <a class="race-number" href="{{ row.dashboard_href }}">{{ row.course_name }} {{ row.race_number }}R</a>
-                  <span>{{ row.distance }}</span>
-                </td>
-                {% if has_detail_tabs %}<td class="horse-record-condition">{{ row.condition }}</td>{% endif %}
-                <td>
-                  <div class="horse-cell">
-                    {{ silk(row.horse_number) }}
-                    <span>
-                      {% if detail.kind.slug != 'horses' and row.horse_id %}
-                        <a class="entity-link" href="/horses/{{ row.horse_id }}">{{ row.horse_name }}</a>
-                      {% else %}
-                        <strong>{{ row.horse_name }}</strong>
-                      {% endif %}
-                    </span>
-                  </div>
-                </td>
-                <td>
-                  {% if detail.kind.slug != 'jockeys' and row.jockey_id %}
-                    <a class="entity-link" href="/jockeys/{{ row.jockey_id }}">{{ row.jockey_name }}</a>
-                  {% else %}
-                    {{ row.jockey_name }}
-                  {% endif %}
-                </td>
-                <td>
-                  {% if detail.kind.slug != 'trainers' and row.trainer_id %}
-                    <a class="entity-link" href="/trainers/{{ row.trainer_id }}">{{ row.trainer_name }}</a>
-                  {% else %}
-                    {{ row.trainer_name }}
-                  {% endif %}
-                </td>
-                <td>
-                  {% if detail.kind.slug != 'owners' and row.owner_id %}
-                    <a class="entity-link" href="/owners/{{ row.owner_id }}">{{ row.owner_name }}</a>
-                  {% else %}
-                    {{ row.owner_name }}
-                  {% endif %}
-                </td>
-                <td><strong class="placing">{{ row.finish_position }}</strong></td>
-                <td class="numeric result-time">{{ row.finish_time }}</td>
-                <td class="numeric margin">{% if has_detail_tabs %}{% for char in row.margin %}{% if char in "¼½¾⅐⅑⅒⅓⅔⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞↉" %}<span class="margin-fraction">{{ char }}</span>{% elif char >= "가" and char <= "힣" %}<span class="margin-text">{{ char }}</span>{% else %}{{ char }}{% endif %}{% endfor %}{% else %}{{ row.margin }}{% endif %}</td>
-              </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
+{% endmacro %}
+{% block body %}
+<section class="dossier">
+  <div class="horse-title">
+    <div class="statusline">{{ role }}{% if detail.status_label %} · {{ detail.status_label }}{% endif %}</div>
+    <div class="heading"><h1>{{ detail.name_ko }}</h1>{{ save(detail.official_id,detail.name_ko,true) }}</div>
+    {% if jockey %}
+    <p>{{ jockey.region ~ ' 소속' if jockey.region != '—' else '소속 미확인' }}{% if jockey.debut_date != '—' %} · {{ jockey.debut_date }} 데뷔{% endif %}</p>
+    {% elif trainer %}
+    <p>{{ meta.get('소속 마방','소속 미확인') }} · 위탁관리 {{ meta['위탁관리 말'] }}</p>
     {% else %}
-      <div class="empty-state">
-        <strong>출전 이력이 없습니다.</strong>
-        <p>아직 연결된 출전 데이터가 없습니다.</p>
-      </div>
+    <p>{{ '현재 소유 ' ~ meta['총소유두수'] if meta['총소유두수'] != '—' else '현재 소유두수 미확인' }}</p>
     {% endif %}
-  </article>
+  </div>
+  {% if stats.recent %}
+  <div class="form-chart">
+    <p>최근 {{ stats.recent|length }}전 착순 <small>최신순</small></p>
+    <div class="ranks">
+      {% for r in stats.recent %}
+      <a href="/races/{{ r.race_id }}" aria-label="{{ r.date }} {{ r.course }} {{ r.number }}경주 {{ r.horse_name }} {{ r.result }}">
+        <strong data-pos="{{ r.finish }}">{{ r.finish if r.finish else r.result }}{% if r.finish %}<span>착</span>{% endif %}</strong>
+        <time datetime="{{ r.date }}">{{ r.date[5:]|replace('-','.') }}</time>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
   {% endif %}
 </section>
+{% set c = stats.career %}
+<dl class="metrics">
+  <div><dt>통산 출전</dt><dd>{{ '{:,}'.format(c.starts) }}전</dd></div>
+  <div><dt>승률</dt><dd>{{ c.win_rate }}</dd></div>
+  <div><dt>복승률</dt><dd>{{ c.quinella_rate }}</dd></div>
+  <div><dt>입상률</dt><dd>{{ c.place_rate }}</dd></div>
+  <div><dt>1위 / 2위 / 3위</dt><dd>{{ c.wins }} / {{ c.seconds }} / {{ c.thirds }}</dd></div>
+</dl>
+<nav id="directory-tabs" class="tabs" aria-label="{{ role }} 상세 메뉴">
+  {% for key, title in [('profile','종합'),('records','경주 전적'),('performance','성적 분석'),special] %}
+    <a href="{{ tab_link(key) }}"{% if tab == key %} aria-current="page"{% endif %}>{{ title }}</a>
+  {% endfor %}
+</nav>
+{% if tab == 'profile' %}
+<div class="split">
+  <section class="unit" aria-label="최근 출전 요약">
+    <div class="between"><h2>최근 경주</h2><a href="{{ tab_link('records') }}">전적 전체 보기 ›</a></div>
+    {% if stats.recent %}
+    <ul class="person-recent">
+      {% for r in stats.recent %}
+      <li>
+        <b data-rank="{{ r.finish }}">{{ r.finish|string ~ '착' if r.finish else r.result }}</b>
+        <a href="/races/{{ r.race_id }}">{{ r.course }} {{ r.number }}R<small>{{ r.date|replace('-','.') }}</small></a>
+        <a href="/horses/{{ r.official_id|urlencode }}">{{ r.horse_name }}</a>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="hint">완료된 경주 기록이 없습니다.</p>{% endif %}
+  </section>
+  <section id="person-profile" class="unit">
+    <h2>기본 정보</h2>
+    <dl class="facts">
+      {% for key, value in detail.meta_rows %}
+      <div><dt>{{ key }}</dt><dd>{{ '공식 번호 미확인' if key == detail.kind.id_label and value.startswith('text:') else value }}</dd></div>
+      {% endfor %}
+      {% if jockey %}{% include "_jockey_profile.html" %}{% endif %}
+    </dl>
+    {% if owner %}<p class="hint">공식 소유두수에 확인되지 않은 값이 있으면 합계는 —로 표시합니다.</p>{% endif %}
+  </section>
+</div>
+{% if trainer %}{{ managed_horses(true) }}{% endif %}
+{% elif tab == 'records' %}
+<section class="unit" id="start-history">
+  <div class="between"><h2>출전 이력</h2><span>최신순 · 최근 {{ detail.history|length }}건</span></div>
+  <p class="hint">출마표에 등록된 내역입니다. 취소·제외와 결과가 나오지 않은 경주는 통산 성적에서 제외합니다.</p>
+  {% include "_people_records.html" %}
+</section>
+{% elif tab == 'managed' %}{{ managed_horses() }}
+{% elif tab == 'horses' %}{{ frequent_horses() }}
+{% elif tab == 'partners' %}{% include "_jockey_partners.html" %}
 {% endif %}
-
-{% if is_jockey and horse_tab == 'performance' %}
+{% if tab in ['profile','performance'] %}
+<section class="unit" id="period-performance">
+  <div class="between"><h2>기간별 성적</h2><span>{{ stats.as_of|replace('-','.') }} 기준</span></div>
+  {{ stats_table(stats.periods) }}
+  <p class="hint">최근 1개월은 {{ stats.periods[0].start|replace('-','.') }}부터, 최근 1년은 {{ stats.periods[1].start|replace('-','.') }}부터 집계합니다.<br>
+    수집된 경주에서 출전한 말마다 1전씩 계산합니다. 복승률은 2위 이내, 입상률은 3위 이내 비율입니다.</p>
+</section>
+{% endif %}
+{% if tab == 'performance' %}
   {% include "_jockey_performance.html" %}
-{% endif %}
-{% if is_jockey and horse_tab == 'partners' %}
-  {% include "_jockey_partners.html" %}
-{% endif %}
-
-{% if is_horse and horse_tab == 'history' %}
-  {% set ns = namespace(tabs=[], first='') %}
-  {% if detail.running_trials %}{% set ns.tabs = ns.tabs + [('running-trial', '주행심사', detail.running_trial_count)] %}{% endif %}
-  {% if detail.ratings %}{% set ns.tabs = ns.tabs + [('rating', '레이팅', detail.rating_count)] %}{% endif %}
-  {% if detail.weights %}{% set ns.tabs = ns.tabs + [('weight', '체중', detail.weight_count)] %}{% endif %}
-  {% if detail.training %}{% set ns.tabs = ns.tabs + [('training', '훈련', detail.training_count)] %}{% endif %}
-  {% if detail.medical %}{% set ns.tabs = ns.tabs + [('medical', '진료', detail.medical_count)] %}{% endif %}
-  {% if detail.grade_changes %}{% set ns.tabs = ns.tabs + [('grade', '등급', detail.grade_change_count)] %}{% endif %}
-  {% if detail.equipment %}{% set ns.tabs = ns.tabs + [('equipment', '장구', detail.equipment_count)] %}{% endif %}
-  {% if detail.start_training %}{% set ns.tabs = ns.tabs + [('start-gate', '출발훈련', detail.start_training_count)] %}{% endif %}
-  {% if detail.jockey_changes %}{% set ns.tabs = ns.tabs + [('jockey-change', '기수변경', detail.jockey_change_count)] %}{% endif %}
-  {% if detail.scratches %}{% set ns.tabs = ns.tabs + [('scratch', '출전취소', detail.scratch_count)] %}{% endif %}
-  {% if ns.tabs %}{% set ns.first = ns.tabs[0][0] %}{% endif %}
-
-  {% if ns.tabs %}
-<section id="horse-history" class="panel history-tabs-panel" data-history-tabs>
-  <div class="panel-heading">
-    <div>
-      <p class="panel-kicker">HISTORY</p>
-      <h2>말 이력</h2>
-    </div>
-  </div>
-  <div class="history-tabs" role="tablist">
-    {% for key, label, count in ns.tabs %}
-      <button type="button" role="tab" data-tab="{{ key }}"
-        class="{% if key == ns.first %}is-active{% endif %}"
-        aria-selected="{{ 'true' if key == ns.first else 'false' }}">
-        {{ label }} <span>{{ count }}</span>
-      </button>
-    {% endfor %}
-  </div>
-
-  {% if detail.running_trials %}
-  <div class="history-pane {% if ns.first == 'running-trial' %}is-active{% endif %}" data-pane="running-trial">
-    <div class="table-scroll">
-      <table class="entry-table">
-        <thead>
-          <tr>
-            <th>날짜</th>
-            <th>경마장</th>
-            <th>심사</th>
-            <th>판정</th>
-            <th>순위</th>
-            <th>기록</th>
-            <th>마체중</th>
-            <th>구간</th>
-            <th>기수 / 조교사</th>
-            <th>검사 사유</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in detail.running_trials %}
-            <tr>
-              <td class="numeric">{{ row.trial_date.strftime('%Y.%m.%d') }}</td>
-              <td>{{ row.meet_label }}</td>
-              <td>{{ row.race_label }} · {{ row.distance }}</td>
-              <td><span class="trial-judgement {{ row.judgement_class }}">{{ row.judgement }}</span></td>
-              <td><strong>{{ row.position }}</strong></td>
-              <td class="numeric result-time">{{ row.finish_time }}</td>
-              <td class="numeric">{{ row.body_weight }}</td>
-              <td class="numeric trial-sections">{{ row.sections }}</td>
-              <td>{{ row.jockey_name }} · {{ row.trainer_name }}</td>
-              <td>{{ row.reason }}</td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
-  {% endif %}
-
-  {% if detail.ratings %}
-  <div class="history-pane {% if ns.first == 'rating' %}is-active{% endif %}" data-pane="rating">
-    <div class="table-scroll">
-      <table class="entry-table">
-        <thead>
-          <tr>
-            <th>경주일</th>
-            <th>경마장</th>
-            <th>경주</th>
-            <th>경주 당시 레이팅</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in detail.ratings %}
-            <tr>
-              <td class="numeric">{{ row.race_date.strftime('%Y.%m.%d') }}</td>
-              <td>{{ row.meet_label }}</td>
-              <td>{{ row.race_label }}</td>
-              <td class="numeric"><strong>{{ row.rating }}</strong></td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
-  {% endif %}
-
-  {% if detail.weights %}
-  <div class="history-pane {% if ns.first == 'weight' %}is-active{% endif %}" data-pane="weight">
-    <div class="table-scroll">
-      <table class="entry-table">
-        <thead>
-          <tr>
-            <th>날짜</th>
-            <th>경마장</th>
-            <th>경주</th>
-            <th>체중</th>
-            <th>증감</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in detail.weights %}
-            <tr>
-              <td class="numeric">{{ row.race_date.strftime('%Y.%m.%d') }}</td>
-              <td>{{ row.meet_label }}</td>
-              <td>{{ row.race_label }}</td>
-              <td class="numeric"><strong>{{ row.body_weight }}</strong></td>
-              <td class="numeric">{{ row.change }}</td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
-  {% endif %}
-
-  {% if detail.training %}
-  <div class="history-pane {% if ns.first == 'training' %}is-active{% endif %}" data-pane="training">
-    <div class="table-scroll">
-      <table class="entry-table">
-        <thead>
-          <tr>
-            <th>날짜</th>
-            <th>경마장</th>
-            <th>조교사</th>
-            <th>기승자</th>
-            <th>시간</th>
-            <th>구보</th>
-            <th>습보</th>
-            <th>비고</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in detail.training %}
-            <tr>
-              <td class="numeric">{{ row.training_date.strftime('%Y.%m.%d') }}</td>
-              <td>{{ row.meet_label }}</td>
-              <td>{{ row.trainer_name }}</td>
-              <td>{{ row.rider }}</td>
-              <td class="numeric">{{ row.duration }}</td>
-              <td class="numeric">{{ row.canter }}</td>
-              <td class="numeric">{{ row.gallop }}</td>
-              <td>{{ row.entry_plan }}</td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
-  {% endif %}
-
-  {% if detail.medical %}
-  <div class="history-pane {% if ns.first == 'medical' %}is-active{% endif %}" data-pane="medical">
-    <div class="table-scroll">
-      <table class="entry-table">
-        <thead>
-          <tr>
-            <th>날짜</th>
-            <th>경마장</th>
-            <th>병원</th>
-            <th>진단</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in detail.medical %}
-            <tr>
-              <td class="numeric">{{ row.clinic_date.strftime('%Y.%m.%d') }}</td>
-              <td>{{ row.meet_label }}</td>
-              <td>{{ row.hospital }}</td>
-              <td>{{ row.diagnosis }}</td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
-  {% endif %}
-
-  {% if detail.grade_changes %}
-  <div class="history-pane {% if ns.first == 'grade' %}is-active{% endif %}" data-pane="grade">
-    <div class="table-scroll">
-      <table class="entry-table">
-        <thead>
-          <tr>
-            <th>적용일</th>
-            <th>종료일</th>
-            <th>경마장</th>
-            <th>이전</th>
-            <th>이후</th>
-            <th>혈통</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in detail.grade_changes %}
-            <tr>
-              <td class="numeric">{{ row.start_date }}</td>
-              <td class="numeric">{{ row.end_date }}</td>
-              <td>{{ row.meet_label }}</td>
-              <td>{{ row.grade_before }}</td>
-              <td><strong>{{ row.grade_after }}</strong></td>
-              <td>{{ row.blood_type }}</td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
-  {% endif %}
-
-  {% if detail.equipment %}
-  <div class="history-pane {% if ns.first == 'equipment' %}is-active{% endif %}" data-pane="equipment">
-    <div class="table-scroll">
-      <table class="entry-table">
-        <thead>
-          <tr>
-            <th>날짜</th>
-            <th>경마장</th>
-            <th>경주</th>
-            <th>장구</th>
-            <th>폐출혈</th>
-            <th>이상</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in detail.equipment %}
-            <tr>
-              <td class="numeric">{{ row.race_date.strftime('%Y.%m.%d') }}</td>
-              <td>{{ row.meet_label }}</td>
-              <td>{{ row.race_label }}</td>
-              <td>{{ row.equipment }}</td>
-              <td>{{ row.bleeding }}</td>
-              <td>{{ row.illness }}</td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
-  {% endif %}
-
-  {% if detail.start_training %}
-  <div class="history-pane {% if ns.first == 'start-gate' %}is-active{% endif %}" data-pane="start-gate">
-    <div class="table-scroll">
-      <table class="entry-table">
-        <thead>
-          <tr>
-            <th>날짜</th>
-            <th>경마장</th>
-            <th>기승</th>
-            <th>마방</th>
-            <th>비고</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in detail.start_training %}
-            <tr>
-              <td class="numeric">{{ row.training_date.strftime('%Y.%m.%d') }}</td>
-              <td>{{ row.meet_label }}</td>
-              <td>{{ row.rider_name }}</td>
-              <td>{{ row.stable }}</td>
-              <td>{{ row.remark }}{% if row.location != '—' %} · {{ row.location }}{% endif %}</td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
-  {% endif %}
-
-  {% if detail.jockey_changes %}
-  <div class="history-pane {% if ns.first == 'jockey-change' %}is-active{% endif %}" data-pane="jockey-change">
-    <div class="table-scroll">
-      <table class="entry-table">
-        <thead>
-          <tr>
-            <th>날짜</th>
-            <th>경마장</th>
-            <th>경주</th>
-            <th>변경 전</th>
-            <th>변경 후</th>
-            <th>사유</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in detail.jockey_changes %}
-            <tr>
-              <td class="numeric">{{ row.race_date.strftime('%Y.%m.%d') }}</td>
-              <td>{{ row.meet_label }}</td>
-              <td>{{ row.race_label }}</td>
-              <td>{{ row.before_name }}</td>
-              <td><strong>{{ row.after_name }}</strong></td>
-              <td>{{ row.reason }}</td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
-  {% endif %}
-
-  {% if detail.scratches %}
-  <div class="history-pane {% if ns.first == 'scratch' %}is-active{% endif %}" data-pane="scratch">
-    <div class="table-scroll">
-      <table class="entry-table">
-        <thead>
-          <tr>
-            <th>날짜</th>
-            <th>경마장</th>
-            <th>경주</th>
-            <th>사유</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for row in detail.scratches %}
-            <tr>
-              <td class="numeric">{{ row.race_date.strftime('%Y.%m.%d') }}</td>
-              <td>{{ row.meet_label }}</td>
-              <td>{{ row.race_label }}</td>
-              <td>{{ row.reason }}</td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </div>
-  {% endif %}
-</section>
-  {% else %}
-<section id="horse-history" class="panel">
-  <div class="panel-heading"><h2>말 이력</h2></div>
-  <div class="empty-state"><strong>말 이력이 없습니다.</strong><p>아직 연결된 주행심사·훈련·진료 등의 이력이 없습니다.</p></div>
-</section>
-  {% endif %}
+  {% if not owner %}{{ frequent_horses() }}{% endif %}
 {% endif %}
 {% endblock %}

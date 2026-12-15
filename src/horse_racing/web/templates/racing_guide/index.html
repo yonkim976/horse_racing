@@ -1,0 +1,40 @@
+{% extends "racing_guide/base.html" %}
+{% block title %}경마 길라잡이 | 마필로그{% endblock %}
+{% block meta_description %}경주마의 고향부터 출마표와 결승 기록 읽는 법까지, 실제 경주를 예로 들어 설명하는 마필로그 경마 입문 가이드입니다.{% endblock %}
+{% block content %}
+<header class="book-cover">
+  <img src="/static/images/home/hero.webp" width="1672" height="941" alt="" fetchpriority="high">
+  <h1>경마 길라잡이</h1>
+  <p>경주마 한 마리를 따라가며<br>출마표부터 결승 기록까지 읽어봅니다.</p>
+  <a href="/racing-guide/{{ guides[0].number }}">첫 편부터 읽기 <span aria-hidden="true">→</span></a>
+</header>
+<div class="book-grid">
+  <div class="book-chapters">
+    {% for group in guides|groupby('chapter')|sort(attribute='list.0.number') %}
+    <section aria-labelledby="chapter-{{ group.list[0].number }}">
+      <h2 id="chapter-{{ group.list[0].number }}">{{ group.grouper }}</h2>
+      <ol role="list">
+        {% for item in group.list %}
+        <li><a href="/racing-guide/{{ item.number }}">
+          <span class="book-number"><span class="mag-sr">제</span>{{ '%02d'|format(item.number) }}<span class="mag-sr">편</span></span>
+          <span><strong>{{ item.title }}</strong><small>{{ item.teaser }}</small></span>
+          <span aria-hidden="true">›</span>
+        </a></li>
+        {% endfor %}
+      </ol>
+    </section>
+    {% endfor %}
+  </div>
+  <aside class="book-side" aria-label="함께 보는 콘텐츠">
+    {{ note() }}
+    <section class="book-watch" aria-labelledby="book-watch-title">
+      <h2 id="book-watch-title">마필로그 유튜브</h2>
+      {% for item in guides if item.video_id %}
+      <a href="https://youtu.be/{{ item.video_id }}" target="_blank" rel="noopener noreferrer">
+        <span>제{{ item.number }}편</span><strong>{{ item.topic }}</strong><span aria-hidden="true">↗</span><span class="mag-sr"> (YouTube 새 탭)</span>
+      </a>
+      {% endfor %}
+    </section>
+  </aside>
+</div>
+{% endblock %}

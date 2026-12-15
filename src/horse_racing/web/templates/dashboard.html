@@ -1,45 +1,31 @@
 {% extends "base.html" %}
-{% from "_macros.html" import entry_table %}
+{% from "_macros.html" import entry_table, silk %}
+{% from "_schedule_nav.html" import filters, empty %}
 
 {% block title %}경주 일정과 결과 | 마필로그{% endblock %}
-{% block body_class %}dashboard-page{% endblock %}
+{% block body_class %}dashboard-page schedule-v2{% endblock %}
 {% block meta_description %}한국 경마 일정과 결과를 확인하고 출전마 기록과 예측 확률을 분석하는 마필로그 Mapilog{% endblock %}
 {% block extra_head %}
 <link rel="stylesheet" href="{{ url_for('static', path='/css/schedule-nav.css') }}?v=1">
 <link rel="stylesheet" href="{{ url_for('static', path='/css/race-follow.css') }}?v=1">
-<script src="{{ url_for('static', path='/js/race-follow.js') }}?v=3" defer></script>
+<link rel="stylesheet" href="{{ url_for('static', path='/css/schedule-v2.css') }}?v=3">
+<script src="{{ url_for('static', path='/js/race-follow.js') }}?v=5" defer></script>
 {% endblock %}
 
 {% block content %}
-<section class="page-intro compact-intro">
-  <div>
-    <p class="eyebrow">RACE CALENDAR</p>
-    <h1>경주 일정과 결과</h1>
-  </div>
-</section>
+<header class="schedule-intro">
+  <h1>경주 일정과 결과</h1>
+</header>
 
-{% include "_schedule_nav.html" %}
 {% with calendar=dashboard %}{% include "_race_calendar.html" %}{% endwith %}
 {% include "_race_follow.html" %}
 
 <section class="board-layout race-board">
   <article class="panel schedule-panel" data-dashboard-schedule aria-label="경주 일정">
-    <form class="filters schedule-toolbar" method="get" data-filter-form>
-      {% with calendar=dashboard, calendar_path=request.url.path %}{% include "_race_date_control.html" %}{% endwith %}
-      {% if dashboard.selected_meet %}
-        <input type="hidden" name="meet" value="{{ dashboard.selected_meet }}">
-      {% endif %}
-      {% if dashboard.day_meets %}
-        <nav class="schedule-venue-filter" aria-label="당일 경마장 선택">
-          {% for meet in dashboard.day_meets %}
-            <a class="schedule-venue-button" href="{{ meet.href }}" data-meet="{{ meet.code if meet.code is not none else 'all' }}"
-              {% if meet.selected %}aria-current="page"{% endif %}>{{ meet.label }}</a>
-          {% endfor %}
-        </nav>
-      {% endif %}
-    </form>
+    {{ filters(dashboard, request.url.path) }}
     <div class="schedule-fixed-head" data-schedule-fixed-head aria-hidden="true" hidden></div>
     <div class="schedule-body-scroll" data-schedule-body-scroll>
+    {% if dashboard.selection_notice %}<p class="schedule-selection-notice" data-schedule-selection-notice role="status">{{ dashboard.selection_notice }}</p>{% endif %}
     {% if dashboard.races %}
       <div class="table-scroll" data-schedule-table-section>
         <table class="race-table">
@@ -61,7 +47,8 @@
               {% endif %}
               {% for race in group.races %}
                 <tr class="clickable-row {% if dashboard.selected_race and race.id == dashboard.selected_race.id %}selected{% endif %}"
-                  tabindex="0"
+                  id="round-{{ race.id }}"
+                  data-rendered-state="{{ race.status }}"
                   data-href="{{ race.href }}"
                   data-dashboard-race-id="{{ race.id }}"
                   data-racecourse="{{ race.course_name }}"
@@ -69,14 +56,14 @@
                   <td>
                     <div class="race-title-with-status">
                       <a class="race-number" href="{{ race.href }}" data-dashboard-race-select
-                        data-race-detail-href="{{ race.detail_href }}">{{ race.course_name|replace('부산경남', '부산') }} {{ race.race_number }}R</a>
-                      <span class="race-status-badge status {{ race.status }}">{{ race.status_label }}</span>
+                        data-race-detail-href="{{ race.detail_href }}"{% if dashboard.selected_race and race.id == dashboard.selected_race.id %} aria-current="true"{% endif %}>{{ race.course_name|replace('부산경남', '부산') }} {{ race.race_number }}R</a>
+                      <span class="race-status-badge status {{ 'awaiting' if race.awaiting_result else race.status }}">{{ '결과 대기' if race.awaiting_result else race.status_label }}</span>
                     </div>
                     <span>{{ race.distance }}</span>
                   </td>
-                  <td class="numeric" data-race-follow-clock>{{ race.start_time }}</td>
+                  <td class="numeric schedule-start" data-race-follow-clock>{{ race.start_time }}</td>
                   <td>{{ race.condition_label }}</td>
-                  <td class="numeric">{{ race.entry_count }}두</td>
+                  <td class="numeric">{{ '—' if race.status == 'cancelled' else race.runner_count ~ '두' }}</td>
                   <td>
                     <strong>{{ race.winner }}</strong>
                     <span>{{ race.winning_time }}</span>
@@ -90,16 +77,16 @@
     {% endif %}
 
     {% if dashboard.trials %}
-      <div class="event-section-heading trial"><span class="event-type trial">주행심사</span><small>예측 대상 제외 · 과거 상태 변수로 사용</small></div>
+      <div class="event-section-heading trial"><h2>주행심사</h2><small>예측 대상 제외</small></div>
       <div class="table-scroll" data-schedule-table-section>
         <table class="race-table trial-card-table">
           <thead><tr><th>심사</th><th>회차</th><th>거리</th><th>참가</th><th>판정</th><th>구분</th></tr></thead>
           <tbody>
             {% for trial in dashboard.trials %}
-            <tr class="clickable-row trial-row {% if dashboard.selected_trial_id == trial.id %}selected{% endif %}" tabindex="0" data-href="{{ trial.detail_href }}">
-              <td><a class="race-number trial-link" href="{{ trial.detail_href }}">{{ trial.course_name|replace('부산경남', '부산') }} {{ trial.race_number }}R</a></td>
+            <tr class="clickable-row trial-row {% if dashboard.selected_trial_id == trial.id %}selected{% endif %}" id="trial-{{ trial.id }}" data-href="{{ trial.detail_href }}">
+              <td><a class="race-number trial-link" href="{{ trial.detail_href }}"{% if dashboard.selected_trial_id == trial.id %} aria-current="true"{% endif %}>{{ trial.course_name|replace('부산경남', '부산') }} {{ trial.race_number }}R</a></td>
               <td>{{ trial.trial_round }}</td><td class="numeric">{{ trial.distance }}</td><td class="numeric">{{ trial.entry_count }}두</td>
-              <td><span class="trial-pass-text">합격 {{ trial.pass_count }}</span> · <span class="trial-fail-text">불합격 {{ trial.fail_count }}</span></td>
+              <td><span class="trial-pass-text">합격 {{ trial.pass_count }}</span> <span class="trial-fail-text">불합격 {{ trial.fail_count }}</span>{% for label, count in trial.other_counts.items() %} <span>{{ label }} {{ count }}</span>{% endfor %}</td>
               <td><span class="event-type trial">{{ trial.status_label }}</span></td>
             </tr>
             {% endfor %}
@@ -109,10 +96,7 @@
     {% endif %}
 
     {% if not dashboard.races and not dashboard.trials %}
-      <div class="empty-state">
-        <strong>표시할 경주나 주행심사가 없습니다.</strong>
-        <p>다른 날짜나 경마장을 선택해 주세요.</p>
-      </div>
+      {{ empty(dashboard, request.url.path) }}
     {% endif %}
     </div>
   </article>
@@ -128,16 +112,18 @@
         </div>
         <div class="race-hero-copy">
           <div class="race-title-row">
-            <div>
-              <p>{{ dashboard.selected_race.date_label }} · {{ dashboard.selected_race.start_time }} 출발</p>
+            <div class="schedule-hero-title">
+              <p>{{ dashboard.selected_race.date_label }}
+                {% if dashboard.selected_race.start_time == '미정' %} · 출발 미정{% else %} · <time datetime="{{ dashboard.selected_race.start_time }}">{{ dashboard.selected_race.start_time }}</time> 출발{% endif %}
+              </p>
               <h2>{{ dashboard.selected_race.race_name }}</h2>
             </div>
             <div class="race-hero-actions">
               <span class="status {{ dashboard.selected_race.status }}">
                 {{ dashboard.selected_race.status_label }}
               </span>
-              <a class="detail-link" data-race-forecast-link href="{{ dashboard.selected_race.analysis_href }}">이 경주 예상 보기</a>
-              <a class="detail-link" href="{{ dashboard.selected_race.detail_href }}">경주 상세 보기 →</a>
+              {% if dashboard.selected_race.status != 'cancelled' %}<a class="detail-link" data-race-forecast-link href="{{ dashboard.selected_race.analysis_href }}">예측 보기</a>{% endif %}
+              <a class="detail-link" href="{{ dashboard.selected_race.detail_href }}">경주 상세 보기</a>
             </div>
           </div>
           <div class="race-meta">
@@ -146,13 +132,38 @@
               <span>{{ dashboard.selected_race.grade }}</span>
             {% endif %}
             <span>{{ dashboard.selected_race.weather_track }}</span>
-            <span>{{ dashboard.selected_race.entries | length }}두</span>
+            {% if dashboard.selected_race.status != 'cancelled' %}<span>{{ dashboard.selected_race.entries | rejectattr('scratched') | list | length }}두</span>{% endif %}
           </div>
         </div>
       </div>
 
+      {% if dashboard.selected_race.featured_entries %}
+        {% set completed = dashboard.selected_race.status == 'completed' %}
+        <section class="schedule-standings" aria-label="{{ '상위 착순' if completed else '입상 예측 상위' }}">
+          <div class="schedule-standings-head">
+            <h3>{{ '상위 착순' if completed else '입상 예측 상위' }}</h3>
+            <span>입상 확률 (3위 이내)</span>
+          </div>
+          <ol>
+            {% for entry in dashboard.selected_race.featured_entries %}
+              <li>
+                <span class="schedule-standings-place">{{ entry.finish_position if completed else entry.prediction_rank ~ '위' }}</span>
+                <a href="/horses/{{ entry.horse_id }}">{{ silk(entry.horse_number) }} <strong>{{ entry.horse_name }}</strong></a>
+                {% if completed %}<span class="schedule-standings-time">{{ entry.finish_time }}</span>{% endif %}
+                <strong class="schedule-standings-probability">{{ entry.place_probability }}</strong>
+              </li>
+            {% endfor %}
+          </ol>
+        </section>
+      {% endif %}
+      {% if dashboard.selected_race.status == 'cancelled' %}
+      <p class="schedule-selection-notice">이 경주는 취소되어 착순과 기록이 없습니다.</p>
+      {% else %}
       {{ entry_table(dashboard.selected_race.entries, scheduled=dashboard.selected_race.status == 'scheduled', highlight_weight_changes=true, show_forecast=true) }}
       {% endif %}
+      {% endif %}
     </article>
+    {% include "_schedule_guide.html" %}
 </section>
+{% include "_schedule_nav.html" %}
 {% endblock %}

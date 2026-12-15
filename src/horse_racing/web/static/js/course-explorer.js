@@ -79,11 +79,6 @@ document.querySelectorAll('[data-course-explorer]').forEach((root) => {
       root.querySelector(`[data-course-overlay="${input.dataset.courseLayer}"]`).toggleAttribute('hidden', !input.checked);
     });
   });
-  root.querySelector('[data-course-zoom]')?.addEventListener('click', event => {
-    const zoom = root.querySelector('[data-course-viewport]').classList.toggle('zoomed');
-    event.currentTarget.setAttribute('aria-pressed', String(zoom));
-    event.currentTarget.textContent = zoom ? '전체 보기' : '확대 보기';
-  });
   if (!isJeju) return;
   const official = root.querySelector('[data-jeju-official]');
   const officialImage = official?.querySelector('img');
@@ -169,7 +164,6 @@ document.querySelectorAll('[data-course-explorer]').forEach((root) => {
       ? '제주 시계 방향 경로입니다. 아래 기록은 현재 경주의 기록입니다.'
       : `다른 거리 출발점과 경로의 미리보기입니다. 아래 기록은 현재 ${Number(current).toLocaleString('ko-KR')}m 경주에 해당합니다.`;
     root.querySelector('.course-map').setAttribute('aria-label', `제주 ${label} 주행 경로`);
-    root.querySelector('.course-map title').textContent = `제주 ${label} 주행 경로`;
     root.querySelectorAll('[data-course-point]').forEach(point => { point.toggleAttribute('hidden', !own); point.setAttribute('tabindex', own ? '0' : '-1'); });
     root.querySelector('[data-course-map-note]').textContent = own ? '지도 지점을 선택하면 직전 구간과 말별 기록을 확인합니다.' : `다른 거리의 경로 미리보기입니다. 아래 기록은 현재 ${Number(current).toLocaleString('ko-KR')}m 경주의 기록입니다.`;
     drawArrows();

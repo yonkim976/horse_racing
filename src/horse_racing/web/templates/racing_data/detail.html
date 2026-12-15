@@ -1,0 +1,67 @@
+{% extends "racing_data/base.html" %}
+
+{% block title %}{{ story.title }} | 마필로그{% endblock %}
+{% block meta_description %}{{ story.description }}{% endblock %}
+
+{% block content %}
+<article class="racing-data-page" aria-labelledby="racing-data-title">
+  <a class="racing-data-back racing-data-link" href="{{ url_for('racing_data_index').path }}"><span aria-hidden="true">←</span> 마필로그 노트</a>
+  <header class="racing-data-heading">
+    <span class="racing-data-topic">{{ story.topic }}</span>
+    <h1 id="racing-data-title">{{ story.title }}</h1>
+    <p>{{ story.description }}</p>
+    <div class="racing-data-meta">마필로그 <time datetime="{{ story.date }}">{{ story.date|replace('-', '.') }}</time></div>
+  </header>
+  <div class="racing-data-reading">
+    {% if story.chart or story.sections %}
+    <nav class="racing-data-toc" aria-label="이 글의 목차">
+      <strong>이 글에서</strong>
+      {% if story.chart %}<a href="#racing-data-chart-title">{{ story.chart.title }}</a>{% endif %}
+      {% for section in story.sections %}<a href="#racing-data-section-{{ loop.index }}">{{ section.heading }}</a>{% endfor %}
+    </nav>
+    {% endif %}
+    <div class="racing-data-content">
+      {% if story.chart %}
+      <figure class="racing-data-chart" aria-labelledby="racing-data-chart-title">
+        <h2 id="racing-data-chart-title">{{ story.chart.title }}</h2>
+        <ul role="list">
+          {% for row in story.chart.rows %}
+          <li{% if row.highlight %} class="is-highlighted"{% endif %}>
+            <span class="racing-data-chart-label">{{ row.label }} <small>{{ row.range }}</small></span>
+            <meter min="0" max="{{ story.chart.max }}" value="{{ row.gap }}" aria-hidden="true"></meter>
+            <strong>{{ '%.2f'|format(row.gap) }}초</strong>
+          </li>
+          {% endfor %}
+        </ul>
+        <div class="racing-data-axis" aria-hidden="true">
+          <div><span>0</span><span>{{ '%g'|format(story.chart.max / 2) }}</span><span>{{ story.chart.max }}초</span></div>
+        </div>
+        <figcaption>{{ story.chart.caption }}</figcaption>
+      </figure>
+      {% endif %}
+      {% for section in story.sections %}
+      <section class="racing-data-body" aria-labelledby="racing-data-section-{{ loop.index }}">
+        <h2 id="racing-data-section-{{ loop.index }}">{{ section.heading }}</h2>
+        {% for paragraph in section.paragraphs %}<p>{{ paragraph }}</p>{% endfor %}
+      </section>
+      {% endfor %}
+      {% if story.source %}
+      <footer class="racing-data-sources">
+        <strong>자료 출처</strong>
+        <a class="racing-data-link" href="{{ story.source.url }}">{{ story.source.label }}</a>
+      </footer>
+      {% endif %}
+    </div>
+  </div>
+  <nav class="racing-data-next" aria-labelledby="racing-data-next-title">
+    <h2 id="racing-data-next-title">이어서 보기</h2>
+    <ul role="list">
+      {% if story.related %}
+      <li><a href="{{ story.related.url }}"><span>{{ story.related.label }}</span><span aria-hidden="true">→</span></a></li>
+      {% endif %}
+      <li><a href="{{ url_for('racing_data_index').path }}"><span>마필로그 노트 목록</span><span aria-hidden="true">→</span></a></li>
+      <li><a href="/racing-guide"><span>경마 길라잡이</span><span aria-hidden="true">→</span></a></li>
+    </ul>
+  </nav>
+</article>
+{% endblock %}

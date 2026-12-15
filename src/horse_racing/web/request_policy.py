@@ -49,7 +49,8 @@ _ANALYSIS_KEYS = frozenset(
     {"date", "history_limit", "race_id", "start", "end", "meet", "distance",
      "grade", "horse", "jockey_id", "q"}
 )
-_ANALYSIS_PAGE_KEYS = _ANALYSIS_KEYS | {"layout", "tab"}
+_ANALYSIS_VIEW_KEYS = {"tab", "entry", "sort_prob", "add_compare"}
+_ANALYSIS_PAGE_KEYS = _ANALYSIS_KEYS | {"layout"} | _ANALYSIS_VIEW_KEYS
 _ANALYSIS_OUTPUT_KEYS = frozenset(
     {"date", "history_limit", "race_id", "start", "end", "meet", "distance", "grade"}
 )
@@ -102,25 +103,29 @@ def _query_keys(path: str) -> frozenset[str] | None:
     if path == "/api/race-follow":
         return frozenset({"date", "meet"})
     if path == "/horses/list":
-        return _ENTITY_KEYS
+        return _ENTITY_KEYS | {"layout"}
     if re.fullmatch(r"/(horses|jockeys|trainers|owners)/[^/]+", path):
-        return frozenset({"tab", "period"})
+        return frozenset({"tab", "period", "layout"})
     if path == "/api/calendar":
         return frozenset({"month"})
-    if path in {"/guide", "/privacy"}:
+    if path in {"/guide", "/privacy"} or re.fullmatch(
+        r"/(?:racing-(?:data|guide)|stories)(?:/[^/]+)?", path,
+    ):
         return frozenset({"layout"})
     if path == "/analysis":
         return _ANALYSIS_PAGE_KEYS
     if path == "/api/analysis/export.csv":
         return _ANALYSIS_KEYS
     if re.fullmatch(r"/races/[^/]+", path):
-        return frozenset({"layout"})
+        return frozenset({"layout", "view", "tab", "from_meet"})
+    if re.fullmatch(r"/running-trials/[^/]+", path):
+        return frozenset({"from_meet"})
     if path == "/forecast":
         return _FORECAST_KEYS
     if path == "/validation":
         return _VALIDATION_KEYS
     if re.fullmatch(r"/(horses|jockeys|trainers|owners)", path):
-        return _ENTITY_KEYS
+        return _ENTITY_KEYS | {"layout"}
     if re.fullmatch(r"/racecourses/(seoul|jeju|busan|yeongcheon)/distances(?:/[^/]+)?", path):
         return _DISTANCE_KEYS
     if path in {"/", "/schedule"}:
@@ -190,6 +195,10 @@ def _validate(request: Request) -> Response | None:
         return _bad_request("같은 조건을 여러 번 지정할 수 없습니다.")
     if "layout" in relevant_keys and params.get("layout") not in {"mobile", "desktop", "auto"}:
         return _bad_request("layout은 mobile, desktop, auto 중 하나로 지정해 주세요.")
+    if "from_meet" in relevant_keys and params["from_meet"] != "all":
+        return _bad_request("목록으로 돌아갈 경마장 조건이 올바르지 않습니다.")
+    if path.startswith("/races/") and "view" in relevant_keys and params["view"] != "full":
+        return _bad_request("경주 전체 보기는 view=full로 지정해 주세요.")
 
     if path == "/api/calendar":
         if set(values) - {"month"}:
@@ -201,6 +210,14 @@ def _validate(request: Request) -> Response | None:
             date.fromisoformat(f"{month}-01")
         except ValueError:
             return _bad_request("유효한 연월을 입력해 주세요.")
+
+    if path == "/analysis":
+        if "entry" in params and not _valid_positive_integer(params["entry"]):
+            return _bad_request("출전마 식별자가 올바르지 않습니다.")
+        if params.get("sort_prob", "place") not in {"win", "place"}:
+            return _bad_request("우승 또는 입상 확률을 선택하세요.")
+        if params.get("add_compare", "1") != "1":
+            return _bad_request("비교 조건이 올바르지 않습니다.")
 
     if path in {"/analysis", "/api/analysis/export.csv"}:
         if len(values.get("horse", [])) > 40:
@@ -430,7 +447,7 @@ def normalized_query_key(request: Request) -> str:
     if request.url.path in {"/analysis", "/api/analysis/export.csv"}:
         allowed = _ANALYSIS_OUTPUT_KEYS
         if request.url.path == "/analysis":
-            allowed = allowed | {"tab"}
+            allowed = allowed | _ANALYSIS_VIEW_KEYS
     params = request.query_params
     items: list[tuple[str, str]] = []
     for key in sorted(allowed):

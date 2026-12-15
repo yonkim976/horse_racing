@@ -1,8 +1,18 @@
+from itertools import pairwise
+from math import cos, dist, radians
+
 import pytest
 
 from horse_racing.db.models import Horse, Race, Racecourse, RaceEntry, RaceResult, RaceSectionResult
-from horse_racing.web.busan_diagram import DISTANCES, build_busan_diagram
+from horse_racing.web.busan_diagram import (
+    BOTTOM_MERGE,
+    DISTANCES,
+    TOP_MERGE,
+    build_busan_diagram,
+    route_pieces,
+)
 from horse_racing.web.race_page import _section_columns, _section_rows
+from horse_racing.web.seoul_metric import sample
 
 
 @pytest.mark.parametrize("distance", DISTANCES)
@@ -64,9 +74,40 @@ def test_shared_finish_checkpoints_do_not_move_between_distances():
 
 
 def test_all_route_pieces_join_without_jumps():
-    from horse_racing.web.busan_diagram import route_pieces
-    from horse_racing.web.seoul_metric import sample
     for d in DISTANCES:
-        pieces = route_pieces(d)
-        for (_, left), (_, right) in zip(pieces, pieces[1:], strict=False):
+        for (_, left), (_, right) in pairwise(route_pieces(d)):
             assert sample(left)[-1] == sample(right)[0], d
+
+
+@pytest.mark.parametrize(
+    "distance,connector", [(1800, BOTTOM_MERGE), (1900, TOP_MERGE), (2000, TOP_MERGE)]
+)
+def test_transfers_join_the_matching_painted_lane(distance, connector):
+    diagram = build_busan_diagram(distance)
+    pieces = route_pieces(distance)
+    transfer = next(i for i, (_, path) in enumerate(pieces) if path == connector)
+    assert connector in diagram["connectors"]
+    assert connector.index(" L ") < connector.index(" Q ")
+    for (_, left), (_, right) in pairwise(pieces[transfer - 1 : transfer + 2]):
+        a, start = sample(left)[-2:]
+        end, b = sample(right)[:2]
+        dot = (start[0] - a[0]) * (b[0] - end[0]) + (start[1] - a[1]) * (b[1] - end[1])
+        assert dot / (dist(a, start) * dist(end, b)) > cos(radians(1))
+    merge = diagram["selected"]["merge"]
+    samples = sample(connector)
+    assert (merge["x"], merge["y"]) == tuple(round(n, 2) for n in samples[len(samples) // 2])
+    assert f"L {merge['x']:.2f} {merge['y']:.2f}" in diagram["selected"]["path"]
+    if distance == 1800:
+        metric = diagram["selected"]["metric"]
+        assert f"L {merge['x']:.2f} {merge['y']:.2f}" in metric["closing400"]
+        g1f = next(marker for marker in metric["markers"] if "G1F" in marker["aliases"])
+        color_boundary = f"{g1f['x']:.2f} {g1f['y']:.2f}"
+        assert metric["closing400"].endswith(color_boundary)
+        assert metric["closing200"].startswith(f"M {color_boundary} L")
+
+
+def test_upper_opening_keeps_both_branches_clear():
+    diagram = build_busan_diagram(1800)
+    assert any(420 <= x <= 430 and y == 192 for x, y in sample(diagram["inner_lane"]))
+    # The 21-unit road band and 1.5-unit rail stroke fit through the opening.
+    assert min(dist(a, b) for a in sample(TOP_MERGE) for b in sample(diagram["field_edge"])) > 11.25

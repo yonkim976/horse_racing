@@ -1,0 +1,107 @@
+/* Keep the tallest slide's footprint so the results and links never jump. */
+home-carousel {
+  --inset: clamp(26px, 3.2vw, 52px);
+  display: grid;
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #082c23;
+  color: #fff;
+  touch-action: pan-y pinch-zoom;
+}
+.mag-slides { display: grid; min-width: 0; }
+.mag-slide {
+  display: grid;
+  grid-area: 1 / 1;
+  min-width: 0;
+  transition: opacity .4s ease;
+}
+.mag-slide[inert] { opacity: 0; pointer-events: none; }
+.mag-slide .mag-cover { border-radius: 0; }
+.mag-slide .mag-copy { padding: 36px var(--inset) 88px; }
+.mag-slide .mag-copy h2 { margin: 16px 0 12px; font-size: clamp(1.8em, 3vw, 2.9em); }
+.mag-slide .mag-copy p { font-size: 1em; }
+.mag-slide .mag-actions { margin-top: 22px; }
+.mag-slide .mag-cover::after {
+  background: linear-gradient(0deg, #021611b3, transparent 30%),
+              linear-gradient(90deg, #021611d9, #02161178 51%, transparent 85%);
+}
+.mag-slide .mag-guide-cover { background: #062e25; }
+.mag-slide .mag-guide-cover img {
+  left: auto;
+  width: 44%;
+  object-position: 100% center;
+}
+.mag-slide .mag-guide-cover::after {
+  background: linear-gradient(0deg, #02161199, transparent 28%),
+              linear-gradient(90deg, #062e25 55.9%, transparent 74%);
+}
+.mag-guide-cover .mag-copy h2 { max-width: 58%; }
+.mag-rotation:not([hidden]), .mag-position, .mag-position span {
+  display: flex;
+  align-items: center;
+}
+.mag-rotation {
+  position: absolute;
+  inset: auto var(--inset) 20px;
+  gap: 5px;
+}
+.mag-position { margin-right: auto; font-size: 14px; gap: 12px; color: #d1e1dd; }
+.mag-position b { color: white; }
+.mag-position span { gap: 4px; }
+.mag-position i { width: clamp(14px, 2vw, 28px); height: 3px; background: #ffffff52; border-radius: 3px; }
+.mag-position i.current { background: #b2ffda; }
+.mag-rotation button {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid #ffffff62;
+  background: #031d17a6;
+  color: white;
+  font-size: 16px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+.mag-rotation button:hover { background: #155842; }
+.home-dashboard .mag-rotation button:focus-visible { outline-color: white; }
+.mag-rotation .paused svg:first-child, .mag-rotation button:not(.paused) svg + svg { display: none; }
+.mag-guides details { scroll-margin-top: 16px; }
+@media (max-width: 1160px) and (min-width: 971px) {
+  .mag-slide .mag-copy h2 { max-width: 73%; }
+  .mag-slide .mag-guide-cover::after { background: linear-gradient(90deg, #062e25 56%, transparent 98%); }
+}
+@media (max-width: 620px) {
+  home-carousel { --inset: 20px; border-radius: 14px; }
+  .mag-slide .mag-cover { min-height: clamp(354px, 94vw, 430px); }
+  .mag-slide .mag-cover::after {
+    background: linear-gradient(0deg, #031d17 0%, #031d17eb 28%, #031d1799 51%, transparent 78%),
+                linear-gradient(90deg, #04191180, transparent 88%);
+  }
+  .mag-slide .mag-guide-cover img {
+    width: 69%;
+    height: 77%;
+    object-position: 100% 50%;
+  }
+  .mag-slide .mag-guide-cover::after {
+    background: linear-gradient(0deg, #062e25 25%, #062e25d6 44%, transparent 78%),
+                linear-gradient(90deg, #062e25 31%, #062e2566 53%, transparent 78%);
+  }
+  .mag-slide .mag-tag { text-shadow: 0 1px 5px #021611; }
+  .mag-slide .mag-copy { padding: 88px var(--inset) 77px; }
+  .mag-slide .mag-copy h2 { max-width: 100%; font-size: clamp(1.55em, 7.3vw, 2.1em); margin: 10px 0 0; }
+  .mag-slide .mag-actions { margin-top: 16px; }
+  .mag-rotation { bottom: 14px; gap: 4px; }
+  .mag-position { gap: 7px; font-size: 12px; }
+  .mag-position i { width: 12px; }
+}
+@media (max-width: 375px) {
+  home-carousel { --inset: 14px; }
+  .mag-position i { width: 9px; }
+  .mag-rotation { gap: 2px; }
+  .mag-slide .mag-actions a { font-size: .8em; padding-inline: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mag-slide { transition: none; }
+}

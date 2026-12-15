@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from alembic import command
 from alembic.config import Config
+from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 from sqlalchemy import event
 from sqlalchemy.orm import Session, sessionmaker
@@ -81,7 +82,7 @@ def test_search_engine_files_are_public_and_use_canonical_urls(tmp_path: Path) -
     assert robots.status_code == 200
     assert robots.headers["content-type"].startswith("text/plain")
     assert "User-agent: ClaudeBot\nDisallow: /" in robots.text
-    assert "User-agent: Claude-SearchBot\nAllow: /" in robots.text
+    assert "User-agent: Claude-SearchBot\nDisallow: /" in robots.text
     assert "User-agent: Claude-User\nAllow: /" in robots.text
     assert "User-agent: *\nAllow: /" in robots.text
     assert "Sitemap: https://mapilog.xyz/sitemap.xml" in robots.text
@@ -266,9 +267,9 @@ def test_www_redirects_to_apex_without_leaking_cached_asset_urls(tmp_path: Path)
     assert '<link rel="canonical" href="https://mapilog.xyz/">' in apex_response.text
     assert '<meta name="robots" content="index,follow">' in apex_response.text
     assert 'rel="alternate"' not in apex_response.text
-    assert 'href="https://mapilog.xyz/static/css/dashboard.css?v=78"' in apex_response.text
+    assert 'href="https://mapilog.xyz/static/css/dashboard.css?v=79"' in apex_response.text
     assert (
-        'href="https://mapilog-example.run.app/static/css/dashboard.css?v=78"'
+        'href="https://mapilog-example.run.app/static/css/dashboard.css?v=79"'
     ) in run_response.text
     assert '<link rel="canonical" href="https://mapilog.xyz/">' in run_response.text
     assert 'aria-label="마필로그 홈"' in apex_response.text
@@ -302,7 +303,7 @@ def test_www_redirect_preserves_path_query_and_mobile_rendering(tmp_path: Path) 
     assert redirected.headers["location"] == "https://mapilog.xyz/analysis?race_id=1&meet=2"
     mobile = client.get(redirected.headers["location"], headers=phone, follow_redirects=False)
     assert mobile.status_code == 200
-    assert 'class="mobile-app mobile-analysis"' in mobile.text
+    assert 'class="mobile-app mobile-analysis ' in mobile.text
     assert {part.strip().lower() for part in mobile.headers["vary"].split(",")} == {
         "user-agent", "accept-encoding"
     }
@@ -362,13 +363,16 @@ def test_course_map_page_loads_one_selected_route_for_each_meet(
     assert len(response.content) < 2 * 1024 * 1024
     assert f"{name} 경주로" in response.text
     display_name = "부산" if name == "부경" else name
-    assert f"<h1>{display_name} 경주로·거리 분석</h1>" in response.text
-    assert "course-view.js?v=13" in response.text
+    assert f"<h1>{display_name} 경주로</h1>" in response.text
+    assert "course-view.js?v=16" in response.text
     assert f"distance={distance}" in response.text
     assert "COURSE EXPLORER" not in response.text
     assert "공식 도면 비교" not in response.text
-    assert "확대 보기" not in response.text
-    assert "거리별 기록과 경주로의 출발점·주행 경로를 확인하세요." in response.text
+    assert "course-workspace.css" in response.text
+    assert 'class="course-profile"' in response.text
+    assert "data-map-focus" not in response.text
+    assert "route-focus" not in response.text
+    assert 'class="course-method"' in response.text
     assert 'data-course-view-tabs data-course="' + course + '"' in response.text
     assert (
         f'href="/racecourses/{course}/course" data-course-view-link '
@@ -378,9 +382,10 @@ def test_course_map_page_loads_one_selected_route_for_each_meet(
     for meet in ("seoul", "busan", "yeongcheon", "jeju"):
         assert f'href="/racecourses/{meet}/course" data-course-meet="{meet}"' in response.text
     assert (
-        f'href="/racecourses/{course}/distances" data-course-view-link '
-        f'data-course="{course}" data-course-view="distances"'
+        f'href="/racecourses/{course}/distances?year=0&amp;distance={distance}" '
+        f'data-course-view-link data-course="{course}" data-course-view="distances"'
     ) in response.text
+    assert f'href="/racecourses/{course}/distances" data-course-view-link' in default_response.text
     assert (
         f'<div class="course-view-content" data-course-view-content '
         f'data-course="{course}" data-view="course">'
@@ -392,11 +397,9 @@ def test_course_map_page_loads_one_selected_route_for_each_meet(
         assert 'aria-label="지도 구간 색상 안내"' in response.text
         assert response.text.index('aria-label="지도 구간 색상 안내"') < response.text.index('class="seoul-viewport"')
         assert "4C는 G3F 이후 70m, 결승 전 530m" in response.text
-        assert 'class="course-method"' not in response.text
         assert "선택한 거리의 출발점과 주행 경로를 확인합니다" not in response.text
         assert "2023년 이전의 예외 경로는 반영하지 않습니다" not in response.text
     else:
-        assert 'class="course-method"' in response.text
         assert "선택 거리 ·" not in response.text
     assert "현재 경주" not in response.text
     assert "전체 거리 보기 ↗" not in response.text
@@ -414,6 +417,25 @@ def test_course_map_page_loads_one_selected_route_for_each_meet(
     else:
         assert response.text.count('data-seoul-route="') == 1
     assert f"data-distance=\"{distance}\"" in response.text
+
+
+@pytest.mark.parametrize(
+    ("course", "distance"),
+    [("seoul", 1900), ("seoul", 2000), ("busan", 1800), ("busan", 2000), ("yeongcheon", 1800)],
+)
+def test_course_map_merge_routes_show_full_plan_without_zoom(tmp_path, course, distance):
+    from bs4 import BeautifulSoup
+
+    with TestClient(create_app(seeded_session(tmp_path))) as client:
+        response = client.get(f"/racecourses/{course}/course?distance={distance}")
+    assert response.status_code == 200
+    soup = BeautifulSoup(response.text, "html.parser")
+    assert not soup.select(".route-focus, [data-map-focus], [data-course-zoom], [data-seoul-zoom]")
+    assert soup.select_one(f'.seoul-plan [data-seoul-route="{distance}"]')
+    selected = soup.select_one(".course-distance-picker [aria-current=page]")
+    assert selected["href"].endswith(f"distance={distance}")
+    assert f'distance={distance}' in soup.select_one(".route-links a")["href"]
+    assert soup.select_one(".route-summary strong").get_text(strip=True)
 
 
 def test_course_map_page_rejects_unknown_course_and_distance(tmp_path: Path) -> None:
@@ -467,7 +489,7 @@ def test_race_detail_embeds_only_its_distance_route(
     assert f'<div class="race-hero" data-racecourse="{name}">' in response.text
     assert response.text.count('data-seoul-route="') == (0 if meet_code == 2 else 1)
     assert response.text.count("data-jeju-route/>") == (1 if meet_code == 2 else 0)
-    map_script = "course-explorer.js?v=17" if meet_code == 2 else "seoul-map.js?v=17"
+    map_script = "course-explorer.js?v=19" if meet_code == 2 else "seoul-map.js?v=19"
     assert map_script in response.text
     assert f"href=\"/racecourses/{course}/course?distance={distance}\"" in response.text
     assert "COURSE EXPLORER" not in response.text
@@ -844,6 +866,109 @@ def test_dashboard_renders_schedule_and_result(tmp_path: Path) -> None:
     assert "silk-1" in response.text
 
 
+def test_home_shows_entry_notice_until_wednesday_evening(tmp_path: Path, monkeypatch) -> None:
+    seoul = ZoneInfo("Asia/Seoul")
+    update_at = datetime(2026, 12, 9, 17, tzinfo=seoul)
+    now = update_at - timedelta(days=2)
+    factory = seeded_session(tmp_path)
+    race_day = date(2026, 12, 6)
+    article_slug = "2026-12-06-seoul-9r"
+    with factory() as session:
+        course = Racecourse(kra_meet_code=1, code="SEOUL", name_ko="서울")
+        race = Race(
+            racecourse=course, race_date_local=race_day, race_number=9,
+            distance_m=2300, race_name="제44회 그랑프리(Grade1)", status="completed",
+        )
+        horse = session.query(Horse).filter_by(kra_horse_id="003001").one()
+        entry = RaceEntry(race=race, horse=horse, horse_number=3)
+        session.add(RaceResult(race_entry=entry, finish_position=1, finish_time_ms=150_300))
+        session.add(RaceArticle(
+            slug=article_slug, race_date=race_day,
+            content={"date": str(race_day), "race": "서울 9R", "title": "그랑프리 분석"},
+        ))
+        session.commit()
+        race_id = race.id
+        winner_name = horse.name_ko
+
+    monkeypatch.setattr("horse_racing.web.app.today_seoul", lambda: now.date())
+    monkeypatch.setattr(
+        "horse_racing.web.app.now_seoul_ms", lambda: int(now.timestamp() * 1000),
+    )
+    with TestClient(create_app(factory)) as client:
+        for moment, layout in (
+            (update_at - timedelta(days=2), "desktop"),
+            (update_at - timedelta(days=1), "mobile"),
+            (update_at - timedelta(milliseconds=1), "desktop"),
+        ):
+            now = moment
+            page = client.get(f"/?layout={layout}")
+            assert page.status_code == 200
+            assert f'data-layout="{layout}"' in page.text
+            assert "이번 주 금요일 부산 1경주" in page.text
+            assert page.text.count("출마표 발표 전") == 1
+            assert "수요일 오후 5시 업데이트 예정" in page.text
+            assert "마필로그 노트" in page.text
+            assert "출전마 기록으로 경주를 예측하고, 실제 결과를 살펴보세요." in page.text
+            assert "지난 주요 경주" in page.text and "<h3>그랑프리</h3>" in page.text
+            assert winner_name in page.text and "2:30.3" in page.text
+            suffix = "?view=full" if layout == "mobile" else ""
+            assert f'href="/races/{race_id}{suffix}">경주 결과 보기' in page.text
+            assert f'href="/articles/{article_slug}">분석글 읽기' in page.text
+            assert "home-stories-heading" not in page.text
+            assert f'data-next-change="{int(update_at.timestamp() * 1000)}"' in page.text
+
+        now = update_at
+        page = client.get("/", headers=PHONE_HEADERS)
+        assert page.status_code == 200
+        assert "home-stories-heading" in page.text
+        assert "업데이트 예정" not in page.text
+
+
+def test_home_waits_for_actual_entries_and_accepts_early_cards(tmp_path: Path, monkeypatch) -> None:
+    factory = seeded_session(tmp_path)
+    wednesday = datetime(2026, 12, 16, 16, tzinfo=ZoneInfo("Asia/Seoul"))
+    friday = wednesday + timedelta(days=2)
+    with factory() as session:
+        race = Race(
+            racecourse_id=1, race_date_local=friday.date(), race_number=1,
+            scheduled_at_ms=int(friday.timestamp() * 1000), distance_m=1100,
+            field_size=1, status="scheduled",
+        )
+        session.add(race)
+        session.commit()
+
+    def get_home(moment):
+        monkeypatch.setattr("horse_racing.web.app.today_seoul", moment.date)
+        monkeypatch.setattr(
+            "horse_racing.web.app.now_seoul_ms", lambda: int(moment.timestamp() * 1000),
+        )
+        with TestClient(create_app(factory)) as client:
+            response = client.get("/")
+            assert response.status_code == 200
+            return response.text
+
+    for offset, first in ((-2, "story-cover"), (-1, "mag-guide-cover"), (0, "mag-note-cover")):
+        page = get_home(wednesday + timedelta(days=offset))
+        carousel = page.split("<home-carousel", 1)[1].split("</home-carousel>", 1)[0]
+        assert carousel.count('class="mag-slide"') == 6
+        assert 'href="/stories/gangpungma"' in carousel
+        assert 'href="https://youtu.be/fvSlb1mKl8c" target="_blank"' in carousel
+        assert first in carousel.split("</article>", 1)[0]
+        assert 'href="/racing-guide/5"' in carousel and 'id="lesson-5"' in page
+        assert 'href="https://youtu.be/gfykA0bELxE" target="_blank"' in carousel
+        assert "data-preview=" not in page
+    assert "<home-carousel" in get_home(wednesday + timedelta(hours=5))
+
+    with factory() as session:
+        horse = session.query(Horse).filter_by(kra_horse_id="003001").one()
+        session.add(RaceEntry(race_id=race.id, horse=horse, horse_number=1))
+        session.commit()
+    page = get_home(wednesday)
+    assert "다음 경주 · 12월 18일 금요일" in page
+    assert 'data-preview="2-1"' in page
+    assert "<home-carousel" not in page and "출마표 발표 전" not in page
+
+
 def test_home_lists_upcoming_races_and_article_recommendations(tmp_path: Path, monkeypatch) -> None:
     factory = seeded_session(tmp_path)
     day = date(2026, 8, 21)
@@ -886,11 +1011,113 @@ def test_home_lists_upcoming_races_and_article_recommendations(tmp_path: Path, m
     assert "<h2>제주 8R</h2>" in mobile.text
     assert ">분석글 읽기<" not in mobile.text
     assert '<span class="home-race-more-closed">1경주 더 보기</span>' in mobile.text
-    for response in (desktop, mobile):
-        picks = response.text.split('class="home-story-picks"', 1)[1].split("</ul>", 1)[0]
-        assert re.findall(r'class="silk-number silk-(\d+)"', picks) == list("35246")
-        assert "추천 3번마" in picks
-        assert "추천 1번마" not in picks
+    assert desktop.text.count('href="/articles/2026-08-21-jeju-7r"') == 1
+    picks = mobile.text.split('class="home-story-picks"', 1)[1].split("</ul>", 1)[0]
+    assert re.findall(r'class="silk-number silk-(\d+)"', picks) == list("35246")
+    assert "추천 3번마" in picks
+    assert "추천 1번마" not in picks
+
+
+def test_home_magazine_switches_from_race_previews_to_results(tmp_path: Path, monkeypatch) -> None:
+    factory = seeded_session(tmp_path)
+    day = date(2026, 12, 13)
+    start = int(datetime(2026, 12, 13, 12, 5, tzinfo=ZoneInfo("Asia/Seoul")).timestamp() * 1000)
+    with factory() as session:
+        seoul = Racecourse(kra_meet_code=1, code="SEOUL", name_ko="서울")
+        for course in (seoul, session.get(Racecourse, 1)):
+            session.add(Race(
+                racecourse=course, race_date_local=day, race_number=3,
+                distance_m=1300, status="scheduled", scheduled_at_ms=start,
+            ))
+        session.commit()
+
+    monkeypatch.setattr("horse_racing.web.app.today_seoul", lambda: day)
+    monkeypatch.setattr("horse_racing.web.app.now_seoul_ms", lambda: start - 60_000)
+    with TestClient(create_app(factory)) as client:
+        html = client.get("/").text
+        assert 'data-preview="1-3"' in html and 'data-preview="2-3"' in html
+        assert "<home-carousel" not in html
+        assert html.count(
+            'href="https://youtu.be/CIOuNpIzCME?t=378" target="_blank" rel="noopener noreferrer"'
+        ) == 1
+        assert 'id="mag-tv-title">마필로그</h2>' in html
+        assert 'class="mag-tv"' not in html
+        assert 'data-easy-toggle' in html and 'data-theme-toggle' in html
+        assert '영상 06:18부터' in html
+        assert 'id="preview-2-3" hidden' in html
+        assert "예측 준비 중" in html and 'class="mag-leaders"' not in html
+        assert 'href="/racing-guide"' in html and 'id="mapilog-tv"' in html
+        assert 'href="https://youtu.be/lz45gE6cnYg"' in html
+        assert 'class="mag-winners"' not in html
+
+    monkeypatch.setattr("horse_racing.web.app.now_seoul_ms", lambda: start + 60_000)
+    with TestClient(create_app(factory)) as client:
+        html = client.get("/", headers=PHONE_HEADERS).text
+        assert 'class="mag-winners"' in html and 'class="mag-cover mag-recap"' in html
+        assert "바람의별" in html and "결과 집계 중" in html
+        assert "data-preview=" not in html and "CIOuNpIzCME?t=" not in html
+
+
+def test_home_highlights_major_races_and_another_venue_without_repeating_hero(
+    tmp_path: Path, monkeypatch,
+) -> None:
+    factory = seeded_session(tmp_path)
+    day = date(2026, 12, 6)
+
+    def timestamp(hour, minute):
+        return int(datetime(2026, 12, 6, hour, minute, tzinfo=ZoneInfo("Asia/Seoul")).timestamp() * 1000)
+
+    with factory() as session:
+        seoul = Racecourse(kra_meet_code=1, code="SEOUL", name_ko="서울")
+        yeongcheon = Racecourse(kra_meet_code=4, code="YEONGCHEON", name_ko="영천")
+        for course, region, number, hour, minute, name, stage in (
+            (seoul, "seoul", 1, 10, 35, "일반", "planned"),
+            (seoul, "seoul", 2, 11, 0, "일반", "planned"),
+            (seoul, "seoul", 8, 15, 40, "제18회 브리더스컵 루키(Grade2)", "planned"),
+            (seoul, "seoul", 9, 16, 55, "제44회 그랑프리(Grade1)", "checked"),
+            (yeongcheon, "yeongcheon", 1, 12, 45, "일반", "planned"),
+        ):
+            session.add(Race(
+                racecourse=course, race_date_local=day, race_number=number,
+                scheduled_at_ms=timestamp(hour, minute), distance_m=1200,
+                race_name=name, status="scheduled",
+            ))
+            summary = (
+                {"lead": "사전 분석", "text": "출발 25분 전인 10:10에 반영할 예정입니다."}
+                if stage == "planned" else
+                {"lead": "출발 전 업데이트", "text": "16:30 한국마사회 공개 자료 확인. 양호 주로."}
+            )
+            session.add(RaceArticle(
+                slug=f"{day}-{region}-{number}r", race_date=day,
+                content={
+                    "date": str(day), "race": f"{course.name_ko} {number}R",
+                    "title": f"{course.name_ko} {number}R 전개 분석",
+                    "pace": [{"text": "첫 코너의 자리싸움이 관건입니다. 이 문장은 요약에 넣지 않습니다."}],
+                    "summary": [summary],
+                },
+            ))
+        session.commit()
+
+    monkeypatch.setattr("horse_racing.web.app.today_seoul", lambda: day)
+    monkeypatch.setattr("horse_racing.web.app.now_seoul_ms", lambda: timestamp(9, 0))
+    with TestClient(create_app(factory)) as client:
+        page = client.get("/")
+    assert page.status_code == 200
+    assert "오늘의 주요 경주" in page.text
+    assert "첫 코너의 자리싸움이 관건입니다." in page.text
+    assert "이 문장은 요약에 넣지 않습니다." not in page.text
+    assert page.text.count(f'href="/articles/{day}-seoul-1r"') == 1
+    previews, stories = page.text.split('class="home-stories"', 1)
+    assert [r.split('"')[0] for r in previews.split(f'href="/articles/{day}-')[1:]] == [
+        "seoul-1r", "seoul-2r", "yeongcheon-1r", "seoul-8r", "seoul-9r",
+    ]
+    assert [r.split('"')[0] for r in stories.split(f'href="/articles/{day}-')[1:]] == [
+        "seoul-8r", "seoul-9r", "yeongcheon-1r",
+    ]
+    assert "<h3>브리더스컵 루키</h3>" in page.text
+    assert "<h3>그랑프리</h3>" in page.text
+    assert '<time datetime="16:55">16:55</time> 출발' in page.text
+    assert 'data-stage="checked">출발 전 업데이트' in page.text
 
 
 def test_scheduled_entry_table_has_preview_columns_and_completed_table_keeps_results(
@@ -914,9 +1141,10 @@ def test_scheduled_entry_table_has_preview_columns_and_completed_table_keeps_res
         detail = client.get("/races/1")
     for response in (home, detail):
         assert response.status_code == 200
-        table = response.text.split('<table class="entry-table scheduled-entry-table"', 1)[1]
-        table = table.split("</table>", 1)[0]
-        head = table.split("</thead>", 1)[0]
+        table_node = BeautifulSoup(response.text, "html.parser").select_one("table.entry-table.scheduled-entry-table")
+        assert table_node is not None
+        table = str(table_node)
+        head = str(table_node.thead)
         names = ["부담중량", "출전주기", "장구현황", "조교횟수", "레이팅"]
         assert [head.index(name) for name in names] == sorted(head.index(n) for n in names)
         assert all(f">{name}<" not in head for name in ["마체중", "기록", "착차", "단승", "연승"])
@@ -1007,8 +1235,11 @@ def test_home_keeps_selected_race_on_the_way_to_analysis(tmp_path: Path) -> None
     assert home.status_code == detail.status_code == forecast.status_code == 200
     assert f'href="{forecast_href}"' in home.text
     assert 'data-race-forecast-link' in home.text
-    assert "이 경주 예상 보기" in home.text
-    assert "이 경주 예상 보기" in detail.text
+    assert "예측 보기" in home.text
+    forecast_link = BeautifulSoup(detail.text, "html.parser").select_one(
+        '.race-v2-related a[href^="/analysis?"]'
+    )
+    assert forecast_link.get_text(strip=True) == "경주 예측"
     assert f'href="{forecast_href}"' in detail.text
     home_table = home.text.split('<table class="entry-table"', 1)[1].split("</table>", 1)[0]
     assert ">예상순위<" in home_table
@@ -1017,9 +1248,11 @@ def test_home_keeps_selected_race_on_the_way_to_analysis(tmp_path: Path) -> None
     assert ">레이팅<" not in home_table.split("</thead>", 1)[0]
     assert home_table.index(">1<") < home_table.index(">2<") or "뒷번호" in home_table
     assert 'class="form-chips"' not in home_table
-    detail_table = detail.text.split('<table class="entry-table"', 1)[1].split("</thead>", 1)[0]
-    assert ">레이팅<" not in detail_table
-    assert ">예상순위<" not in detail_table
+    detail_table = BeautifulSoup(detail.text, "html.parser").select_one("#race-result table.entry-table")
+    assert detail_table is not None
+    detail_headers = {header.get_text(strip=True) for header in detail_table.select("thead th")}
+    assert "레이팅" not in detail_headers
+    assert "예상순위" not in detail_headers
     body = forecast.text.split("<tbody>", 1)[1].split("</tbody>", 1)[0]
     assert body.index("뒷번호") < body.index("바람의별")
     assert 'class="ra-form-chips"' in body
@@ -1305,9 +1538,11 @@ def test_scheduled_race_care_tabs_show_only_pre_race_records(tmp_path: Path, tab
     assert "이 기간에 수집된 진료 기록이 없습니다." in empty_horse.get_text()
     assert 'href="/horses/003001"' in str(training)
     assert mobile.status_code == 200
-    assert 'class="mobile-app ' in mobile.text
+    mobile_doc = BeautifulSoup(mobile.text, "html.parser")
+    assert mobile_doc.select_one('[data-race-detail-tab="care"][aria-current="page"]')
+    assert mobile_doc.select_one('#race-detail-pane-care:not([hidden])')
     assert 'data-race-detail-tab="training"' not in mobile.text
-    assert 'data-race-detail-tab="care"' not in mobile.text
+    assert '경주 요약' in mobile.text
 
 
 def test_scheduled_race_care_excludes_not_yet_occurred_days(tmp_path: Path, monkeypatch) -> None:
@@ -1334,7 +1569,7 @@ def test_race_care_last_start_uses_actual_past_races_beyond_training_window(tmp_
         race.status = "scheduled"
         for day, status, position, scratched in [
             (date(2026, 7, 1), "completed", 2, False),
-            (date(2026, 7, 15), "completed", 93, False),  # 주행중지도 실제 출전.
+            (date(2026, 7, 15), "completed", 92, False),  # 주행중지도 실제 출전.
             (date(2026, 8, 1), "completed", 94, False),
             (date(2026, 8, 5), "cancelled", 1, False),
             (date(2026, 8, 10), "completed", 1, True),
@@ -1397,7 +1632,7 @@ def test_running_trial_appears_in_calendar_and_has_race_like_detail_page(
     assert trial_header.count("<th>") == 6
     assert detail.status_code == 200
     assert "주행심사 결과" in detail.text
-    assert "예측 대상 아님 · 과거 변수로만 사용" in detail.text
+    assert "경주 예측에는 과거 기록으로만 쓰입니다." in detail.text
     assert "바람의별" in detail.text
     assert "합격" in detail.text
     assert "1:07.1" in detail.text
@@ -1844,7 +2079,12 @@ def test_analysis_defaults_to_nearest_upcoming_race_and_allows_explicit_selectio
 
     assert default_page.status_code == 200
     assert f'data-selected-race-id="{first_id}"' in default_page.text
-    assert "2099-09-18 · 10:50 · 제주" in default_page.text
+    from bs4 import BeautifulSoup
+
+    heading = BeautifulSoup(default_page.text, "html.parser").select_one(".ra-race-title")
+    assert heading.select_one("time")["datetime"] == "2099-09-18"
+    assert "10:50 출발" in heading.get_text(" ", strip=True)
+    assert heading.select_one("h1").get_text(strip=True).startswith("제주 ")
     assert "날씨·주로·함수율" not in default_page.text
     assert "S1F" not in default_page.text
     assert f'data-selected-race-id="{second_id}"' in explicit_page.text
@@ -1967,13 +2207,13 @@ def test_public_guide_and_privacy_pages_render_without_database(monkeypatch) -> 
     assert "후착후보" in guide.text
     assert "즐겨찾기" in guide.text and "홈 화면" in guide.text
     assert "생성 시점" in guide.text and "보장하지 않습니다" in guide.text
-    assert 'class="mobile-app public-info-page"' in mobile_guide.text
+    assert 'class="mobile-app public-info-page mapilog-page"' in mobile_guide.text
     assert "김용진" in privacy.text
-    assert 'href="mailto:mapilog@mapilog.xyz"' in privacy.text
+    assert 'href="mailto:mapilog999@gmail.com"' in privacy.text
     assert 'content="noindex,follow"' in privacy.text
     assert "개인정보처리방침" in privacy.text
-    assert "일반 접속 기록:</strong> 30일 보관한 뒤" in privacy.text
-    assert "관리자·시스템 보안 기록:</strong> 400일 보관" in privacy.text
+    assert "일반 접속 기록은 <strong>30일</strong>" in privacy.text
+    assert "필수 감사 기록은 <strong>400일</strong>" in privacy.text
     assert "수신일부터 7일간 보관한 뒤 파기합니다" in privacy.text
     assert "담당자가 보유 기간에 맞춰 삭제합니다" in privacy.text
     assert "개인정보 열람·정정·삭제·처리정지 요청" in privacy.text
@@ -2027,7 +2267,7 @@ def test_official_cap_colors_are_used_for_horse_number_badges(tmp_path: Path) ->
     assert '.race-hero[data-racecourse="영천"]' in css.text
     assert "background: linear-gradient(125deg," in css.text
     assert "#2d234b 0%, #47366f 58%, #55417c 100%);" in css.text
-    assert "dashboard.css?v=78" in page.text
+    assert "dashboard.css?v=79" in page.text
 
 
 def test_dashboard_accepts_empty_racecourse_filter(tmp_path: Path) -> None:
@@ -2158,7 +2398,7 @@ def test_mobile_home_lists_races_without_desktop_chrome_copy(tmp_path: Path) -> 
         'content="a71202c329d9767a2c3589e8637e278720be227f">'
     ) in page.text
     assert '<link rel="canonical" href="https://mapilog.xyz/schedule">' in page.text
-    assert "mobile.css?v=85" in page.text
+    assert "mobile.css?v=86" in page.text
     assert 'data-easy-toggle' in page.text
     assert "큰글씨 모드" in page.text
     assert "mapilog-favicon-final.svg" in page.text
@@ -2166,10 +2406,13 @@ def test_mobile_home_lists_races_without_desktop_chrome_copy(tmp_path: Path) -> 
     assert "<title>경주 일정과 결과 | 마필로그</title>" in page.text
     assert 'property="og:title" content="경주 일정과 결과 | 마필로그"' in page.text
     assert 'aria-label="마필로그 홈"' in page.text
-    assert 'class="mobile-beta-badge">BETA<' in page.text
+    assert 'class="mag-header"' in page.text
+    assert 'class="mag-tv"' not in page.text
+    assert 'data-theme-toggle' in page.text
+    assert "BETA · 시험 운영 중" in page.text
     assert "mapilog-wordmark-color.svg" in page.text
     assert "mapilog-wordmark-white.svg" in page.text
-    assert 'class="mobile-app mobile-home"' in page.text
+    assert 'class="mobile-app mobile-home ' in page.text
     assert 'class="mobile-race-card"' in page.text
     assert "mobile-poster" in page.text
     assert "silk-1" in page.text
@@ -2190,14 +2433,14 @@ def test_mobile_home_lists_races_without_desktop_chrome_copy(tmp_path: Path) -> 
     assert 'class="mobile-race-no">제주<' in page.text
     assert 'class="mobile-round-race">1R<' in page.text
     assert 'class="mobile-round-field">1두</span>' in page.text
-    assert 'aria-label="제주 1R 경주 분석 열기"' in page.text
-    assert 'href="/races/1"' in page.text
+    assert 'aria-label="제주 1R 경주 결과 열기"' in page.text
+    assert 'class="mobile-round-head" href="/races/1?view=full"' in page.text
     assert 'class="mobile-round-jump"' in page.text
     assert 'href="#round-1"' in page.text
     assert 'id="round-1"' in page.text
     assert 'href="/races/1#entry-' in page.text
     assert "?entry=" not in page.text
-    assert "mobile-tabbar" in page.text
+    assert 'class="mag-nav"' in page.text
     assert "mobile-weekend-bar" in page.text
     assert "mobile-meet-bar" in page.text
     assert "8월 21일" in page.text
@@ -2208,7 +2451,8 @@ def test_mobile_home_lists_races_without_desktop_chrome_copy(tmp_path: Path) -> 
     assert "position: sticky" in css.text
     assert 'data-mobile-menu' not in page.text
     assert "경주 예측" in page.text
-    tabbar = page.text.split('class="mobile-tabbar"', 1)[1].split("</nav>", 1)[0]
+    tabbar = page.text.split('class="mag-nav"', 1)[1].split("</nav>", 1)[0]
+    assert 'href="/racing-guide"' in tabbar
     assert 'href="/"' in tabbar
     assert 'href="/analysis"' in tabbar
     assert 'href="/articles"' in tabbar
@@ -2219,13 +2463,13 @@ def test_mobile_home_lists_races_without_desktop_chrome_copy(tmp_path: Path) -> 
     assert "m.kra.co.kr/comp/view/kraAppList.do" in records
     assert 'href="/forecast"' not in tabbar
     assert 'href="/validation"' not in tabbar
-    assert "주행심사 · 예측 대상 제외" in trials.text
+    assert "주행심사" in trials.text and "예측 대상 제외" in trials.text
     assert 'class="mobile-trial-summary"' in trials.text
-    assert 'href="/running-trials/1"' not in trials.text
+    assert 'href="/running-trials/1"' in trials.text
     assert desktop.status_code == 200
     assert "mobile-poster" not in desktop.text
     assert "mobile-tabbar" not in desktop.text
-    assert "RACE CALENDAR" in desktop.text
+    assert "<h1>경주 일정과 결과</h1>" in desktop.text
     assert mobile.status_code == 200
     assert {part.strip().lower() for part in mobile.headers["vary"].split(",")} == {
         "user-agent", "accept-encoding"
@@ -2290,8 +2534,8 @@ def test_phones_render_equivalent_mobile_pages_on_canonical_urls(
             response = client.get(path, headers=headers, follow_redirects=False)
             assert response.status_code == 200, path
             assert 'class="mobile-app ' in response.text
-            assert "dashboard.css?v=78" in response.text
-            assert "mobile.css?v=85" in response.text
+            assert "dashboard.css?v=79" in response.text
+            assert "mobile.css?v=86" in response.text
             assert {part.strip().lower() for part in response.headers["vary"].split(",")} == {
                 "user-agent", "accept-encoding"
             }
@@ -2449,10 +2693,13 @@ def test_mobile_analysis_uses_senior_layout_instead_of_desktop_workspace(
     assert 'data-pace-data' not in page.text
     assert "말별 기록과 영상" not in page.text
     assert desktop.status_code == 200
-    assert "RACE STUDY" in desktop.text
+    assert 'data-analysis-tab-current="field"' in desktop.text
+    assert 'data-field-workspace' in desktop.text
+    assert 'data-analysis-prediction' in mobile.text
+    assert 'data-analysis-prediction' not in page.text
     assert "말별 기록·영상" in desktop.text
     assert mobile.status_code == 200
-    assert 'class="mobile-app mobile-analysis"' in mobile.text
+    assert 'class="mobile-app mobile-analysis ' in mobile.text
 
 
 def test_completed_mobile_analysis_cards_follow_actual_finish_order(tmp_path: Path) -> None:
@@ -2626,7 +2873,7 @@ def test_mobile_all_meets_lists_races_in_start_time_order(tmp_path: Path) -> Non
     assert 'class="mobile-race-no">서울<' in text
     assert 'class="mobile-round-race">1R<' in text
     assert 'aria-label="서울 1R 경주 분석 열기"' in text
-    assert 'aria-label="제주 1R 경주 분석 열기"' in text
+    assert 'aria-label="제주 1R 경주 결과 열기"' in text
     assert 'aria-label="서울 2R 경주 분석 열기"' in text
     assert "서울말" in text
     assert "바람의별" in text
@@ -2638,7 +2885,7 @@ def test_mobile_all_meets_lists_races_in_start_time_order(tmp_path: Path) -> Non
     assert seoul_only.text.index("서울말") < seoul_only.text.index("서울이착")
 
 
-def test_desktop_all_meets_lists_races_in_start_time_order(tmp_path: Path) -> None:
+def test_desktop_all_meets_lists_races_in_start_time_order(tmp_path: Path, monkeypatch) -> None:
     factory = seeded_session(tmp_path)
     with factory() as session:
         seoul = Racecourse(kra_meet_code=1, code="SEOUL", name_ko="서울")
@@ -2719,6 +2966,8 @@ def test_desktop_all_meets_lists_races_in_start_time_order(tmp_path: Path) -> No
         session.add_all([seoul, busan, *races])
         session.commit()
 
+    monkeypatch.setattr("horse_racing.web.dashboard.now_seoul_ms", lambda: _seoul_ms(10, 37))
+    monkeypatch.setattr("horse_racing.web.dashboard.today_seoul", lambda: date(2026, 8, 21))
     with TestClient(create_app(factory)) as client:
         page = client.get("/?date=2026-08-21")
 
@@ -2731,7 +2980,7 @@ def test_desktop_all_meets_lists_races_in_start_time_order(tmp_path: Path) -> No
     assert "<th>상태</th>" not in official_header
     first_race_row = official_table.split("<tbody>", 1)[1].split("</tr>", 1)[0]
     first_race_cell = first_race_row.split("<td>", 1)[1].split("</td>", 1)[0]
-    assert 'class="race-status-badge status scheduled">예정</span>' in first_race_cell
+    assert 'class="race-status-badge status awaiting">결과 대기</span>' in first_race_cell
     expected_order = [
         "서울 1R",
         "부경 1R",
@@ -2851,7 +3100,7 @@ def test_default_race_focus_advances_one_minute_after_start_regardless_of_status
     metadata = json.loads(after.select_one('[data-race-follow-data]').string)
     assert metadata["graceMs"] == 60_000
     assert len(metadata["races"]) == 2
-    assert "race-follow.js?v=3" in after_cutoff.text
+    assert "race-follow.js?v=5" in after_cutoff.text
 
 
 def test_mobile_home_flags_stakes_and_overdue_results(tmp_path: Path, monkeypatch) -> None:
@@ -2957,7 +3206,7 @@ def test_mobile_analysis_marks_upcoming_race(tmp_path: Path, monkeypatch) -> Non
     assert "is-next" in first_chips
     assert later_chips.count("is-next") == 1
     assert "active is-next" in later_chips or "is-next" in later_chips
-    assert "예정 ·" in later_chips
+    assert "결과 대기 ·" in later_chips
 
 
 def test_mobile_defaults_to_today_not_latest_card(tmp_path: Path, monkeypatch) -> None:
@@ -3243,7 +3492,7 @@ def test_entity_list_and_detail_pages(tmp_path: Path, paced_requests) -> None:
     assert 'href="/horses/003001"' in horses.text
     assert 'href="/horses/1"' not in horses.text
     assert directory.status_code == 200
-    assert 'class="horse-grade-table"' in directory.text
+    assert 'class="grade-grid"' in directory.text
     assert 'id="horse-directory-list"' not in directory.text
     assert 'horse-directory-statuses' not in directory.text
     assert 'name="status"' not in directory.text
@@ -3253,13 +3502,13 @@ def test_entity_list_and_detail_pages(tmp_path: Path, paced_requests) -> None:
     assert "바람의별" in horse_list.text
     assert "가가나" not in horse_list.text
     assert "가가나" in horse_by_name.text
-    assert 'class="horse-grade-table"' not in horse_list.text
+    assert 'class="grade-grid"' not in horse_list.text
     assert 'class="horse-directory-back"' in horse_list.text
     assert "가가나" not in retired_browse.text
     assert 'data-status="active">현역<' in active_horses.text
     assert "바람의별" in active_horses.text
     assert "가가나" not in active_horses.text
-    assert 'data-status="retired">은퇴<' in retired_horses.text
+    assert 'data-status="retired">비현역<' in retired_horses.text
     assert "가가나" in retired_horses.text
     assert "바람의별" not in retired_horses.text
     assert "가가나" not in seoul_horses.text
@@ -3296,7 +3545,8 @@ def test_entity_list_and_detail_pages(tmp_path: Path, paced_requests) -> None:
     assert "통산 전적" in horses.text
     assert "입상률" in horses.text
     assert "레이팅 높은 순" in horses.text
-    assert "<th>번호</th>" in horses.text
+    assert '<span>마명</span>' in horses.text
+    assert "마번" not in horses.text
     assert "<th>마번</th>" not in horses.text
     assert "<th>체중</th>" not in horses.text
     assert "<th>훈련</th>" not in horses.text
@@ -3316,8 +3566,11 @@ def test_entity_list_and_detail_pages(tmp_path: Path, paced_requests) -> None:
     assert 'id="start-history"' in horse_records.text
     assert "제주 1R" in horse_records.text
     assert "1위" in horse_records.text
-    assert "<th>착차</th>" in horse_records.text
-    assert "<th>상금</th>" not in horse_records.text
+    from bs4 import BeautifulSoup
+
+    headers = BeautifulSoup(horse_records.text, "html.parser").select("#start-history thead th")
+    assert any(th.text == "착차" and th.get("scope") == "col" for th in headers)
+    assert all(th.text != "상금" for th in headers)
     assert 'class="numeric margin">-</td>' in horse_records.text
     assert "레이팅" in horse_history.text
     assert "체중" in horse_history.text
@@ -3339,16 +3592,25 @@ def test_entity_list_and_detail_pages(tmp_path: Path, paced_requests) -> None:
     assert "1:07.1" in horse_history.text
     assert "S1F 18.1" in horse_history.text
     assert "주행미합(신)" in horse_history.text
+    history = BeautifulSoup(horse_history.text, "html.parser")
+    assert history.select_one(".horse-history__table--trial th.horse-history__number")
+    for table in history.select("table.horse-history__table"):
+        headers = table.select("thead th")
+        cells = table.select("tbody tr:first-child > *")
+        for header, cell in zip(headers, cells, strict=True):
+            numeric = "horse-history__number" in cell.get("class", [])
+            assert ("horse-history__number" in header.get("class", [])) == numeric
 
     assert jockey_detail.status_code == 200
     assert legacy_jockey_detail.status_code == 301
     assert legacy_jockey_detail.headers["location"] == "/jockeys/080101"
     assert trainer_detail.status_code == 200
-    assert 'class="summary-grid"' in trainer_detail.text
+    assert 'class="metrics"' in trainer_detail.text
+    assert 'aria-label="조교사 상세 메뉴"' in trainer_detail.text
     assert legacy_trainer_detail.status_code == 301
     assert legacy_trainer_detail.headers["location"] == "/trainers/070101"
     managed_section = trainer_detail.text.split('id="trainer-managed-horses"', 1)[1].split(
-        '<section class="board-layout', 1
+        '</section>', 1
     )[0]
     assert "위탁관리 말" in managed_section
     assert "1두" in managed_section

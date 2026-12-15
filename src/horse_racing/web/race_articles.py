@@ -6,7 +6,7 @@ from collections.abc import Iterable, Iterator, Mapping
 from datetime import date, timedelta
 from functools import lru_cache
 
-from sqlalchemy import select
+from sqlalchemy import and_, case, or_, select
 from sqlalchemy.orm import Session
 
 from horse_racing.db.models import (
@@ -19,10 +19,12 @@ from horse_racing.db.models import (
     RaceArticle,
     Racecourse,
     RaceEntry,
+    RaceResult,
 )
 from horse_racing.services.training_read import training_display_fields
 from horse_racing.web.entry_preview import load_previous_starts
 from horse_racing.web.formatting import age_years, as_seoul_datetime
+from horse_racing.web.home_media import race_video_chapters
 
 _SLUG = re.compile(ARTICLE_SLUG_PATTERN)
 _VENUE_PREFIX = re.compile(r"^(서울|제주|부산경남|부경|부산|영천)(?:\s+|(?=\d))")
@@ -255,17 +257,11 @@ def _article_recommendations(
     }
 
 
-def load_article_summaries(
-    session: Session, *, include_picks: bool = False, limit: int | None = None,
-    latest_first: bool = False,
-) -> list[dict]:
+def load_article_summaries(session: Session, *, include_picks: bool = False) -> list[dict]:
     fields = ("date", "date_label", "race", "start_time", "title", "description")
     statement = select(
         RaceArticle.slug, *(RaceArticle.content[key].as_string().label(key) for key in fields),
-    )
-    if latest_first:
-        statement = statement.order_by(RaceArticle.published_at.desc())
-    statement = statement.order_by(
+    ).order_by(
         RaceArticle.race_date.desc(), RaceArticle.start_time.asc().nulls_last(), RaceArticle.slug,
     )
     if include_picks:
@@ -273,17 +269,21 @@ def load_article_summaries(
             RaceArticle.content["picks"].label("picks"),
             RaceArticle.content["runners"].label("runners"),
             RaceArticle.content["recommendation"].label("recommendation"),
+            RaceArticle.content["review"][0]["title"].as_string().label("review_title"),
         )
-    if limit is not None:
-        statement = statement.limit(limit)
     summaries = []
     for row in session.execute(statement).mappings():
         summary = dict(row)
+        race = (row["race"] or "").strip()
         if include_picks:
             summary.update(_article_recommendations(
                 summary.pop("picks"), summary.pop("runners"), summary.pop("recommendation"),
             ))
-        race = (row["race"] or "").strip()
+            is_review = bool(summary.pop("review_title"))
+            summary["is_review"] = is_review
+            summary["video"] = _article_video(
+                date.fromisoformat(row["date"]), _article_race_identity(race), is_review=is_review,
+            )
         match = _VENUE_PREFIX.match(race)
         venue = match.group(1) if match else "기타"
         round_label = race[match.end():].strip() if match else race
@@ -315,6 +315,136 @@ def _article_race_identity(label: str) -> tuple[int, int] | None:
     if venue and (race_round := _RACE_ROUND.fullmatch(race[venue.end():].strip())):
         return _MEET_CODES[venue[1]], int(race_round[1])
     return None
+
+
+def _article_video(
+    race_date: date, identity: tuple[int, int] | None, *, is_review: bool,
+) -> tuple[str, str] | None:
+    if identity is not None and not is_review:
+        return race_video_chapters(race_date).get(identity)
+    return None
+
+
+def _load_related_articles(
+    session: Session, slug: str, race_date: date, race_label: str,
+) -> list[dict[str, str]]:
+    title = RaceArticle.content["title"].as_string()
+    label = RaceArticle.content["race"].as_string()
+    same_day = RaceArticle.race_date == race_date
+    priority = [same_day.desc()]
+    if venue := _VENUE_PREFIX.match(race_label.strip()):
+        meet_code = _MEET_CODES[venue[1]]
+        same_venue = or_(*(label.startswith(name) for name, code in _MEET_CODES.items()
+                           if code == meet_code))
+        priority.append(case((same_day, same_venue), else_=False).desc())
+    rows = session.execute(
+        select(RaceArticle.slug, RaceArticle.race_date, title, label)
+        .where(RaceArticle.slug != slug)
+        .order_by(*priority, RaceArticle.race_date.desc(),
+                  RaceArticle.start_time.asc().nulls_last(), RaceArticle.slug)
+        .limit(3)
+    )
+    return [
+        {"slug": other_slug, "title": _published_title(other_slug, headline),
+         "race": race, "date": day.isoformat()}
+        for other_slug, day, headline, race in rows
+    ]
+
+
+def load_article_connections(session: Session, article: Mapping, slug: str) -> dict:
+    """Read links, official podium results, and related posts for an analysis article."""
+    race_date = date.fromisoformat(article["date"])
+    race_label = article["race"]
+    identity = _article_race_identity(race_label)
+    context = {
+        "race_id": None, "completed": False, "entries": {}, "results": [],
+        "video": _article_video(race_date, identity, is_review=bool(article.get("review"))),
+        "related": _load_related_articles(session, slug, race_date, race_label),
+    }
+    if identity is None:
+        return context
+
+    meet_code, race_number = identity
+    rows = session.execute(
+        select(
+            Race.id.label("race_id"), Race.status, RaceEntry.id.label("entry_id"),
+            RaceEntry.horse_number, Horse.name_ko, RaceResult.finish_position,
+        )
+        .join(Racecourse, Racecourse.id == Race.racecourse_id)
+        .outerjoin(RaceEntry, RaceEntry.race_id == Race.id)
+        .outerjoin(Horse, Horse.id == RaceEntry.horse_id)
+        .outerjoin(RaceResult, and_(
+            RaceResult.race_entry_id == RaceEntry.id,
+            Race.status == "completed",
+            RaceEntry.scratched.is_(False),
+            RaceResult.disqualified.is_(False),
+            RaceResult.finish_position.between(1, 3),
+        ))
+        .where(Race.race_date_local == race_date, Racecourse.kra_meet_code == meet_code,
+               Race.race_number == race_number)
+        .order_by(RaceResult.finish_position.asc().nulls_last(), RaceEntry.horse_number)
+    ).all()
+    if not rows:
+        return context
+
+    context["race_id"] = rows[0].race_id
+    context["completed"] = rows[0].status == "completed"
+    runners = article.get("runners") or {}
+    for row in rows:
+        if row.entry_id is None or row.name_ko is None:
+            continue
+        number = str(row.horse_number)
+        if runners.get(number, {}).get("name") == row.name_ko:
+            context["entries"][number] = row.entry_id
+        if row.finish_position is not None:
+            context["results"].append({
+                "number": number, "name": row.name_ko, "finish": row.finish_position,
+            })
+    return context
+
+
+def load_race_article_slugs(
+    session: Session, race_dates: set[date],
+) -> dict[tuple[date, int, int], str]:
+    rows = session.execute(
+        select(RaceArticle.race_date, RaceArticle.slug, RaceArticle.content["race"].as_string())
+        .where(RaceArticle.race_date.in_(race_dates))
+        .order_by(RaceArticle.published_at.desc(), RaceArticle.slug)
+    )
+    articles: dict[tuple[date, int, int], str] = {}
+    for day, slug, label in rows:
+        if label and (identity := _article_race_identity(label)):
+            articles.setdefault((day, *identity), slug)
+    return articles
+
+
+def load_home_article_cards(session: Session, slugs: set[str]) -> dict[str, dict]:
+    if not slugs:
+        return {}
+    content = RaceArticle.content
+    rows = session.execute(
+        select(
+            RaceArticle.slug, content["title"].as_string().label("title"),
+            content["description"].as_string().label("description"),
+            content["pace"][0]["text"].as_string().label("opening"),
+            content["summary"][0].label("summary"),
+            content["picks"].label("picks"), content["runners"].label("runners"),
+            content["recommendation"].label("recommendation"),
+        ).where(RaceArticle.slug.in_(slugs))
+    ).mappings()
+    cards = {}
+    for row in rows:
+        preoff = article_preoff_status({"summary": [row["summary"]]} if row["summary"] else {})
+        point = _RECORD_SENTENCE_BREAK.split(row["opening"] or row["description"] or "", maxsplit=1)
+        cards[row["slug"]] = {
+            "href": f"/articles/{row['slug']}",
+            "title": _published_title(row["slug"], row["title"]),
+            "watch_point": point[0].strip(),
+            "status": preoff["label"] if preoff else "분석글 공개",
+            "stage": preoff["stage"] if preoff else "published",
+            **_article_recommendations(row["picks"], row["runners"], row["recommendation"]),
+        }
+    return cards
 
 
 def load_race_article_href(

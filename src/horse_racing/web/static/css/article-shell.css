@@ -1,0 +1,33 @@
+/* The shared masthead owns navigation, type controls and saved theme. */
+:is(.article-index, .race-article-page) {
+  --av-paper: #fff;
+  --av-ink: #17241d;
+  --av-muted: #506459;
+  --av-green: #166448;
+  --av-on: #fff;
+  --av-wash: #f1f6f3;
+  --av-sel: #e3eee7;
+  --av-line: #dce6df;
+  --av-edge: #718579;
+  --av-focus: #1657b4;
+}
+[data-theme="dark"] :is(.article-index, .race-article-page) {
+  --av-paper: #101714;
+  --av-ink: #e7efe9;
+  --av-muted: #aec1b6;
+  --av-green: #6ee7b7;
+  --av-on: #0a0f0d;
+  --av-wash: #19261f;
+  --av-sel: #1a362b;
+  --av-line: #33483c;
+  --av-edge: #809a8b;
+  --av-focus: #93c5fd;
+}
+html[data-layout][data-theme] body:is(.article-index, .race-article-page).mapilog-page {
+  color: var(--av-ink);
+  background: var(--av-paper);
+}
+:is(.article-index, .race-article-page) .mag-header { background: var(--av-paper); }
+:is(.article-index, .race-article-page) .mag-header .mag-nav a:not([aria-current]) { color: var(--av-ink); }
+:is(.article-index, .race-article-page) .mag-header .mag-nav a:is([aria-current],:hover) { color: var(--av-green); }
+html[data-easy="1"]:has(:is(.article-index, .race-article-page)) { font-size: 118.75%; }

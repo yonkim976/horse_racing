@@ -1,0 +1,227 @@
+{% macro history_date(when) -%}
+  <th scope="row"><time datetime="{{ when }}">{{ when|string|replace('-', '.') }}</time></th>
+{%- endmacro %}
+
+{% macro history_table(label, columns, rows, width='compact', numeric=()) %}
+  {% for group in [rows[:8], rows[8:]] if group %}
+    {% if not loop.first %}
+    <details class="horse-history__disclosure">
+      <summary>이전 기록 {{ group|length }}건</summary>
+    {% endif %}
+    <div class="horse-history__scroll" data-history-scroll>
+      <p class="horse-history__scroll-hint">표에서 좌우로 이동해 나머지 항목을 볼 수 있습니다.</p>
+      <table class="horse-history__table horse-history__table--{{ width }}" aria-label="{{ label }}{% if not loop.first %} 이전 기록{% endif %}">
+        <thead>
+          <tr>
+            {% for column in columns %}
+            <th scope="col"{% if loop.index in numeric %} class="horse-history__number"{% endif %}>{{ column }}</th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in group %}<tr>{{ caller(row) }}</tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if not loop.first %}</details>{% endif %}
+  {% endfor %}
+{% endmacro %}
+
+{% macro history_chart(series, suffix='', date_range=none) %}
+  {% if series %}
+    {% set dates = date_range or [series[0][2], series[-1][2]] %}
+    {% set values = series | map(attribute=3) | map('float') | list %}
+    <figure class="horse-history__chart" aria-hidden="true">
+      <div class="horse-history__scale">
+        <span>{{ '{:g}'.format(values|max) }}{{ suffix }}</span>
+        {% if values|max != values|min %}<span>{{ '{:g}'.format(values|min) }}{{ suffix }}</span>{% endif %}
+      </div>
+      <svg viewBox="20 24 500 124" preserveAspectRatio="none" focusable="false">
+        <path class="horse-history__gridlines" d="M32 37H508M32 85H508M32 133H508"/>
+        <path class="horse-history__trace" d="{% for point in series %}{% if loop.first or point[4] is defined and point[4] %}M{% else %}L{% endif %}{{ point[0] }},{{ point[1] }} {% endfor %}"/>
+        {% for point in series %}
+          <path class="horse-history__dot" d="M{{ point[0] }},{{ point[1] }}h0">
+            <title>{{ point[2] }} {{ point[3] }}{{ suffix }}</title>
+          </path>
+        {% endfor %}
+      </svg>
+      <div class="horse-history__dates">
+        <time datetime="{{ dates[0] }}">{{ dates[0]|replace('-', '.') }}</time>
+        {% if dates[0] != dates[1] %}<time datetime="{{ dates[1] }}">{{ dates[1]|replace('-', '.') }}</time>{% endif %}
+      </div>
+    </figure>
+  {% endif %}
+{% endmacro %}
+
+{% set race_weights = (stats.rows if stats is defined and stats.rows is defined else []) | selectattr('weight') | list %}
+{% set weight_points = points | default([], true) %}
+{% set history_groups = [
+  ('running-trial', '주행심사', d.running_trials, d.running_trial_count),
+  ('rating', '레이팅', d.ratings, d.rating_count),
+  ('weight', '체중', d.weights or race_weights[:30], d.weight_count if d.weights else race_weights|length),
+  ('training', '조교', d.training, d.training_count),
+  ('medical', '진료', d.medical, d.medical_count),
+  ('grade', '등급 변동', d.grade_changes, d.grade_change_count),
+  ('equipment', '장구', d.equipment, d.equipment_count),
+  ('start-gate', '출발훈련', d.start_training, d.start_training_count),
+  ('jockey-change', '기수변경', d.jockey_changes, d.jockey_change_count),
+  ('scratch', '출전취소', d.scratches, d.scratch_count)
+] | selectattr('2') | list %}
+
+<div id="horse-history" class="horse-history" data-horse-history>
+  {% if history_groups %}
+  <div class="horse-history__tabs" role="navigation" aria-label="말 이력 항목" data-horse-history-tabs>
+    {% for key, title, rows, count in history_groups %}
+      <a id="horse-history-tab-{{ key }}" href="#horse-history-{{ key }}" data-horse-history-tab>
+        {{ title }} <span>{{ '{:,}'.format(count) }}</span>
+      </a>
+    {% endfor %}
+  </div>
+  {% for key, title, rows, count in history_groups %}
+    <section class="horse-history__panel" id="horse-history-{{ key }}" aria-labelledby="horse-history-title-{{ key }}" data-horse-history-panel data-pane="{{ key }}">
+      <div class="horse-history__heading">
+        <h2 id="horse-history-title-{{ key }}">{{ {'rating': '레이팅 변화', 'weight': '경주일 마체중', 'training': '조교 이력', 'medical': '진료 이력', 'equipment': '장구 이력', 'scratch': '출전 취소'}.get(key, title) }}</h2>
+        <span>{% if count > rows|length %}전체 {{ '{:,}'.format(count) }}건 중 최근 {% endif %}{{ rows|length }}건</span>
+      </div>
+
+      {% if key == 'running-trial' %}
+        {% call(row) history_table('주행심사', ['날짜', '판정', '기록', '순위', '경마장', '심사', '마체중', '구간', '기수 / 조교사', '검사 사유'], rows, 'trial', numeric=(3, 4, 7)) %}
+          {{ history_date(row.trial_date) }}
+          <td><span class="horse-history__judgement horse-history__judgement--{{ row.judgement_class }}">{{ row.judgement }}</span></td>
+          <td class="horse-history__number">{{ row.finish_time }}</td>
+          <td class="horse-history__number">{{ row.position }}</td>
+          <td>{{ row.meet_label }}</td>
+          <td>{{ row.race_label }} · {{ row.distance }}</td>
+          <td class="horse-history__number">{{ row.body_weight }}</td>
+          <td>{{ row.sections }}</td>
+          <td>{{ row.jockey_name }} · {{ row.trainer_name }}</td>
+          <td>{{ row.reason }}</td>
+        {% endcall %}
+      {% elif key == 'rating' %}
+        {% set starts = rows[:8] | reverse | list %}
+        {% set ratings = starts | rejectattr('rating', 'equalto', '—') | map(attribute='rating') | map('float') | list %}
+        {% if ratings|length >= 2 %}
+          {% set low, high = ratings|min, ratings|max %}
+          {% set chart = namespace(points=[], missing=true) %}
+          {% for row in starts %}
+            {% if row.rating != '—' %}
+              {% set x = 32 + 476 * loop.index0 / (starts|length - 1) %}
+              {% set y = 85 if low == high else 133 - 96 * (row.rating|float - low) / (high - low) %}
+              {% set chart.points = chart.points + [(x|round(1), y|round(1), row.race_date.isoformat(), row.rating, chart.missing)] %}
+            {% endif %}
+            {% set chart.missing = row.rating == '—' %}
+          {% endfor %}
+          <p class="horse-history__note">최근 {{ starts|length }}회 출전 당시 레이팅입니다. 점은 경주 순서대로 배치했습니다.</p>
+          {{ history_chart(chart.points, date_range=[starts[0].race_date.isoformat(), starts[-1].race_date.isoformat()]) }}
+        {% else %}
+          <p class="horse-history__note">경주 당시 레이팅은 아래 기록에서 확인할 수 있습니다.</p>
+        {% endif %}
+        {% call(row) history_table('경주 당시 레이팅', ['경주일', '경마장', '경주', '경주 당시 레이팅'], rows, 'rating', numeric=(4,)) %}
+          {{ history_date(row.race_date) }}
+          <td>{{ row.meet_label }}</td>
+          <td>{{ row.race_label }}</td>
+          <td class="horse-history__number"><strong>{{ row.rating }}</strong></td>
+        {% endcall %}
+      {% elif key == 'weight' %}
+        {% if weight_points %}
+          <p class="horse-history__note">최근 마체중이 확인된 {{ weight_points|length }}회 출전 기록입니다. 점은 경주 순서대로 배치했습니다.</p>
+          {{ history_chart(weight_points, 'kg') }}
+          {% if d.weights %}
+          <details class="horse-history__disclosure horse-history__disclosure--chart">
+            <summary>그래프 수치 보기</summary>
+            <dl class="horse-history__values">
+              {% for x, y, when, weight in weight_points %}
+                <div><dt><time datetime="{{ when }}">{{ when|replace('-', '.') }}</time></dt><dd>{{ weight }}kg</dd></div>
+              {% endfor %}
+            </dl>
+          </details>
+          <h3 class="horse-history__subheading">수집된 마체중 이력</h3>
+          {% endif %}
+        {% endif %}
+        {% if d.weights %}
+          {% call(row) history_table('수집된 마체중 이력', ['날짜', '경마장', '경주', '체중', '증감(kg)'], rows, 'weight', numeric=(4, 5)) %}
+            {{ history_date(row.race_date) }}
+            <td>{{ row.meet_label }}</td>
+            <td>{{ row.race_label }}</td>
+            <td class="horse-history__number"><strong>{{ row.body_weight }}</strong></td>
+            <td class="horse-history__number">{{ row.change }}</td>
+          {% endcall %}
+        {% else %}
+          {% call(row) history_table('경주 결과 마체중', ['경주일', '경마장', '경주', '체중'], rows, numeric=(4,)) %}
+            {{ history_date(row.date) }}
+            <td>{{ row.course }}</td>
+            <td><a href="/races/{{ row.race_id }}">{{ row.number }}R</a></td>
+            <td class="horse-history__number"><strong>{{ row.weight }}kg</strong></td>
+          {% endcall %}
+        {% endif %}
+      {% elif key == 'training' %}
+        <p class="horse-history__note">조교 시간과 훈련 내용을 날짜별로 확인할 수 있습니다.</p>
+        {% call(row) history_table('조교', ['날짜', '시간', '구보', '습보', '경마장', '조교사', '기승자', '비고'], rows, 'training', numeric=(2, 3, 4)) %}
+          {{ history_date(row.training_date) }}
+          <td class="horse-history__number">{{ row.duration }}</td>
+          <td class="horse-history__number">{{ row.canter }}</td>
+          <td class="horse-history__number">{{ row.gallop }}</td>
+          <td>{{ row.meet_label }}</td>
+          <td>{{ row.trainer_name }}</td>
+          <td>{{ row.rider }}</td>
+          <td>{{ row.entry_plan }}</td>
+        {% endcall %}
+      {% elif key == 'medical' %}
+        {% call(row) history_table('진료', ['날짜', '경마장', '병원', '진단'], rows) %}
+          {{ history_date(row.clinic_date) }}
+          <td>{{ row.meet_label }}</td>
+          <td>{{ row.hospital }}</td>
+          <td>{{ row.diagnosis }}</td>
+        {% endcall %}
+      {% elif key == 'grade' %}
+        {% call(row) history_table('등급 변동', ['적용일', '종료일', '경마장', '이전', '이후', '혈통'], rows, 'standard') %}
+          <th scope="row">{{ row.start_date }}</th>
+          <td class="horse-history__date">{{ row.end_date }}</td>
+          <td>{{ row.meet_label }}</td>
+          <td>{{ row.grade_before }}</td>
+          <td><strong>{{ row.grade_after }}</strong></td>
+          <td>{{ row.blood_type }}</td>
+        {% endcall %}
+      {% elif key == 'equipment' %}
+        {% call(row) history_table('장구', ['날짜', '경마장', '경주', '장구', '폐출혈', '이상'], rows, 'standard') %}
+          {{ history_date(row.race_date) }}
+          <td>{{ row.meet_label }}</td>
+          <td>{{ row.race_label }}</td>
+          <td>{{ row.equipment }}</td>
+          <td>{{ row.bleeding }}</td>
+          <td>{{ row.illness }}</td>
+        {% endcall %}
+      {% elif key == 'start-gate' %}
+        {% call(row) history_table('출발훈련', ['날짜', '경마장', '기승', '마방', '비고'], rows, 'standard') %}
+          {{ history_date(row.training_date) }}
+          <td>{{ row.meet_label }}</td>
+          <td>{{ row.rider_name }}</td>
+          <td>{{ row.stable }}</td>
+          <td>{{ row.remark }}{% if row.location != '—' %} · {{ row.location }}{% endif %}</td>
+        {% endcall %}
+      {% elif key == 'jockey-change' %}
+        {% call(row) history_table('기수변경', ['날짜', '경마장', '경주', '변경 전', '변경 후', '사유'], rows, 'standard') %}
+          {{ history_date(row.race_date) }}
+          <td>{{ row.meet_label }}</td>
+          <td>{{ row.race_label }}</td>
+          <td>{{ row.before_name }}</td>
+          <td><strong>{{ row.after_name }}</strong></td>
+          <td>{{ row.reason }}</td>
+        {% endcall %}
+      {% elif key == 'scratch' %}
+        {% call(row) history_table('출전 취소', ['날짜', '경마장', '경주', '사유'], rows) %}
+          {{ history_date(row.race_date) }}
+          <td>{{ row.meet_label }}</td>
+          <td>{{ row.race_label }}</td>
+          <td>{{ row.reason }}</td>
+        {% endcall %}
+      {% endif %}
+    </section>
+  {% endfor %}
+  {% else %}
+  <section class="horse-history__panel" aria-labelledby="horse-history-title">
+    <div class="horse-history__heading"><h2 id="horse-history-title">말 이력이 없습니다.</h2></div>
+    <p class="horse-history__note">이 말의 공개된 주행심사·조교·진료 기록을 아직 확인할 수 없습니다.</p>
+  </section>
+  {% endif %}
+</div>

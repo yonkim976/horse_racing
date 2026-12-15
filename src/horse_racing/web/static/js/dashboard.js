@@ -217,7 +217,6 @@
         button.type = "button";
         button.className = "calendar-day";
         button.textContent = String(day);
-        button.setAttribute("role", "gridcell");
         const dateLabel = `${viewYear}년 ${viewMonth}월 ${day}일`;
         button.setAttribute("aria-label", dateLabel);
 
@@ -260,7 +259,8 @@
         }
         grid.appendChild(button);
       }
-
+      const initial = grid.querySelector("button.selected") || grid.querySelector("button:enabled");
+      grid.querySelectorAll("button:enabled").forEach(day => { day.tabIndex = day === initial ? 0 : -1; });
     };
 
     const loadMonth = async (year, month) => {
@@ -306,10 +306,39 @@
       return true;
     };
 
-    openButton.addEventListener("click", () => {
+    const focusDay = (button) => {
+      if (!button || !modal.open) return;
+      grid.querySelectorAll("button:enabled").forEach(day => { day.tabIndex = day === button ? 0 : -1; });
+      button.focus();
+    };
+    grid.addEventListener("keydown", async event => {
+      const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key];
+      if (!step || event.altKey || event.ctrlKey || event.metaKey || !event.target.matches("button")) return;
+      event.preventDefault();
+      if (grid.hasAttribute("aria-busy")) return;
+      const day = Number(event.target.textContent) + step;
+      const findDay = () => {
+        const days = [...grid.querySelectorAll("button:enabled")];
+        return step > 0 ? days.find(el => Number(el.textContent) >= day)
+          : days.reverse().find(el => Number(el.textContent) <= day);
+      };
+      const candidate = findDay();
+      if (candidate) return focusDay(candidate);
+      const month = monthIndex(viewYear, viewMonth) + Math.sign(step);
+      if (month < minimumMonth || month > maximumMonth) return;
+      if (await loadMonth(Math.floor(month / 12), month % 12 + 1)) {
+        const days = grid.querySelectorAll("button:enabled");
+        const destination = days[step > 0 ? 0 : days.length - 1];
+        if (destination) focusDay(destination);
+        else if (modal.open) monthSelect.focus();
+      }
+    });
+    openButton.addEventListener("click", async () => {
       const current = parseIso(valueInput.value || dataElement.dataset.maxDate);
       modal.showModal();
-      loadMonth(current.year, current.month);
+      if (await loadMonth(current.year, current.month)) {
+        focusDay(grid.querySelector("button.selected") || grid.querySelector("button:enabled"));
+      }
     });
     closeButton.addEventListener("click", () => modal.close());
     prevButton.addEventListener("click", () => {
@@ -590,7 +619,7 @@
 
   function dashboardFiltersMatch(target, current) {
     const withoutRaceId = (url) => [...url.searchParams.entries()]
-      .filter(([key]) => key !== "race_id")
+      .filter(([key]) => key !== "race_id" && key !== "trial_id")
       .sort(([leftKey, leftValue], [rightKey, rightValue]) =>
         leftKey.localeCompare(rightKey) || leftValue.localeCompare(rightValue)
       );
@@ -695,6 +724,12 @@
     });
   }
 
+  function dashboardDetailInUse(panel) {
+    const selection = window.getSelection();
+    return panel.contains(document.activeElement) || Boolean(selection && !selection.isCollapsed
+      && (panel.contains(selection.anchorNode) || panel.contains(selection.focusNode)));
+  }
+
   async function loadDashboardRace(value, detailHref, pushHistory = true, allowDefault = false, updateSchedule = false, automatic = false) {
     if (!(updateSchedule ? isDashboardVenueUrl(value) : isDashboardSelectionUrl(value, allowDefault))) {
       return false;
@@ -705,6 +740,7 @@
     if (!schedule || !currentPanel) {
       return false;
     }
+    if (automatic && dashboardDetailInUse(currentPanel)) return false;
     if (updateSchedule) {
       const meet = target.searchParams.get("meet") || "all";
       const button = [...schedule.querySelectorAll(".schedule-venue-button[data-meet]")]
@@ -768,6 +804,11 @@
       if (controller.signal.aborted || sequence !== dashboardSelectionSequence) {
         return false;
       }
+      if (automatic && dashboardDetailInUse(currentPanel)) {
+        schedule.removeAttribute("aria-busy");
+        currentPanel.removeAttribute("aria-busy");
+        return false;
+      }
 
       const replacement = document.importNode(incomingPanel, true);
       const previousPanel = document.querySelector("[data-dashboard-detail]");
@@ -823,8 +864,16 @@
       initSortableTables(previousPanel);
       animateDashboardContent([...previousPanel.children]);
       schedule.querySelectorAll("[data-dashboard-race-id]").forEach((row) => {
-        row.classList.toggle("selected", row.dataset.dashboardRaceId === previousPanel.dataset.raceId);
+        const selected = row.dataset.dashboardRaceId === previousPanel.dataset.raceId;
+        row.classList.toggle("selected", selected);
+        const link = row.querySelector("[data-dashboard-race-select]");
+        if (selected) link?.setAttribute("aria-current", "true");
+        else link?.removeAttribute("aria-current");
       });
+      const trial = schedule.querySelector(".trial-row.selected");
+      trial?.classList.remove("selected");
+      trial?.querySelector(".trial-link")?.removeAttribute("aria-current");
+      schedule.querySelector("[data-schedule-selection-notice]")?.remove();
       if (pushHistory) {
         window.history.pushState({ dashboardRaceSelection: true }, "", target.href);
       }
@@ -862,6 +911,51 @@
       }
     }
   }
+
+  // The lightweight timer has no finish records. Fetch the schedule only on a
+  // state change, and retry next poll if the cache still serves the old result.
+  document.addEventListener("race-results-changed", async event => {
+    const { changed, date, meet, mobile } = event.detail;
+    const panel = document.querySelector("[data-dashboard-detail]");
+    const selected = panel?.dataset.raceId;
+    const origin = location.href;
+    const url = new URL("/schedule", location.origin);
+    url.searchParams.set("date", date);
+    if (meet != null) url.searchParams.set("meet", meet);
+    if (selected) url.searchParams.set("race_id", selected);
+    const controller = new AbortController();
+    const deadline = setTimeout(() => controller.abort(), 10000);
+    try {
+      const response = await fetch(url, { cache: "no-store", signal: controller.signal });
+      if (!response.ok || response.redirected) return;
+      const html = await response.text();
+      if (origin !== location.href || panel?.dataset.raceId !== selected || panel?.hasAttribute("aria-busy")) return;
+      const page = new DOMParser().parseFromString(html, "text/html");
+      for (const { id, status } of changed) {
+        const current = document.getElementById("round-" + id);
+        const incoming = page.getElementById("round-" + id);
+        if (!current || incoming?.dataset.renderedState !== status || dashboardDetailInUse(current)) continue;
+        if (!mobile && selected === String(id)) {
+          const fresh = page.querySelector("[data-dashboard-detail]");
+          if (!fresh || fresh.dataset.raceId !== selected || dashboardDetailInUse(panel)) continue;
+          sanitizeDashboardPanel(fresh);
+          panel.replaceChildren(...fresh.childNodes);
+          initSortableTables(panel);
+          syncScheduleHeadingHeight();
+        }
+        sanitizeDashboardPanel(incoming);
+        current.replaceChildren(...incoming.childNodes);
+        current.dataset.renderedState = status;
+        if (!mobile && current.classList.contains("selected")) {
+          current.querySelector("[data-dashboard-race-select]")?.setAttribute("aria-current", "true");
+        }
+      }
+    } catch (_) {
+      // A transient network error leaves the current list and follow timer intact.
+    } finally {
+      clearTimeout(deadline);
+    }
+  });
 
   document.addEventListener("race-follow-select", async event => {
     const { id, done } = event.detail;
@@ -906,6 +1000,10 @@
   if (dashboardSelectionEnabled) {
     window.addEventListener("popstate", () => {
       const current = new URL(window.location.href);
+      if (current.searchParams.has("trial_id")) {
+        window.location.reload();
+        return;
+      }
       if (!dashboardFiltersMatch(current, dashboardFilterUrl) && isDashboardVenueUrl(current.href)) {
         loadDashboardRace(current.href, null, false, true, true);
         return;
@@ -970,6 +1068,11 @@
   }
 
   initClickableRows();
+
+  if (dashboardSelectionEnabled) {
+    const trial = dashboardScheduleAtLoad.querySelector(".trial-row.selected");
+    if (trial) requestAnimationFrame(() => trial.scrollIntoView({ block: "nearest", inline: "nearest" }));
+  }
 
   /* ------------------------------------------------------------------
      말 이력 탭
@@ -1301,7 +1404,7 @@
     const root = document.documentElement;
     const chrome = document.querySelector("[data-mobile-chrome]");
     const topbar = document.querySelector(".mobile-topbar");
-    if (!body.classList.contains("mobile-app") || !chrome || !topbar) {
+    if (!body.classList.contains("mobile-app") || !chrome) {
       return null;
     }
     const filters = chrome.querySelector("[data-chrome-filters]");
@@ -1322,12 +1425,14 @@
     }
 
     function measure() {
-      const topPadding = parseFloat(getComputedStyle(topbar).paddingTop) || 0;
+      // The magazine header scrolls with the page. Only the legacy topbar stays pinned.
+      const pinnedHeight = topbar?.offsetHeight || 0;
+      const topPadding = topbar ? parseFloat(getComputedStyle(topbar).paddingTop) || 0 : 0;
       const gap = parseFloat(getComputedStyle(chrome).rowGap) || 0;
       metrics = {
-        topShift: topbar.offsetHeight - topPadding,
+        topShift: pinnedHeight - topPadding,
         filterShift: filters ? filters.offsetHeight + gap : 0,
-        full: topbar.offsetHeight + chrome.offsetHeight,
+        full: pinnedHeight + chrome.offsetHeight,
       };
       root.style.setProperty("--mobile-topbar-shift", `${metrics.topShift}px`);
       root.style.setProperty("--mobile-chrome-filter-shift", `${metrics.filterShift}px`);
@@ -1469,19 +1574,27 @@
         return;
       }
       link.dataset.roundId = id;
-      // 네이티브 #id 점프가 카드를 고정 메뉴 위로 올린 뒤 JS가 다시 맞추는 깜빡임을 막는다.
-      link.setAttribute("href", "#_");
       link.addEventListener(
         "click",
         (event) => {
+          if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey
+            || event.shiftKey || event.altKey) return;
           event.preventDefault();
           event.stopImmediatePropagation();
           if (document.body.classList.contains("mobile-home")) {
             const url = new URL(location.href);
+            const raceId = id.replace("round-", "");
+            url.searchParams.delete("trial_id");
+            url.searchParams.set("race_id", raceId);
             url.hash = id;
             history.replaceState(null, "", url);
+            document.querySelectorAll("[data-schedule-selected]").forEach(item => {
+              item.removeAttribute("data-schedule-selected");
+              item.querySelector(".mobile-trial-summary")?.removeAttribute("aria-current");
+            });
+            document.getElementById(id)?.setAttribute("data-schedule-selected", "");
             document.dispatchEvent(new CustomEvent("race-follow-pin", {
-              detail: { id: Number(id.replace("round-", "")) },
+              detail: { id: Number(raceId) },
             }));
           }
           lockedUntil = performance.now() + 800;
@@ -1532,19 +1645,43 @@
   initMobileRoundJump();
 
   document.addEventListener("race-follow-mobile-selected", event => {
-    const id = `round-${event.detail.id}`;
-    setMobileRoundSelection(id, { reveal: true });
-    scrollToMobileRound(id);
+    const { id: raceId, reveal = false } = event.detail;
+    const id = `round-${raceId}`;
+    setMobileRoundSelection(id, { reveal });
+    if (reveal) {
+      scrollToMobileRound(id);
+      document.getElementById(id)?.querySelector(".mobile-round-head")?.focus({ preventScroll: true });
+    }
   });
 
   if (document.body.classList.contains("mobile-home")) {
-    if (history.scrollRestoration) {
-      history.scrollRestoration = "manual";
-    }
-    const initial = decodeURIComponent((location.hash || "").slice(1));
-    if (initial.startsWith("round")) {
-      setMobileRoundSelection(initial, { reveal: true });
-      requestAnimationFrame(() => scrollToMobileRound(initial));
-    }
+    // Remember the card that opened the detail, even after scrolling past a jump.
+    document.addEventListener("click", (event) => {
+      if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const link = event.target.closest(".mobile-round a[href^='/races/'], .mobile-trial-summary");
+      if (!link || link.target === "_blank") return;
+      const card = link.closest(".mobile-round, li[id^='trial-']");
+      if (card) history.replaceState({ ...history.state, returnRound: card.id, returnScrollY: window.scrollY }, "");
+    });
+
+    window.addEventListener("pageshow", (event) => {
+      const returning = event.persisted || performance.getEntriesByType("navigation")[0]?.type === "back_forward";
+      const params = new URLSearchParams(location.search);
+      const id = (returning && history.state?.returnRound)
+        || location.hash.slice(1)
+        || (params.has("trial_id") ? `trial-${params.get("trial_id")}` : `round-${params.get("race_id")}`);
+      if (!/^(?:round|trial)-\d+$/.test(id) || !document.getElementById(id)) return;
+      if (!returning && document.querySelector(".schedule-selection-notice")) return;
+      if (!returning && params.has("trial_id") && !document.getElementById(id).hasAttribute("data-schedule-selected")) return;
+      // Wait for the browser to restore its scroll offset before aligning the sticky header.
+      requestAnimationFrame(() => {
+        if (id.startsWith("round-")) setMobileRoundSelection(id, { reveal: true });
+        if (returning && Number.isFinite(history.state?.returnScrollY)) {
+          window.scrollTo({ top: history.state.returnScrollY, behavior: "auto" });
+        } else {
+          scrollToMobileRound(id);
+        }
+      });
+    });
   }
 })();

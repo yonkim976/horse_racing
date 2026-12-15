@@ -2,7 +2,7 @@ import importlib
 import json
 import re
 from collections import Counter, defaultdict
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -334,9 +334,9 @@ def test_home_reuses_calendar_index_and_fetches_only_requested_month(
     assert 'name="date"' in default_home.text
     assert 'value="2026-09-20"' in default_home.text
     assert mobile_home.status_code == 200
-    assert 'class="mobile-app mobile-home"' in mobile_home.text
+    assert 'class="mobile-app mobile-home ' in mobile_home.text
     assert "data-easy-toggle" in mobile_home.text
-    assert "dashboard.js?v=38" in mobile_home.text
+    assert "dashboard.js?v=46" in mobile_home.text
 
     calendar_script = re.search(
         r'<script id="race-calendar-data"[^>]*>(.*?)</script>',
@@ -392,6 +392,9 @@ def test_explicit_layout_home_responses_cache_by_view_and_set_cookies_per_reques
         return original_loader(session, **kwargs)
 
     monkeypatch.setattr(_app_module, "load_home_data", counted_loader)
+    friday = datetime(2026, 12, 11, 3, tzinfo=UTC)
+    monkeypatch.setattr(_app_module, "today_seoul", friday.date)
+    monkeypatch.setattr(_app_module, "now_seoul_ms", lambda: int(friday.timestamp() * 1000))
     phone = {"user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)"}
 
     with TestClient(_app_module.create_app(session_factory=session_factory)) as client:

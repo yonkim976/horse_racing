@@ -61,6 +61,8 @@ def section_data_exists(
 # KRA special finish codes (경주제외/출전취소/주행중지/경주취소 등).
 # Real finishers use 1..field_size; codes >= 90 are non-racing outcomes.
 MAX_FINISH_POSITION_FOR_SECTIONS = 89
+# race_section_results has no time_kind. 2017년 이후 구간은 race_section_times만 쓴다.
+LEGACY_SECTION_LAST_DATE = date(2016, 12, 31)
 
 
 def section_day_is_stored(
@@ -118,6 +120,8 @@ def section_day_is_stored(
             )
         ).all()
     )
+    if race_date > LEGACY_SECTION_LAST_DATE:
+        return len(canonical_ids) >= int(expected_entry_count or 0)
     legacy_ids = set(
         session.scalars(
             select(RaceSectionResult.race_entry_id).where(
@@ -176,6 +180,8 @@ def _write_section_results(
             continue
         entry = _find_entry(session, race, item)
         if entry is None:
+            continue
+        if item.race_date > LEGACY_SECTION_LAST_DATE:
             continue
         if session.scalar(
             select(RaceSectionTime.race_entry_id)

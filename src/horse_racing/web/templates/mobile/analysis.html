@@ -1,15 +1,12 @@
 {% extends "mobile/base.html" %}
-{% block body_class %}mobile-analysis{% endblock %}
+{% block body_class %}mobile-analysis race-v2-summary{% endblock %}
 {% block title %}경주 분석 · 마필로그 Mapilog{% endblock %}
 {% block extra_head %}
 <link rel="stylesheet" href="{{ url_for('static', path='/css/race-commentary.css') }}?v=2">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/race-v2.css') }}?v=8">
 <script src="{{ url_for('static', path='/js/mobile-analysis.js') }}?v=11" defer></script>
 {% endblock %}
 
-{% macro kr_date(value) -%}
-{%- if value and value|length >= 10 -%}{{ value[0:4] }}년 {{ value[5:7]|int }}월 {{ value[8:10]|int }}일
-{%- else -%}{{ value }}{%- endif -%}
-{%- endmacro %}
 {% macro short_date(value) -%}
 {%- if value and value|length >= 10 -%}{{ value[2:4] }}.{{ value[5:7]|int }}.{{ value[8:10]|int }}
 {%- else -%}{{ value }}{%- endif -%}
@@ -85,7 +82,7 @@
 </li>
 {%- endmacro %}
 {% macro runner_row(runner) -%}
-<button type="button" class="ma-horse-row{% if runner.state == '출전취소' %} is-scratched{% endif %}" data-select-runner="{{ runner.entry_id }}" data-runner-card aria-expanded="false" aria-controls="runner-details-{{ runner.entry_id }}">
+<button type="button" class="ma-horse-row{% if runner.non_starter %} is-scratched{% endif %}" data-select-runner="{{ runner.entry_id }}" data-runner-card aria-expanded="false" aria-controls="runner-details-{{ runner.entry_id }}">
   <span class="ma-horse-main">
     <span class="ma-num">{{ runner.number }}</span>
     <span class="ma-horse-copy">
@@ -99,11 +96,20 @@
         {% else %}최근 착순 없음{% endif %}
       </span>
       {% if runner.state == '경주 완료' and runner.win_pct %}<span class="ma-result-prediction">예측 {{ runner.win_pct }}{% if runner.win_label %} · {{ role_name(runner.win_label) }}{% endif %}</span>{% endif %}
-      {% if runner.state == '출전취소' %}<span class="ma-scratch-label">출전 취소</span>{% endif %}
+
     </span>
   </span>
   <span class="ma-horse-silk silk-{{ runner.number }}">
-    {% if runner.state == '경주 완료' and runner.result_label != '—' %}
+    {% if runner.non_starter or ' · ' in runner.result_label %}
+    <span class="ma-win-block ma-result-block">
+      {% if ' · ' in runner.result_label %}
+      <span class="ma-win-pct">{{ runner.result_label.split(' · ', 1)[0] }}</span>
+      <span class="ma-win-role">{{ runner.result_label.split(' · ', 1)[1] }}</span>
+      {% else %}
+      <span class="ma-scratch-label">{{ runner.state }}</span>
+      {% endif %}
+    </span>
+    {% elif runner.state == '경주 완료' and runner.result_label != '—' %}
     <span class="ma-win-block ma-result-block">
       <span class="ma-win-pct">{{ runner.result_label }}</span>
       <span class="ma-win-role">{{ runner.result_time }}</span>
@@ -119,10 +125,15 @@
 {%- endmacro %}
 
 {% block content %}
+{% set from_all = request.url.path.startswith('/races/') and request.query_params.get('from_meet') == 'all' %}
+{% set cancelled = page.selected_race and page.selected_race.status == 'cancelled' %}
+{% if forecast and forecast.model and forecast.model.publication_mode == 'historical' %}
+<p class="intro-note" data-prediction-mode="historical"><strong>사후 예측</strong> · 사전 공개 실적에서 제외됩니다.</p>
+{% endif %}
 <div class="ma-page" data-analysis-page>
   <nav class="ma-chrome" aria-label="분석할 경주 선택" data-mobile-chrome>
     <div class="ma-chrome-row" data-chrome-filters>
-      <a class="ma-back" href="/schedule{% if page.selected_date %}?date={{ page.selected_date }}{% if page.selected_race %}&amp;meet={{ page.selected_race.meet_code }}{% endif %}{% endif %}" aria-label="경주 목록">목록</a>
+      <a class="ma-back" href="/schedule{% if page.selected_date %}?date={{ page.selected_date }}{% if page.selected_race %}{% if not from_all %}&amp;meet={{ page.selected_race.meet_code }}{% endif %}&amp;race_id={{ page.selected_race.id }}{% endif %}{% endif %}" aria-label="경주 목록">일정으로</a>
       {% if page.races %}
       {% set ns = namespace(meets=[]) %}
       <div class="mobile-meet-bar" aria-label="경마장">
@@ -139,9 +150,9 @@
     <div class="ma-rounds" aria-label="경주 선택">
       {% for race in page.races %}
         {% if not page.selected_race or race.meet_code == page.selected_race.meet_code %}
-        <a href="/races/{{ race.id }}" class="{% if page.selected_race and race.id == page.selected_race.id %}active{% endif %}{% if race.is_current %} is-next{% endif %}" {% if page.selected_race and race.id == page.selected_race.id %}aria-current="page"{% endif %}>
+        <a href="/races/{{ race.id }}{% if from_all %}?from_meet=all{% endif %}" class="{% if page.selected_race and race.id == page.selected_race.id %}active{% endif %}{% if race.is_current %} is-next{% endif %}" {% if page.selected_race and race.id == page.selected_race.id %}aria-current="page"{% endif %}>
           <strong>{{ race.number }}R</strong>
-          <span>{% if race.status == 'completed' %}<span class="ma-finished-label">종료 · </span>{% elif race.is_current %}<span class="ma-next-label">예정 · </span>{% endif %}{{ race.start_time }}</span>
+          <span>{% if race.status == 'completed' %}<span class="ma-finished-label">종료 · </span>{% elif race.status == 'cancelled' %}<span class="ma-finished-label">취소 · </span>{% elif race.is_current %}<span class="ma-next-label">{{ race_status_labels[race.id] }} · </span>{% endif %}{{ race.start_time }}</span>
         </a>
         {% endif %}
       {% endfor %}
@@ -150,38 +161,58 @@
   </nav>
 
   {% if page.selected_race %}
+  {% set scratches = page.runners | selectattr('non_starter') | list | length %}
   <header class="ma-title">
-    <p>{{ kr_date(page.selected_race.date) }} · {{ page.selected_race.meet }}</p>
+    <div class="race-v2-event-line">
+      <time datetime="{{ page.selected_race.date }}">{{ page.selected_race.date|replace('-', '.') }}</time>
+      {% if not cancelled and page.selected_race.start_time not in ('—', '', none) %}<span>{{ page.selected_race.start_time }} 출발</span>{% endif %}
+      <span class="ma-race-status">{{ '경주 취소' if cancelled else race_status_labels.get(page.selected_race.id, '예정') }}</span>
+    </div>
     <div class="ma-title-line">
       <h1>{{ page.selected_race.meet }} {{ page.selected_race.number }}R</h1>
-      {% if page.selected_race.status == 'completed' %}<span class="ma-race-status">종료</span>{% endif %}
+      {% if page.selected_race.grade not in ('미정', '—', '', none) %}<span class="race-v2-event-name">{{ page.selected_race.grade }}</span>{% endif %}
     </div>
-    <p>{{ page.selected_race.start_time }} · {{ page.selected_race.distance }}m · {{ page.selected_race.grade }} · {{ page.selected_race.field_size }}두</p>
-    {% if article_href %}<a class="chip-link" href="{{ article_href }}">이 경주 분석글 보기</a>{% endif %}
-    {% if page.prediction_state %}
+    <ul class="race-v2-facts" aria-label="경주 조건">
+      <li>{{ '{:,}'.format(page.selected_race.distance) }}m</li>
+      {% if not cancelled %}<li>출전 {{ page.selected_race.field_size - scratches }}두</li>{% endif %}
+    </ul>
+    {% if request.url.path.startswith('/races/') or article_href %}
+    <div class="race-v2-summary-actions">
+      {% if request.url.path.startswith('/races/') %}
+      {% set layout = request.query_params.get('layout') %}
+      {% set detail_label = {'completed': '전체 결과·기록', 'scheduled': '경주 상세·출전표'}.get(page.selected_race.status, '경주 상세') %}
+      <a class="race-v2-action race-v2-primary" href="/races/{{ page.selected_race.id }}?view=full{% if from_all %}&amp;from_meet=all{% endif %}{% if layout in ['mobile', 'auto'] %}&amp;layout={{ layout }}{% endif %}">{{ detail_label }}</a>
+      {% endif %}
+      {% if article_href %}<a class="race-v2-action" href="{{ article_href }}">이 경주 분석글 보기</a>{% endif %}
+    </div>
+    {% endif %}
+    {% if page.prediction_state and not cancelled %}
     <section class="ma-race-summary" aria-label="경주 예측 요약">
       <div class="ma-race-summary-head">
         <div>
           <strong>전력 구도</strong>
-          <span>{{ page.selected_race.field_size }}두</span>
+          <span>{{ page.selected_race.field_size - scratches }}두{% if scratches %} · 취소·제외 {{ scratches }}두{% endif %}</span>
         </div>
         <span class="mobile-field-state" data-state="{{ page.prediction_state }}">{{ page.prediction_state }}</span>
       </div>
       <div class="ma-summary-groups">
         {% for group in page.prediction_groups %}
+        {% set active_runners = group.runners | rejectattr('non_starter') | list %}
+        {% if active_runners %}
         <div class="ma-summary-group" data-role="{{ role_name(group.key) }}">
           <div class="ma-summary-group-title">
             <strong>{{ group.title }}</strong>
-            <span>{{ group.runners|length }}두</span>
+            <span>{{ active_runners|length }}두</span>
           </div>
           <div class="ma-summary-numbers" aria-label="{{ group.title }} 마번">
-            {% for runner in group.runners %}
+            {% for runner in active_runners %}
             <span class="ma-summary-number silk-{{ runner.number }}" title="예측 {{ runner.prediction_rank or '없음' }} · {{ runner.horse }}">
               <span>{{ runner.number }}</span>
             </span>
             {% endfor %}
           </div>
         </div>
+        {% endif %}
         {% endfor %}
       </div>
     </section>
@@ -189,6 +220,9 @@
   {% endif %}
   </header>
 
+  {% if cancelled %}
+  <p class="ma-note">이 경주는 취소되어 착순과 기록이 없습니다.</p>
+  {% else %}
   {% include "_race_commentary.html" %}
 
   {% set completed_race = page.selected_race.status == 'completed' %}
@@ -255,8 +289,9 @@
   </section>
   {% endif %}
 
+  {% endif %}
   <div class="ma-record-store" data-record-store hidden>
-    {% for runner in page.runners %}
+    {% for runner in page.runners if not cancelled %}
     <article class="ma-dossier ma-inline-dossier" id="runner-details-{{ runner.entry_id }}" data-dossier="{{ runner.entry_id }}" hidden>
       <div class="ma-tabs" role="tablist" aria-label="{{ runner.horse }} 기록">
         <button type="button" role="tab" data-record-tab="recent" aria-selected="true">최근 기록 {{ runner.recent_records|length }}</button>

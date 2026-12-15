@@ -97,6 +97,19 @@ def test_sitemaps_cover_details_and_only_populated_distance_landings(factory):
             assert client.get(url).status_code == 200
 
 
+def test_primary_sitemap_includes_public_racing_guide_pages():
+    with TestClient(create_app()) as client:
+        response = client.get("/sitemap.xml")
+
+    assert response.status_code == 200
+    urls = locations(response.content)
+    assert "https://mapilog.xyz/guide" in urls
+    assert [url for url in urls if url.startswith("https://mapilog.xyz/racing-guide")] == [
+        "https://mapilog.xyz/racing-guide",
+        *(f"https://mapilog.xyz/racing-guide/{number}" for number in range(1, 6)),
+    ]
+
+
 def test_sitemap_partition_boundaries_escaping_and_retired_races(factory):
     with factory() as session:
         session.add_all([
@@ -131,7 +144,10 @@ def test_invalid_sitemaps_are_rejected_before_database_access():
         assert client.get("/sitemaps/horses/-1.xml").status_code == 422
 
 
-@pytest.mark.parametrize("agent", ["Claude-SearchBot/1.0", "Claude-User/1.0", "OAI-SearchBot"])
+@pytest.mark.parametrize("agent", [
+    "Googlebot/2.1", "Google-InspectionTool/1.0", "Yeti/1.1",
+    "bingbot/2.0", "Claude-User/1.0", "OAI-SearchBot",
+])
 def test_search_bots_can_retrieve_public_guide(agent):
     with TestClient(create_app()) as client:
         response = client.get("/guide", headers={"user-agent": agent})

@@ -16,7 +16,10 @@
   }, { once: true });
   const siteHeader = document.querySelector(".site-header");
   if (siteHeader) {
-    const measureHeader = () => root.style.setProperty("--ra-header-offset", siteHeader.getBoundingClientRect().height + "px");
+    const measureHeader = () => {
+      const sticky = getComputedStyle(siteHeader).position === "sticky";
+      root.style.setProperty("--ra-header-offset", sticky ? siteHeader.offsetHeight + "px" : "0px");
+    };
     measureHeader();
     headerObserver = new ResizeObserver(measureHeader);
     headerObserver.observe(siteHeader);
@@ -43,6 +46,20 @@
       if (saved.fieldMode === "compare" && state.compare.length >= 2) state.fieldMode = "compare";
     }
   } catch (_) { /* A stale browser preference must not block records. */ }
+  const params = new URLSearchParams(location.search);
+  const requested = Number(params.get("entry"));
+  const currentTab = root.dataset.analysisTabCurrent;
+  let comparisonFull = false;
+  if (runners.has(requested)) {
+    state.selected = requested;
+    if (currentTab === "field" && params.get("add_compare") === "1") {
+      if (!state.compare.includes(requested)) {
+        if (state.compare.length < 4) state.compare.push(requested);
+        else comparisonFull = true;
+      }
+      state.fieldMode = state.compare.length >= 2 && !comparisonFull ? "compare" : "single";
+    }
+  }
   const hash = location.hash.match(/^#runner-(\d+)(?:-(history|trials|training|jockey))?$/);
   if (hash && runners.has(Number(hash[1]))) state.selected = Number(hash[1]);
   root.classList.add("is-enhanced");
@@ -52,6 +69,25 @@
     ["#forecast-panel", "forecast"], ["#field-overview", "field"],
     ["#runner-records", "records"], ["#pace-workbench", "pace"], ["#race-memo", "memo"]
   ]);
+  function updateSelection(id, updateUrl) {
+    root.dataset.selectedEntry = String(id);
+    for (const tab of analysisTabs) {
+      const dest = new URL(tab.href);
+      dest.searchParams.set("entry", id);
+      dest.searchParams.delete("add_compare");
+      tab.href = dest.pathname + dest.search;
+    }
+    const recordFilter = root.querySelector(".ra-history-filter [name=entry]");
+    if (recordFilter) recordFilter.value = id;
+    if (!updateUrl) return;
+    const url = new URL(location.href);
+    url.searchParams.set("entry", id);
+    url.searchParams.delete("add_compare");
+    if (url.hash.startsWith("#runner-") && Number(url.hash.match(/^#runner-(\d+)/)?.[1]) !== id) url.hash = "";
+    if (url.href === location.href) return;
+    history.replaceState(history.state, "", url);
+    document.dispatchEvent(new Event("analysis:url-change"));
+  }
   function navigateAnalysis(url, push) {
     const navigation = new CustomEvent("analysis:navigate", {
       bubbles: true, cancelable: true, detail: { href: url.href, push },
@@ -61,7 +97,7 @@
   function showAnalysisTab(name, push = false) {
     if (!analysisTabs.some((tab) => tab.dataset.analysisTab === name)) name = "forecast";
     if (name !== root.dataset.analysisTabCurrent) {
-      const url = new URL(location.href);
+      const url = new URL(push ? analysisTabs.find((item) => item.dataset.analysisTab === name).href : location.href);
       url.searchParams.set("tab", name);
       url.searchParams.set("race_id", data.race.id);
       if (push) url.hash = "";
@@ -98,6 +134,15 @@
     showAnalysisTab(runnerHash ? "records" : legacyTabs.get(location.hash) || new URL(location.href).searchParams.get("tab"));
     if (runnerHash) selectRunner(Number(runnerHash[1]), runnerHash[2], false);
   }
+  root.querySelector(".ra-section-nav")?.addEventListener("keydown", (event) => {
+    const index = analysisTabs.indexOf(event.target);
+    if (index < 0) return;
+    const last = analysisTabs.length - 1;
+    const next = { ArrowLeft: index ? index - 1 : last, ArrowRight: index === last ? 0 : index + 1, Home: 0, End: last }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    analysisTabs[next].focus();
+  });
   analysisTabs.forEach((tab) => tab.addEventListener("click", (event) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
@@ -129,7 +174,9 @@
   function selectRunner(id, tabName, emit = true, scroll = false) {
     const runner = runners.get(id);
     if (!runner) return;
+    const changed = state.selected !== id;
     state.selected = id;
+    updateSelection(id, (changed && currentTab !== "forecast") || params.has("add_compare"));
     root.querySelectorAll("[data-dossier]").forEach((article) => {
       article.classList.toggle("is-active", Number(article.dataset.dossier) === id);
     });
@@ -162,7 +209,7 @@
     const select = event.target.closest("[data-select-runner]");
     if (select) {
       if (select.hasAttribute("data-field-select")) state.fieldMode = "single";
-      const fromOverview = Boolean(select.closest("[data-field-table], [data-comparison-panel]"));
+      const fromOverview = Boolean(select.closest("[data-field-table], [data-comparison-panel], [data-all-records-horse]"));
       selectRunner(Number(select.dataset.selectRunner), select.dataset.openTab, true, fromOverview);
     }
     const tab = event.target.closest("[data-record-tab]");
@@ -190,7 +237,33 @@
   }, { signal: lifecycle.signal });
   const sameDistance = root.querySelector("[data-same-distance]");
   if (sameDistance) sameDistance.checked = state.sameDistance;
+  function filterOverview() {
+    const count = root.querySelector("[data-overview-count]");
+    if (!count) return;
+    let total = 0;
+    root.querySelectorAll("[data-all-records-horse]").forEach((group) => {
+      const rows = [...group.querySelectorAll("[data-history-distance]")];
+      const heading = group.querySelector("th[scope=rowgroup]");
+      const visible = rows.filter((row) => {
+        row.hidden = state.sameDistance && Number(row.dataset.historyDistance) !== data.race.distance;
+        return !row.hidden;
+      });
+      // The row containing the horse name may be excluded by the filter.
+      // Keep one rowgroup header attached to the first visible result.
+      const first = visible[0] || rows[0];
+      if (first && heading) {
+        if (heading.parentElement !== first) first.prepend(heading);
+        heading.rowSpan = Math.max(1, visible.length);
+      }
+      group.hidden = state.sameDistance && !visible.length;
+      total += visible.length;
+    });
+    count.hidden = !state.sameDistance;
+    count.textContent = total ? data.race.distance + "m 기록 " + total + "건"
+      : "같은 거리의 기록이 없습니다. 거리 필터를 해제해 보세요.";
+  }
   function filterHistory() {
+    filterOverview();
     root.querySelectorAll("[data-dossier]").forEach((article) => {
       const rows = [...article.querySelectorAll("[data-history-distance]")];
       rows.forEach((row) => { row.hidden = state.sameDistance && Number(row.dataset.historyDistance) !== data.race.distance; });
@@ -237,7 +310,7 @@
       const ordered = [...records].sort(byDate);
       ordered.forEach((record, index) => {
         const previous = ordered.slice(index + 1).find((past) =>
-          !["출전제외", "출전취소", "경주제외", "경주취소", "취소"].includes(String(past.finish || "").replace(/\s+/g, "")) &&
+          !["출전제외", "출전취소", "경주제외", "경주취소", "취소"].includes(String(past.finish || "").replace(/\s+/g, "").replace(/^\d+·/, "")) &&
           !["심사제외", "심사취소"].includes(past.judgement));
         previousRecords.set(record, previous);
       });
@@ -425,6 +498,19 @@
     memoState.textContent = write(memoKey, memo.value) ? "이 브라우저에 저장됨" : "브라우저 저장 불가 · 내용을 복사해 보관하세요";
   });
   selectRunner(state.selected, hash?.[2], false);
+  if (comparisonFull) toast("이미 4두를 담았습니다. 한 마리를 뺀 뒤 선택한 말을 담아 주세요.");
+  window.initAnalysisPrediction?.(root);
+  const activeRound = root.querySelector(".ra-rounds .active");
+  if (activeRound) {
+    const strip = activeRound.parentElement;
+    strip.scrollLeft = activeRound.offsetLeft - strip.offsetLeft - (strip.clientWidth - activeRound.offsetWidth) / 2;
+  }
+  const choice = root.querySelector(".ra-horse-rail [aria-pressed=true], .ra-field-list .is-selected");
+  if (choice) {
+    const rail = choice.parentElement;
+    rail.scrollLeft = choice.offsetLeft - rail.offsetLeft - (rail.clientWidth - choice.offsetWidth) / 2;
+    rail.scrollTop = choice.offsetTop - rail.offsetTop - (rail.clientHeight - choice.offsetHeight) / 2;
+  }
   filterHistory();
   if (hash?.[2]) document.getElementById("runner-" + state.selected)?.scrollIntoView({ block: "start" });
   }

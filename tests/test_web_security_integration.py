@@ -351,6 +351,7 @@ def test_sampled_success_logs_normalized_path_duration_and_bytes(monkeypatch, ca
 
     with middleware_client(render) as client:
         response = client.get("/races/123?secret=value")
+        assert client.get("/races/123?secret=value").status_code == 200
 
     assert response.status_code == 200
     output = capsys.readouterr().out
@@ -361,6 +362,8 @@ def test_sampled_success_logs_normalized_path_duration_and_bytes(monkeypatch, ca
     assert event["status_code"] == 200
     assert event["duration_ms"] >= 0
     assert event["response_bytes"] == len(response.content)
+    assert event["cache_status"] == "HIT"
+    assert json.loads(output.strip().splitlines()[0])["cache_status"] == "MISS"
     assert "secret" not in output
 
 

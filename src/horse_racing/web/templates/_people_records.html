@@ -1,0 +1,48 @@
+{% if detail.history %}
+<div class="starts-scroll" role="region" aria-label="출전 이력 표" tabindex="0">
+  <table class="person-records">
+    <thead>
+      <tr>
+        <th scope="col" class="record-race">경주</th><th scope="col" class="record-rank">순위</th><th scope="col" class="record-horse">출전 번호 · 마명</th><th>거리</th><th>조건</th>
+        <th>기록</th><th>착차</th><th>기수</th><th>조교사</th><th>마주</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in detail.history %}
+      <tr data-href="{{ row.dashboard_href }}">
+        <th scope="row" class="record-race">
+          <a class="race-number" href="{{ row.dashboard_href }}">
+            {{ row.course_name }} {{ row.race_number }}R
+            <small><time datetime="{{ row.race_date.isoformat() }}">{{ row.race_date.strftime('%Y.%m.%d') }}</time></small>
+          </a>
+        </th>
+        <td class="record-rank"><strong class="placing" data-rank="{{ row.finish_sort }}">{{ row.finish_position }}</strong></td>
+        <td class="record-horse">
+          <div class="horse-cell">
+            {{ silk(row.horse_number) }}
+            {% if row.horse_id %}
+              <a href="/horses/{{ row.horse_id|urlencode }}">{{ row.horse_name }}</a>
+            {% else %}<strong>{{ row.horse_name }}</strong>{% endif %}
+          </div>
+        </td>
+        <td>{{ row.distance }}</td>
+        <td class="horse-record-condition">{{ row.condition }}</td>
+        <td>{{ row.finish_time }}</td>
+        <td class="numeric margin">
+          {%- for char in row.margin -%}
+            {%- if char in "¼½¾⅐⅑⅒⅓⅔⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞↉" -%}<span class="margin-fraction">{{ char }}</span>
+            {%- elif char >= "가" and char <= "힣" -%}<span class="margin-text">{{ char }}</span>
+            {%- else -%}{{ char }}{%- endif -%}
+          {%- endfor -%}
+        </td>
+        {% for path, key, name in [('jockeys',row.jockey_id,row.jockey_name),('trainers',row.trainer_id,row.trainer_name),('owners',row.owner_id,row.owner_name)] %}
+        <td>{% if key and path != active_nav %}<a href="/{{ path }}/{{ key|urlencode }}">{{ name }}</a>{% else %}{{ name }}{% endif %}</td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p class="hint">출전 이력이 없습니다.</p>
+{% endif %}

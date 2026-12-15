@@ -1,3 +1,4 @@
+{% set mapilog_page = active_nav in ['races', 'articles', 'horses', 'jockeys', 'trainers', 'owners', 'distances', 'guide', 'privacy', 'notes', 'racing-guide', 'stories', 'error'] or analysis_workspace|default(false) %}
 <!doctype html>
 <html lang="ko" data-theme="light" data-layout="desktop">
   <head>
@@ -12,7 +13,7 @@
     <meta property="og:site_name" content="마필로그 Mapilog">
     <meta property="og:title" content="{{ self.title()|striptags }}">
     <meta property="og:description" content="{{ self.meta_description()|striptags }}">
-    <meta name="twitter:card" content="summary">
+    <meta name="twitter:card" content="{{ 'summary_large_image' if share_image is defined else 'summary' }}">
     <meta name="twitter:title" content="{{ self.title()|striptags }}">
     <meta name="twitter:description" content="{{ self.meta_description()|striptags }}">
     <meta name="theme-color" content="#f2f5f2">
@@ -26,25 +27,36 @@
           if (theme === "light" || theme === "dark") {
             document.documentElement.dataset.theme = theme;
           }
+          {% if active_nav == 'home' or mapilog_page %}
+          if (localStorage.getItem("hr-easy") === "1") {
+            document.documentElement.dataset.easy = "1";
+          }
+          {% endif %}
         } catch (error) { /* private mode 등에서 무시 */ }
       })();
     </script>
-    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap">
-    <link rel="stylesheet" href="{{ url_for('static', path='/css/dashboard.css') }}?v=78">
+    {% include "_web_fonts.html" %}
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/dashboard.css') }}?v=79">
     <link rel="stylesheet" href="{{ url_for('static', path='/css/distance-sections.css') }}?v=4">
-    <link rel="stylesheet" href="{{ url_for('static', path='/css/insights.css') }}?v=3">
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/insights.css') }}?v=4">
     <link rel="stylesheet" href="{{ url_for('static', path='/css/site-footer.css') }}?v=3">
     <script src="{{ url_for('static', path='/js/venue-slider.js') }}?v=3" defer></script>
-    <script src="{{ url_for('static', path='/js/dashboard.js') }}?v=43" defer></script>
+    <script src="{{ url_for('static', path='/js/dashboard.js') }}?v=46" defer></script>
     <script src="{{ url_for('static', path='/js/insights.js') }}?v=1" defer></script>
+    {% if mapilog_page or active_nav == 'home' %}
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/mapilog-shell.css') }}?v=4">
+    <script src="{{ url_for('static', path='/js/racing-info.js') }}?v=1" defer></script>
+    {% endif %}
     {% block extra_head %}{% endblock %}
-    <link rel="stylesheet" href="{{ url_for('static', path='/css/desktop-readability.css') }}?v=32">
+    {% if active_nav not in ['articles', 'horses', 'jockeys', 'trainers', 'owners', 'distances', 'guide', 'privacy', 'notes', 'racing-guide', 'stories', 'error'] and not analysis_workspace|default(false) %}
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/desktop-readability.css') }}?v=33">
+    {% endif %}
   </head>
-  <body class="{% block body_class %}{% endblock %}">
-    {% include "_gtm_body.html" %}
+  <body class="{% block body_class %}{% endblock %}{% if mapilog_page %} mapilog-page{% endif %}">
+    {% if mapilog_page %}
+    {% include "_home_header.html" %}
+    {% else %}
+    {% block site_header %}
     <header class="site-header">
       <div class="header-inner">
         <a class="brand" href="/" aria-label="마필로그 홈">
@@ -75,12 +87,15 @@
         </div>
       </div>
     </header>
+    {% endblock %}
 
-    <main class="page-shell">
+    {% endif %}
+    <main class="page-shell"{% if mapilog_page %} id="mag-main" tabindex="-1"{% endif %}>
       {% block content %}{% endblock %}
     </main>
 
     {% include "_site_footer.html" %}
+    {% include "_gtm_body.html" %}
     {% include "_feedback.html" %}
   </body>
 </html>

@@ -4,16 +4,19 @@
   if (document.documentElement.dataset.layout !== "desktop"
     || !document.querySelector("[data-race-workspace]")) return;
 
-  const NAV_LINKS = ".ra-browser a[href], [data-analysis-tab], .ra-history-filter a[href]";
+  const NAV_LINKS = ".ra-browser a[href], [data-analysis-tab], [data-analysis-action], .ra-history-filter a[href]";
   const MOTION_CONTROLS = ".ra-rounds a, [data-analysis-tab], .schedule-date-arrow[href], [data-calendar-open]";
   const TABS = new Set(["forecast", "field", "records", "overview", "pace", "memo"]);
-  const KEYS = new Set(["date", "meet", "race_id", "tab", "layout", "history_limit", "start", "end", "distance", "grade", "horse", "jockey_id", "q"]);
+  const KEYS = new Set(["date", "meet", "race_id", "tab", "layout", "history_limit", "start", "end", "distance", "grade", "horse", "jockey_id", "q", "entry", "sort_prob", "add_compare"]);
   const MAX_HTML_BYTES = 4 * 1024 * 1024;
   const CACHE_TTL = 10000;
   const cache = new Map();
   const scrollPositions = new Map();
   let cacheBytes = 0;
   let displayedUrl = new URL(location.href);
+  document.addEventListener("analysis:url-change", () => {
+    displayedUrl = new URL(location.href);
+  });
   let controller = null;
   let sequence = 0;
   let pendingControl = null;
@@ -202,7 +205,7 @@
     const roundScroll = root().querySelector('.ra-rounds')?.scrollLeft || 0;
     const activeControl = control || document.activeElement;
     const restoreFocus = activeControl?.matches?.(NAV_LINKS) ? {
-      tab: activeControl.dataset.analysisTab,
+      tab: activeControl.dataset.analysisTab || (activeControl.hasAttribute("data-analysis-action") ? target.searchParams.get("tab") : null),
       meet: activeControl.dataset.meet,
       round: activeControl.closest(".ra-rounds") ? new URL(activeControl.href).searchParams.get("race_id") : null,
       date: activeControl.getAttribute("aria-label"),
@@ -271,6 +274,9 @@
                 : restoreFocus.round ? link.closest(".ra-rounds") && new URL(link.href).searchParams.get("race_id") === restoreFocus.round
                   : restoreFocus.date && link.getAttribute("aria-label") === restoreFocus.date);
           focus?.focus({ preventScroll: true });
+          if (activeControl.hasAttribute("data-analysis-action")) {
+            incoming.querySelector(".ra-section-nav")?.scrollIntoView({ block: "start" });
+          }
           jelly(focus);
         }
       });

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import time
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from sqlalchemy import func, select
@@ -79,6 +79,74 @@ def passing_summary_day_is_stored(
         )
     )
     return int(stored or 0) >= int(expected or 0)
+
+
+def refresh_race_passing_summaries(
+    settings,
+    *,
+    start: date,
+    end: date,
+    meets: list[int],
+    page_size: int = 2000,
+) -> dict:
+    """Fill missing official tempo rows for completed races in a recent window."""
+    from sqlalchemy.orm import Session
+
+    from horse_racing.db.engine import create_engine_for_url
+    from horse_racing.jobs.weekly_entry_cards import require_target
+    from horse_racing.operations.database import PROJECT_REF
+
+    if start > end:
+        raise ValueError("시작일은 종료일보다 늦을 수 없습니다.")
+    require_target(settings.database_url, PROJECT_REF)
+    if settings.data_go_kr_service_key is None:
+        raise RuntimeError("service_key_missing")
+    checked = collected = written = skipped = 0
+    collected_days: list[str] = []
+    engine = create_engine_for_url(settings.database_url)
+    try:
+        with (
+            KraApiClient(
+                settings.data_go_kr_service_key.get_secret_value(),
+                base_url=settings.kra_api_base_url,
+                timeout_seconds=settings.http_timeout_seconds,
+            ) as client,
+            Session(engine) as session,
+        ):
+            current = start
+            while current <= end:
+                race_date = current.strftime("%Y%m%d")
+                for meet in meets:
+                    checked += 1
+                    if passing_summary_day_is_stored(session, race_date=current, meet=meet):
+                        skipped += 1
+                        continue
+                    if not passing_summary_data_exists(client, race_date=race_date, meet=meet):
+                        continue
+                    summary = ingest_race_passing_summaries(
+                        session,
+                        client,
+                        race_date=race_date,
+                        meet=meet,
+                        raw_data_dir=settings.raw_data_dir,
+                        page_size=page_size,
+                    )
+                    collected += 1
+                    written += summary.records_written
+                    collected_days.append(f"{race_date}:{meet}:{summary.records_written}")
+                current += timedelta(days=1)
+    finally:
+        engine.dispose()
+    return {
+        "status": "completed",
+        "start": start.isoformat(),
+        "end": end.isoformat(),
+        "checked": checked,
+        "collected": collected,
+        "written": written,
+        "skipped": skipped,
+        "collected_days": collected_days,
+    }
 
 
 def ingest_race_passing_summaries(

@@ -1,0 +1,61 @@
+{% extends "racing_guide/base.html" %}
+{% block title %}{{ guide.title }} | 경마 길라잡이 {{ guide.number }}편 · 마필로그{% endblock %}
+{% block meta_description %}{{ guide.teaser }}{% endblock %}
+
+{% macro records(caption, columns, rows) %}
+<table class="book-record">
+  <caption>{{ caption }}</caption>
+  <thead><tr>{% for label in columns %}<th scope="col">{{ label }}</th>{% endfor %}</tr></thead>
+  <tbody>
+    {% for row in rows %}
+    <tr><th scope="row">{{ row[0] }}</th>{% for cell in row[1:] %}<td>{{ cell }}</td>{% endfor %}</tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endmacro %}
+
+{% block content %}
+<a class="book-back" href="/racing-guide"><span aria-hidden="true">←</span> 경마 길라잡이</a>
+<div class="book-grid">
+  <article class="book-lesson">
+    <header>
+      <span>제{{ guide.number }}편　{{ guide.topic }}</span>
+      <h1>{{ guide.title }}</h1>
+      <p>{{ guide.teaser }}</p>
+      {% if guide.video_id %}{{ video_link(guide) }}{% endif %}
+    </header>
+    {% include "racing_guide/_lesson_" ~ guide.number ~ ".html" %}
+    <footer>
+      {% if guide.number == 1 %}
+      <p>자료　한국마사회 경주마 현황 · 2026년 12월 8일 집계</p>
+      <a href="/horses">현역마 목록 보기 <span aria-hidden="true">→</span></a>
+      {% else %}
+      <p>자료　한국마사회 부산경남 제1경주 출마표 및 성적표 · 2022년 6월 24일</p>
+      <a href="/schedule?date=2022-06-24&amp;meet=3">부산 1경주 기록 보기 <span aria-hidden="true">→</span></a>
+      {% if guide.number == 2 %}<a href="/horses/0045340">글로벌히트 정보 보기 <span aria-hidden="true">→</span></a>{% endif %}
+      {% endif %}
+    </footer>
+    {% if next_guide %}
+    <a class="book-next" href="/racing-guide/{{ next_guide.number }}">
+      <small>다음 편 · {{ next_guide.topic }}</small>
+      <strong>{{ next_guide.title }}</strong><span aria-hidden="true">→</span>
+    </a>
+    {% else %}
+    <a class="book-next" href="/racing-data">
+      <small>이어서 읽기</small><strong>마필로그 노트에서 경주 기록 더 살펴보기</strong><span aria-hidden="true">→</span>
+    </a>
+    {% endif %}
+  </article>
+  <aside class="book-side" aria-label="다른 글">
+    <nav class="book-contents" aria-label="경마 길라잡이 목차">
+      <h2><a href="/racing-guide">경마 길라잡이 <span aria-hidden="true">›</span></a></h2>
+      {% for item in guides %}
+      <a href="/racing-guide/{{ item.number }}"{% if guide.number == item.number %} aria-current="page"{% endif %}>
+        <span>제{{ item.number }}편</span><strong>{{ item.topic }}</strong>
+      </a>
+      {% endfor %}
+    </nav>
+    {{ note() }}
+  </aside>
+</div>
+{% endblock %}

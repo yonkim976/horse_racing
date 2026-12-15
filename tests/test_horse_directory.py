@@ -140,7 +140,7 @@ def test_recent_five_and_career_use_actual_starts_and_a_complete_official_source
     course = Racecourse(kra_meet_code=1, code="SEOUL", name_ko="서울")
     session.add(course)
     finishes = [(1, False, False), (2, False, False), (3, False, False),
-                (4, False, False), (1, False, True), (93, False, False), (91, True, False)]
+                (4, False, False), (1, False, True), (92, False, False), (93, False, False)]
     for day, (position, scratched, disqualified) in enumerate(finishes, 1):
         entry = RaceEntry(
             horse=horse, horse_number=1, rating=80, scratched=scratched,

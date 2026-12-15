@@ -1,9 +1,9 @@
 {% set course = page.racecourse_map %}
 {% set selected = course.diagram.selected if course.meet_code != 2 else none %}
 <aside class="passing-course-panel" aria-label="전개 구간 경주로 위치">
-  <div class="passing-course-heading"><strong>{{ course.course_name }} {{ page.distance }}</strong><a href="#racecourse-map">경주로 크게 보기 ↗</a></div>
+  <div class="passing-course-heading"><strong>{{ course.course_name }} {{ page.distance }}</strong><a href="{{ request.url.include_query_params(tab='course').replace(fragment='racecourse-map') }}">경주로 크게 보기 ↗</a></div>
   <p class="passing-course-title" data-passing-map-title></p>
-  <svg class="passing-course-map" viewBox="{{ '-167.5 -166.5 830 380' if course.meet_code == 2 else '-20 -20 830 560' }}" role="img" aria-label="{{ course.course_name }} 경주로의 선택 구간 위치">
+  <svg class="passing-course-map" viewBox="{{ '-167.5 -166.5 830 380' if course.meet_code == 2 else course.view_box if course.meet_code == 3 else '-20 -20 830 560' }}" role="img" aria-label="{{ course.course_name }} 경주로의 선택 구간 위치">
     <path class="passing-map-surface" d="{{ course.loop_path }}"/>
     {% if course.meet_code == 2 %}<path class="passing-map-road" d="{{ course.loop_path }} {{ course.chute_path }}"/>{% endif %}
     <path class="passing-map-field" d="{{ course.inner_path }}"/>

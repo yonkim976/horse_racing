@@ -322,7 +322,9 @@ def test_race_details_link_only_to_matching_published_article(article_database):
                 link = page.select_one(f'main a[href="/articles/{slug}"]')
                 if race_id == matching_race:
                     assert link is not None, (layout, race_id)
-                    assert link.get_text(strip=True) == "이 경주 분석글 보기"
+                    assert link.get_text(strip=True) == (
+                        "분석글" if layout == "desktop" else "이 경주 분석글 보기"
+                    )
                 else:
                     assert link is None
 

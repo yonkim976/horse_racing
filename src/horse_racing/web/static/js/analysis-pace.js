@@ -78,7 +78,8 @@
   selectionStatus.setAttribute("aria-live", "polite");
   find("[data-ap-empty]").hidden = runners.length !== 0;
   const nodes = new Map();
-  let selected = null;
+  const initialEntry = Number(root.closest("[data-race-workspace]").dataset.selectedEntry);
+  let selected = runnerById.has(initialEntry) ? initialEntry : null;
   let undoState = null;
   let drag = null;
   let storageAvailable = true;

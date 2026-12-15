@@ -54,7 +54,8 @@ def test_preview_batches_history_equipment_and_monthly_training_without_future_d
         session.add(race)
         for horse, day, weight, position in [
             (horses[0], 2, 54, 1), (horses[0], 8, 60, 94),
-            (horses[0], 10, 60, 1), (horses[1], 1, 55, 93),
+            (horses[0], 10, 60, 1), (horses[1], 1, 55, 92),
+            (horses[1], 5, 60, 93),
         ]:
             prior = Race(racecourse=course, race_date_local=date(2026, 10, day),
                          race_number=1, distance_m=900, status="completed")

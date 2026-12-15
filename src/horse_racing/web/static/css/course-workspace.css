@@ -1,0 +1,573 @@
+/* Shared course profile, map and distance records. */
+html[data-layout][data-theme] body.course-workspace {
+  --mag-width:min(1200px,92%); --paper:#fff; --tone:#17241d; --green:#166448;
+  --quiet:#52665c; --line:#d9e5de; --tint:#edf5f0; --on:#fff;
+  --sand:#ecdfc9; --grass:#e3efe5; --fence:#87988b; --canvas:#f7faf8;
+  color:var(--tone); background:var(--paper);
+}
+html[data-layout][data-theme=dark] body.course-workspace {
+  --paper:#101714; --tone:#e7efe9; --green:#6ee7b7; --quiet:#aec1b6;
+  --line:#354c42; --tint:#1d3329; --on:#0a0f0d;
+  --sand:#504739; --grass:#1c3329; --fence:#8ea292; --canvas:#151f19;
+}
+.course-workspace .page-shell { padding-top:10px; }
+.course-workspace main :is(a,button,select,summary):focus-visible { outline:3px solid #2676df; outline-offset:2px; }
+.course-workspace main :is(a,button,select,summary) { scroll-margin-block:12px 90px; }
+.course-topline, .course-profile, .course-profile dl, .course-navigation, .route-links {
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+}
+.course-topline { justify-content:flex-start; color:var(--quiet); font-size:.92em; font-weight:600; margin-bottom:8px; }
+.course-topline a, .route-links a { display:inline-flex; align-items:center; min-height:44px; }
+.course-topline a:last-child { margin-left:auto; color:var(--green); }
+.course-topline a:hover, .route-links a:hover { text-decoration:underline; text-underline-offset:4px; }
+.course-profile { padding:25px 36px; background:#0b392e; color:white; border-radius:18px; }
+.course-profile :is(h1,dl,dd,p) { margin:0; color:inherit; }
+.course-profile h1 { font:800 clamp(2em,3vw,2.6em)/1.25 var(--font-sans); letter-spacing:-.05em; }
+.course-profile p, .course-profile dt { font-size:.91em; color:#c4e1d5; }
+.course-profile p { margin-top:6px; }
+.course-profile dl { gap:0; }
+.course-profile dl div { padding-inline:clamp(18px,3vw,46px); }
+.course-profile dl div+div { border-left:1px solid #ffffff36; }
+.course-profile dl div:last-child { padding-right:0; }
+.course-profile dd { font-size:1.52em; letter-spacing:-.04em; font-weight:720; }
+.course-navigation { margin:20px 0; }
+.course-navigation .course-map-meets { display:flex; flex-wrap:nowrap; gap:4px; margin:0; padding:4px; background:var(--canvas); border:1px solid var(--line); border-radius:30px; }
+.course-navigation .course-map-meets a, .course-navigation .distance-view-tabs a {
+  display:flex; align-items:center; justify-content:center; min-height:44px; padding:6px 20px;
+  color:var(--quiet); font-size:.96em; font-weight:670; border:0; background:transparent; box-shadow:none;
+}
+.course-navigation .course-map-meets a:hover { background:var(--tint); border-radius:10px; }
+.course-navigation .course-map-meets a[aria-current] { border-radius:10px; background:var(--green); color:var(--on); }
+.course-navigation .distance-view-tabs { order:-1; border:none; border-radius:0; background:none; margin:0; padding:0; gap:18px; }
+.course-navigation .distance-view-tabs a { min-width:0; padding-inline:3px; border-radius:0; border-bottom:3px solid transparent; font-size:1.12em; }
+.course-navigation .distance-view-tabs a:is(:hover,[aria-current]) { color:var(--green); border-color:currentColor; }
+.course-workspace .course-view-content > .panel { background:transparent; box-shadow:none; margin:0 0 24px; border:none; border-radius:0; overflow:visible; }
+body.course-workspace .course-explorer {
+  --seoul-surface:var(--sand); --seoul-field:var(--grass); --seoul-rail:var(--fence);
+  --course-accent:var(--green); --course-early:#287dda; --course-middle:#dc7c1d; --course-last:#9654ce;
+}
+.course-workspace .seoul-map-body {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(300px,29%);
+  grid-template-areas:"picker picker" "map guide";
+  grid-template-rows:auto auto; align-items:start; column-gap:30px;
+  padding:0; background:none; border:0;
+}
+.course-workspace .course-distance-picker { grid-area:picker; margin:0 0 18px; grid-template-columns:repeat(auto-fit,minmax(83px,1fr)); }
+.course-workspace .course-distance-picker a {
+  padding:5px 2px; min-height:44px; font:650 .96em var(--font-sans); background:var(--paper); color:var(--tone); border-color:var(--line);
+}
+.course-workspace .course-distance-picker a small { font-size:.86em; }
+.course-workspace .course-distance-picker a:is([aria-current=page],:hover) { color:var(--green); border-color:currentColor; background:var(--tint); }
+.course-workspace .course-distance-picker a[aria-current=page] { box-shadow:inset 0 0 0 1px; }
+.course-workspace .seoul-viewport { grid-area:map; border-radius:16px; border:1px solid var(--line); background:var(--canvas); overflow:hidden; }
+.course-workspace .seoul-plan { width:100%; min-width:0; aspect-ratio:830/560; height:auto; max-height:none; overflow:hidden; }
+.course-workspace .seoul-center text { font-family:var(--font-sans); font-weight:760; fill:var(--tone); }
+.course-workspace .seoul-center .seoul-center-title { fill:var(--green); font-weight:750; }
+.course-workspace .seoul-center .seoul-center-small { font-weight:580; fill:var(--quiet); }
+.course-workspace .seoul-corners text, .course-workspace .seoul-metric-point text { font:700 13px var(--font-sans); }
+.course-workspace .seoul-grandstand rect { fill:var(--line); }
+.course-workspace .seoul-grandstand text { fill:var(--tone); font:610 12px var(--font-sans); }
+.course-workspace .seoul-plan .seoul-finish path { stroke:#fff; stroke-width:6; }
+.course-workspace .seoul-plan .seoul-finish .finish-check { stroke:#17241d; stroke-width:3; stroke-dasharray:3 3; }
+.course-workspace .seoul-plan .seoul-finish .finish-offset { stroke-dashoffset:3; }
+.course-workspace .seoul-route-halo { stroke:var(--paper); stroke-width:10; }
+.course-workspace .seoul-route { stroke-width:6; }
+.course-workspace [data-route-arrows] { stroke:var(--on); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+.course-workspace .course-heading { grid-area:guide; display:block; padding:16px 0; border-top:1px solid var(--line); }
+.course-workspace .course-heading h2 { color:var(--tone); font-size:1.38em; }
+.course-workspace .course-heading h2 span { display:inline; font:inherit; margin:0 0 0 .24em; }
+.route-summary { margin-top:18px; }
+.route-summary strong { color:var(--green); font-weight:730; }
+body.course-workspace .course-heading .route-summary p { font-size:.95em; line-height:1.6; margin:6px 0 0; color:var(--quiet); }
+.course-workspace .course-color-key { flex-direction:column; gap:10px; padding:16px 0; margin:16px 0 0; border-top:1px solid var(--line); font-size:.88em; color:var(--quiet); }
+.course-workspace .course-color-key .main-route-key { border-color:var(--green); }
+.route-links { color:var(--green); font-weight:650; font-size:.92em; }
+.course-workspace .course-method { font-size:.92em; padding:6px 0; margin-top:16px; border-color:var(--line); color:var(--quiet); }
+.course-workspace .course-method summary { padding:10px 0; font-weight:620; color:var(--tone); }
+.course-workspace .course-method summary span { font-weight:500; color:var(--quiet); }
+.course-workspace .course-view-map-stage .course-method { visibility:hidden; }
+
+/* Compact course header and navigation match the directory and race views. */
+@media (max-width:1100px) {
+  .course-workspace .page-shell { padding-top:6px; }
+  .course-workspace main :is(a,button,select,summary) { touch-action:manipulation; }
+  .course-topline {
+    gap:6px;
+    padding:0;
+    margin-bottom:14px;
+    font-size:.9em;
+    border-bottom:1px solid var(--line);
+  }
+  .course-profile {
+    color:var(--tone);
+    background:none;
+    padding:0 0 14px;
+    border-radius:0;
+    border-bottom:1px solid var(--line);
+  }
+  .course-profile h1 { font-size:clamp(1.85em,4vw,2.15em); }
+  .course-profile p, .course-profile dt { color:var(--quiet); font-weight:550; }
+  .course-profile p { margin-top:4px; }
+  .course-profile dt { font-size:.86em; }
+  .course-profile dl { flex:none; }
+  .course-profile dl div { padding-inline:clamp(12px,2vw,22px); }
+  .course-profile dl div+div { border-color:var(--line); }
+  .course-profile dd { font-size:1.15em; font-variant-numeric:tabular-nums; font-weight:760; }
+  .course-navigation { gap:8px; margin:6px 0 14px; }
+  .course-navigation .course-map-meets {
+    border:0;
+    border-radius:0;
+    padding:0;
+    gap:8px;
+    background:none;
+  }
+  .course-navigation .course-map-meets a {
+    min-width:44px;
+    min-height:46px;
+    padding-inline:14px;
+  }
+  .course-navigation .course-map-meets a:is([aria-current],:hover) {
+    color:var(--green);
+    background:none;
+    border-radius:0;
+    box-shadow:inset 0 -3px;
+  }
+  .course-navigation .distance-view-tabs { order:0; gap:4px; }
+  .course-navigation .distance-view-tabs a {
+    padding-inline:14px;
+    font-size:.94em;
+    border:none;
+    border-radius:6px;
+    white-space:nowrap;
+  }
+  .course-navigation .distance-view-tabs a:is(:hover,[aria-current]) {
+    color:var(--green);
+    background:var(--tint);
+  }
+  .course-workspace .course-view-status:not([hidden]):not(.is-visually-hidden) {
+    padding:8px 12px;
+    border-radius:6px;
+    font-size:.88em;
+    line-height:1.45;
+  }
+  .course-workspace .seoul-map-body {
+    grid-template-columns:minmax(0,1fr) minmax(222px,30%);
+    grid-template-rows:auto auto;
+    grid-template-areas:"picker picker" "map guide";
+    column-gap:20px;
+    row-gap:10px;
+  }
+  .course-workspace .course-distance-picker {
+    grid-template-columns:repeat(10,minmax(0,1fr));
+    gap:5px;
+    margin:0;
+  }
+  .course-workspace .course-distance-picker[data-count="8"] {
+    grid-template-columns:repeat(8,minmax(0,1fr));
+  }
+  .course-workspace .course-distance-picker a {
+    font-size:clamp(.84em,1.85vw,.95em);
+    font-variant-numeric:tabular-nums;
+    padding:0;
+    border-radius:6px;
+  }
+  .course-workspace .course-distance-picker a small { margin:0; }
+  .course-workspace .course-distance-picker a[aria-current=page] {
+    background:var(--green);
+    color:var(--on);
+    border-color:var(--green);
+    box-shadow:none;
+  }
+  .course-workspace .seoul-viewport {
+    border-radius:10px;
+    container-type:inline-size;
+  }
+  .course-workspace .course-heading { padding:0; border:0; min-width:0; }
+  .course-workspace .course-heading h2 { font-size:1.22em; text-wrap:balance; }
+  .course-workspace .course-heading h2 span { white-space:nowrap; }
+  .route-summary { margin-top:8px; text-wrap:pretty; }
+  .course-workspace .course-color-key { margin-top:12px; padding:12px 0; gap:8px; }
+  .route-links { flex-wrap:wrap; gap:0 6px; font-size:.89em; }
+  .course-workspace .course-method { margin-top:12px; }
+  .course-workspace .course-method summary { min-height:44px; }
+  .course-workspace .course-method a { display:inline-flex; align-items:center; min-height:44px; }
+}
+@media (max-width:740px) {
+  .course-profile { display:block; padding-bottom:12px; }
+  .course-profile dl { margin-top:12px; }
+  .course-profile dl div { flex:1; padding-inline:10px; }
+  .course-profile dl div:first-child { padding-left:0; }
+  .course-profile dd { font-size:1.06em; }
+  .course-navigation { margin:0 0 10px; }
+  .course-navigation .course-map-meets { flex:1; gap:4px; }
+  .course-navigation .course-map-meets a { flex:1; padding-inline:0; }
+  .course-workspace .seoul-map-body {
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:auto;
+    grid-template-areas:"picker" "map" "guide";
+    row-gap:8px;
+  }
+  .course-workspace .course-distance-picker { grid-template-columns:repeat(5,minmax(0,1fr)); }
+  .course-workspace .course-distance-picker[data-count="8"] { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .course-workspace .course-distance-picker a { font-size:clamp(13px,3.9vw,1em); }
+  .course-workspace .course-heading { padding-top:4px; }
+  .course-workspace .course-method summary span { display:block; margin-left:18px; }
+}
+@media (max-width:520px) {
+  .course-topline { font-size:.84em; gap:4px; }
+  .course-navigation { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; }
+  .course-navigation .course-map-meets { border-bottom:1px solid var(--line); }
+  .course-navigation .distance-view-tabs { width:100%; }
+  .course-navigation .distance-view-tabs a { flex:1; padding-inline:4px; }
+  .course-workspace .course-distance-picker { gap:4px; }
+  .course-workspace .course-distance-picker a { font-size:min(.96em,3.95vw); }
+  .course-profile { padding-bottom:9px; }
+  .course-profile dl { margin-top:9px; }
+  .course-topline { margin-bottom:10px; }
+  .course-navigation .course-map-meets a { min-height:44px; }
+}
+@media (max-width:370px) {
+  .course-profile dd { font-size:.98em; }
+  .course-profile dl div { padding-inline:6px; }
+  .course-topline { font-size:.8em; }
+  .course-workspace .course-distance-picker a { font-size:13.5px; }
+}
+/* The callouts share space with the last furlong and the grandstand.
+   Move only the labels, leaving the track and measured points unchanged. */
+.course-workspace :where([data-racecourse-map="busan"][data-distance="2200"],
+  [data-racecourse-map="yeongcheon"][data-distance="1800"]) .seoul-gate text { transform:translateX(-16px); }
+@container (max-width:600px) {
+  .course-workspace .seoul-plan .seoul-center-small { transform:translateY(9px); }
+  [data-racecourse-map="seoul"]:is([data-distance="1800"],[data-distance="1900"],[data-distance="2000"])
+    .seoul-plan .seoul-gate text { transform:translateY(10px); }
+  [data-racecourse-map="yeongcheon"]:is([data-distance="1800"],[data-distance="1900"])
+    .seoul-plan .seoul-gate text { transform:translate(-21px,14px); }
+  [data-racecourse-map="yeongcheon"][data-distance="1800"]
+    .seoul-plan .seoul-gate text { transform:translate(-50px,14px); }
+  [data-racecourse-map="yeongcheon"][data-distance="1600"]
+    .seoul-plan .seoul-gate text { transform:translateX(14px); }
+  [data-racecourse-map="yeongcheon"]:is([data-distance="1300"],[data-distance="1400"])
+    .seoul-plan .seoul-gate text { transform:translateY(-34px); }
+  [data-racecourse-map="jeju"][data-distance="1610"] .seoul-grandstand { transform:translateY(20px); }
+  [data-racecourse-map="busan"][data-distance="2200"]
+    .seoul-plan .seoul-gate text { transform:translateX(-38px); }
+  .course-workspace .seoul-plan .seoul-corners { display:none; }
+  .course-workspace .seoul-plan :is(.seoul-gate,.seoul-finish,.seoul-metric-point) text { font-size:19px; }
+  .course-workspace .seoul-plan .seoul-center-small { font-size:18px; }
+  .course-workspace .seoul-plan .seoul-center-title { font-size:16px; }
+}
+@container (max-width:420px) {
+  .course-workspace .seoul-plan :is(.seoul-gate,.seoul-finish,.seoul-metric-point) text { font-size:23px; }
+  .course-workspace .seoul-plan .seoul-center-small { font-size:21px; }
+  .course-workspace .seoul-plan .seoul-grandstand text { font-size:17px; }
+  .course-workspace .seoul-plan .seoul-route { stroke-width:7; }
+}
+
+/* Distance filters and records share the roster typography. */
+.course-workspace .distance-controls { padding:0; }
+.course-workspace .distance-controls .distance-options {
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,4.8em),1fr));
+  gap:8px;
+  margin:0 0 16px;
+}
+.course-workspace .distance-controls .distance-options a {
+  justify-content:center;
+  min-width:0;
+  min-height:52px;
+  padding:6px 4px;
+  gap:1px;
+  border:1px solid var(--line);
+  border-radius:8px;
+  background:var(--paper);
+  color:var(--tone);
+  text-align:center;
+  line-height:1.25;
+  word-break:keep-all;
+  overflow-wrap:anywhere;
+}
+.course-workspace .distance-controls .distance-options a:hover { border-color:var(--green); background:var(--tint); }
+.course-workspace .distance-controls .distance-options a[aria-current] {
+  border-color:var(--green);
+  background:var(--tint);
+}
+.course-workspace .distance-controls .distance-options strong { font-size:.98em; }
+.course-workspace .distance-controls .distance-options a[aria-current] strong { color:var(--green); }
+.course-workspace .distance-controls .distance-options span { font-size:max(.8125rem,.79em); color:var(--quiet); font-variant-numeric:tabular-nums; }
+.course-workspace .distance-controls .filters {
+  display:flex;
+  align-items:end;
+  flex-wrap:wrap;
+  gap:12px;
+  padding:0;
+  background:none;
+  border:0;
+  box-shadow:none;
+}
+.distance-filter-fields, .distance-filter-actions { display:flex; gap:8px; min-width:0; }
+.course-workspace .distance-controls .filters label { display:grid; gap:4px; width:10em; min-width:0; font-size:.9em; }
+.course-workspace .distance-controls .filters label span { margin:0; font:inherit; font-weight:650; color:var(--quiet); }
+.course-workspace .distance-controls .filters :is(select,button,a) {
+  min-width:44px;
+  min-height:44px;
+  height:auto;
+  padding:6px 12px;
+  border-radius:8px;
+  font:650 .95em/1.4 var(--font-sans);
+  cursor:pointer;
+}
+.course-workspace .distance-controls .filters select {
+  width:100%;
+  min-width:0;
+  font-size:1.06em;
+  background:var(--paper);
+  border:1px solid var(--line);
+  color:var(--tone);
+}
+.course-workspace .distance-controls .filters select:hover { border-color:var(--green); }
+.course-workspace .distance-controls .filters button { background:var(--green); color:var(--on); border:1px solid var(--green); }
+.course-workspace .distance-controls .filters button:hover { background:var(--tint); color:var(--green); }
+.course-workspace .distance-controls .filters a {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  color:var(--green);
+  border:1px solid var(--line);
+  text-decoration:none;
+}
+.course-workspace .distance-controls .filters a:hover { background:var(--tint); border-color:var(--green); }
+
+.course-workspace [data-view="distances"] .panel-heading {
+  min-height:0;
+  padding:12px 0 8px;
+  flex-wrap:wrap;
+  align-items:baseline;
+  gap:4px 12px;
+  border:0;
+}
+.course-workspace [data-view="distances"] .panel-heading h2 {
+  color:var(--tone);
+  font-size:1.28em;
+  line-height:1.35;
+  text-wrap:balance;
+}
+.course-workspace [data-view="distances"] .panel-heading > span {
+  color:var(--quiet);
+  font:550 max(.8125rem,.83em)/1.55 var(--font-sans);
+  font-variant-numeric:tabular-nums;
+}
+.course-workspace [data-view="distances"] :is(.distance-note,.distance-scroll-hint) {
+  max-width:70ch;
+  margin:8px 0;
+  padding:0;
+  color:var(--quiet);
+  font-size:max(.8125rem,.875em);
+  line-height:1.6;
+  word-break:keep-all;
+  overflow-wrap:anywhere;
+}
+.course-workspace [data-view="distances"] .panel-heading + .distance-note { margin-top:0; }
+.course-workspace [data-view="distances"] :is(.distance-section-block,.seo-summary-content) { padding:0; }
+.course-workspace [data-view="distances"] .seo-summary-content {
+  max-width:70ch;
+  font-size:inherit;
+  line-height:1.6;
+  word-break:keep-all;
+  overflow-wrap:anywhere;
+}
+.course-workspace [data-view="distances"] :is(.distance-benchmark-title,.distance-section-block h3,.distance-trial-group h4) {
+  margin:16px 0 8px;
+  color:var(--tone);
+  font-size:1.05em;
+  line-height:1.45;
+  text-wrap:balance;
+}
+.course-workspace [data-view="distances"] .benchmark-method {
+  margin:12px 0;
+  padding:0 12px;
+  border-color:var(--line);
+  background:var(--canvas);
+  color:var(--quiet);
+  font-size:max(.8125rem,.875em);
+}
+.course-workspace [data-view="distances"] .benchmark-method[open] { padding-bottom:12px; }
+.course-workspace [data-view="distances"] :is(.benchmark-method,.benchmark-more) summary {
+  min-height:44px;
+  min-width:44px;
+  color:var(--green);
+  align-content:center;
+}
+.course-workspace [data-view="distances"] :is(.benchmark-method,.benchmark-more) summary:hover {
+  text-decoration:underline;
+  text-underline-offset:3px;
+}
+.course-workspace [data-view="distances"] .benchmark-more {
+  margin-top:0;
+  color:var(--quiet);
+  font-size:max(.8125rem,.89em);
+}
+.course-workspace [data-view="distances"] .benchmark-status { font-size:max(.8125rem,.94em); white-space:normal; }
+.course-workspace [data-view="distances"] .distance-trial-group {
+  padding:12px 0 0;
+  margin-top:20px;
+  border:0;
+  border-top:1px solid var(--line);
+  border-radius:0;
+  background:none;
+}
+.course-workspace [data-view="distances"] .distance-trial-heading h3 {
+  margin:0;
+  color:var(--tone);
+  font-size:1.12em;
+}
+.course-workspace [data-view="distances"] :is(.distance-trial-heading span,.distance-basis-note) {
+  color:var(--quiet);
+  font-size:max(.8125rem,.87em);
+}
+
+.distance-table-box { min-width:0; container:distance-table / inline-size; }
+.course-workspace .distance-table-scroll {
+  max-width:100%;
+  overflow-x:auto;
+  border-top:2px solid var(--tone);
+  scroll-margin-block:12px 90px;
+  scrollbar-color:var(--quiet) var(--canvas);
+}
+.course-workspace .distance-table-scroll:focus-visible { outline:3px solid var(--green); outline-offset:2px; }
+.course-workspace .distance-record-table {
+  min-width:29em;
+  border-collapse:separate;
+  border-spacing:0;
+  white-space:normal;
+}
+.course-workspace .distance-table-box--evidence .distance-record-table { min-width:36em; }
+.course-workspace .distance-table-box--benchmark .distance-record-table { min-width:47em; }
+.course-workspace .distance-table-box--history .distance-record-table { min-width:42em; }
+.course-workspace .distance-record-table :is(th,td) {
+  height:auto;
+  padding:10px 8px;
+  border-bottom:1px solid var(--line);
+  text-align:left;
+  color:var(--tone);
+  background:var(--paper);
+  font:530 max(.875rem,.91em)/1.5 var(--font-sans);
+  word-break:keep-all;
+  overflow-wrap:anywhere;
+}
+.course-workspace .distance-record-table thead th {
+  padding-block:8px;
+  color:var(--quiet);
+  background:var(--tint);
+  font-weight:700;
+  letter-spacing:normal;
+}
+.course-workspace .distance-record-table .numeric {
+  text-align:right;
+  font-variant-numeric:tabular-nums;
+}
+.course-workspace .distance-record-table td.numeric { white-space:nowrap; }
+.course-workspace .distance-record-table th:first-child {
+  position:sticky;
+  inset-inline-start:0;
+  z-index:1;
+  width:5.75em;
+  max-width:38cqi;
+  border-inline-end:1px solid var(--line);
+}
+.course-workspace .distance-record-table tbody th { font-weight:650; }
+.course-workspace .distance-record-table :is(th,td) a {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
+  min-width:44px;
+  color:var(--green);
+  font-weight:700;
+  text-decoration:underline;
+  text-underline-offset:3px;
+}
+.course-workspace .distance-record-table a:focus-visible { outline-offset:-1px; }
+.course-workspace .distance-benchmark-table :is(th,td) { vertical-align:top; }
+.course-workspace .distance-benchmark-table td:last-child { width:9em; }
+.course-workspace .distance-record-table td[colspan] { text-align:left; }
+.course-workspace .distance-history-table th:first-child { width:9.5em; }
+.course-workspace .distance-race-id { display:flex; flex-wrap:wrap; align-items:center; gap:0 12px; }
+.course-workspace .distance-race-id time { color:var(--quiet); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.course-workspace .distance-subtitle { color:var(--quiet); font-size:max(.8125rem,.875em); }
+.course-workspace .distance-cell-label { display:none; }
+.course-workspace .course-history .pagination { padding-inline:0; flex-wrap:wrap; gap:8px; }
+.course-workspace .course-history .pagination a {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-width:44px;
+  min-height:44px;
+}
+.course-workspace .course-history :is(.pagination a,.pagination span,.empty-state strong) {
+  color:var(--tone);
+  font-size:.9em;
+}
+.course-workspace .course-history .pagination .disabled { color:var(--quiet); }
+.course-workspace .course-history .empty-state { padding:24px 8px; color:var(--quiet); }
+.course-workspace .course-history .empty-state a {
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
+  color:var(--green);
+  text-decoration:underline;
+  text-underline-offset:3px;
+}
+
+@container distance-table (width >= 29em) {
+  .course-workspace .distance-table-box:not(.distance-table-box--evidence,.distance-table-box--benchmark,.distance-table-box--history) .distance-scroll-hint { display:none; }
+}
+@container distance-table (width >= 36em) {
+  .course-workspace .distance-table-box--evidence .distance-scroll-hint { display:none; }
+}
+@container distance-table (width >= 42em) {
+  .course-workspace .distance-table-box--history .distance-scroll-hint { display:none; }
+}
+@container distance-table (width >= 47em) {
+  .course-workspace .distance-table-box--benchmark .distance-scroll-hint { display:none; }
+}
+
+@media (max-width:740px) {
+  .course-workspace .distance-controls .filters { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
+  .distance-filter-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .course-workspace .distance-controls .filters label { width:auto; }
+  .distance-filter-fields :is(label:only-child,.distance-band-filter) { grid-column:1/-1; }
+  .distance-filter-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .course-workspace .distance-table-box--history .distance-scroll-hint { display:none; }
+  .course-workspace .distance-table-box--history .distance-record-table { display:block; min-width:0; }
+  .course-workspace .distance-history-table thead {
+    position:absolute;
+    width:1px;
+    height:1px;
+    overflow:hidden;
+    clip-path:inset(50%);
+  }
+  .course-workspace .distance-history-table tbody { display:block; }
+  .course-workspace .distance-history-table tbody tr {
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(min(100%,4.6em),1fr));
+    gap:8px;
+    padding:6px 0 12px;
+    border-bottom:1px solid var(--line);
+  }
+  .course-workspace .distance-history-table tbody :is(th,td,.numeric) {
+    padding:0;
+    border:0;
+    text-align:left;
+  }
+  .course-workspace .distance-history-table tbody th:first-child {
+    position:static;
+    width:auto;
+    max-width:none;
+    border-inline-end:0;
+    grid-column:1/-1;
+  }
+  .course-workspace .distance-history-table .distance-cell-label {
+    display:block;
+    color:var(--quiet);
+    font-size:max(.8125rem,.875em);
+    white-space:normal;
+  }
+}

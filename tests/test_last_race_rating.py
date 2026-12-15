@@ -83,7 +83,7 @@ def test_last_race_rating_ignores_api77_future_cards_and_cancellations(rating_se
     add_start(session, date(2026, 9, 1), 103)
     add_start(session, date(2026, 9, 10), 82, meet=3)
     add_start(session, date(2026, 9, 15), 500, scratched=True)
-    add_start(session, date(2026, 9, 20), 501, finish=91)
+    add_start(session, date(2026, 9, 20), 501, finish=93)
     add_start(session, date(2026, 9, 25), 502, finish=None)
     add_start(session, date(2026, 9, 30), 503, status="scheduled", finish=None)
     add_start(session, date(2026, 10, 2), 504)  # Even an invalid future completed row.
@@ -120,7 +120,7 @@ def test_missing_or_zero_last_rating_never_falls_back(rating_session, value, lab
     assert entities._load_ratings(session, horse.id)[0].rating == label
 
 
-@pytest.mark.parametrize("finish", [91, 92, 94, 95, 99])
+@pytest.mark.parametrize("finish", [93, 94, 95, 98, 99])
 def test_excluded_or_cancelled_runner_is_not_last_start(rating_session, finish):
     session, _ = rating_session
     horse = session.scalar(select(Horse))
@@ -130,7 +130,7 @@ def test_excluded_or_cancelled_runner_is_not_last_start(rating_session, finish):
     assert entities._load_horse_list_history(session, [horse.id])[horse.id][0] == "80"
 
 
-@pytest.mark.parametrize(("finish", "disqualified"), [(93, False), (96, False), (None, True)])
+@pytest.mark.parametrize(("finish", "disqualified"), [(91, False), (92, False), (96, False), (None, True)])
 def test_stopped_or_disqualified_horse_still_has_a_last_start(rating_session, finish, disqualified):
     session, _ = rating_session
     horse = session.scalar(select(Horse))

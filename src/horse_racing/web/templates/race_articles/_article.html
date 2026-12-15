@@ -1,5 +1,9 @@
 {% set preoff = article_preoff_status(article) %}
 {% set recommendation = article.recommendation %}
+{% set public_article = not article_preview %}
+{% set links = connections|default({}, true) if public_article else {} %}
+{% set list_url = '/articles' ~ ('?kind=review' if article.review else '') ~ '#day-' ~ article.date %}
+{% set result_rows = links.results|default([], true) %}
 {% macro prose(text) -%}
   {%- for part, kind in article_prose_parts(text, article.runners|default({}, true)) -%}
     {%- if kind == 'number' -%}
@@ -16,13 +20,17 @@
     {% for source in sources %}<li><a href="{{ source.url }}" rel="noreferrer">{{ source.label }}</a></li>{% endfor %}
   </ul>{% endif %}
 {%- endmacro %}
+{% macro analysis_link(tab, text, primary=false) -%}
+  <a class="article-reading-action{% if primary %} article-reading-action-primary{% endif %}" href="/analysis?race_id={{ links.race_id }}&amp;tab={{ tab }}">{{ text }}</a>
+{%- endmacro %}
 
-<article class="race-articles race-article">
-  {% if not article_preview %}<a class="race-article-back" href="/articles"><span aria-hidden="true">←</span> 분석글 목록</a>{% endif %}
+<article class="race-articles race-article{% if public_article %} article-reading{% endif %}"{% if public_article %} aria-labelledby="race-article-title"{% endif %}>
+  {% if public_article %}<a class="race-article-back" href="{{ list_url }}"><span aria-hidden="true">←</span> 분석글 목록</a>{% endif %}
   <header class="race-article-hero">
     <div>
-      <p class="race-article-meta"><strong>{{ article.race }}{% if not article.review %} 프리뷰{% endif %}</strong><time datetime="{{ article.date }}">{{ article.date_label }}</time></p>
-      <h1 data-fit-article-title="24">{{ article.title }}</h1>
+      <p class="race-article-meta{% if public_article %} article-reading-issue{% endif %}"><strong>{{ article.race }}{% if not article.review %} 프리뷰{% endif %}</strong><time datetime="{{ article.date }}">{{ article.date_label }}</time></p>
+      <h1{% if public_article %} id="race-article-title"{% else %} data-fit-article-title="24"{% endif %}>{{ article.title }}</h1>
+      {% if public_article %}<p class="race-article-lede">{{ prose(article.description) }}</p>{% endif %}
       {% if article.published_at %}
       <p class="race-article-meta race-article-byline">
         <span>작성 {{ article.author }}</span>
@@ -38,9 +46,28 @@
         <span><time datetime="{{ article.date }}T{{ preoff.clock }}:00+09:00">{{ preoff.clock }}</time> {{ preoff.clock_label }}</span>
       </p>
       {% endif %}
-      <p class="race-article-lede">{{ prose(article.description) }}</p>
+      {% if not public_article %}<p class="race-article-lede">{{ prose(article.description) }}</p>{% endif %}
     </div>
-    {% if article.start_time %}<div class="race-article-conditions">
+    {% if public_article %}
+    {% if article.start_time or article.conditions %}
+    <div class="article-reading-race" role="group" aria-label="경주 정보">
+      {% if article.start_time %}<p><strong><time datetime="{{ article.date }}T{{ article.start_time }}:00+09:00">{{ article.start_time }}</time></strong> 출발 예정 시각</p>{% endif %}
+      {% if article.conditions %}<p>{{ article.conditions }}</p>{% endif %}
+    </div>
+    {% endif %}
+    {% if links.race_id %}
+    <nav class="article-reading-actions" aria-label="이 경주의 예측과 기록">
+      {% if links.completed %}
+      <a class="article-reading-action article-reading-action-primary" href="/races/{{ links.race_id }}?view=full">경주 결과 보기</a>
+      {{ analysis_link('forecast', '경주 전 예측') }}
+      {% else %}
+      {{ analysis_link('forecast', '경주 예측 보기', true) }}
+      <a class="article-reading-action" href="/races/{{ links.race_id }}?view=full">출전표 보기</a>
+      {% endif %}
+      {{ analysis_link('pace', '전개·구간기록') }}
+    </nav>
+    {% endif %}
+    {% elif article.start_time %}<div class="race-article-conditions">
       <p><time datetime="{{ article.start_time }}">{{ article.start_time }}</time> 출발</p>
       <p>{{ article.conditions }}</p>
     </div>{% endif %}
@@ -48,14 +75,17 @@
 
   <div class="race-article-layout">
     <nav class="race-article-toc" aria-label="글 목차">
+      {% if public_article %}<p class="article-reading-toc-title">이 글의 목차</p>{% endif %}
       <ul>
+        {% if result_rows %}<li><a href="#result">실제 착순{% if recommendation or article.picks %}과 사전 선정{% endif %}</a></li>{% endif %}
         <li><a href="#summary">핵심 요약</a></li>
+        {% if links.video %}<li><a href="#article-video">마필로그 영상</a></li>{% endif %}
         {% if article.review %}
           {% for section in article.review %}
           <li><a href="#review-{{ loop.index }}">{{ section.label }}</a></li>
           {% endfor %}
         {% else %}
-          {% if recommendation %}<li><a href="#race-type">경주 성격</a></li>{% endif %}
+          {% if recommendation %}<li><a href="#race-type">경주 성격</a></li>{% elif public_article %}<li><a href="#race-type">{{ article.body_title }}</a></li>{% endif %}
           {% if article.pace %}<li><a href="#pace">예상 전개</a></li>{% endif %}
           {% if recommendation %}
             <li><a href="#picks">최종 5두</a></li>
@@ -64,11 +94,49 @@
           {% if article.variables %}<li><a href="#variables">전개 변수</a></li>{% endif %}
           {% if article.picks and not recommendation %}<li><a href="#picks">관심마</a></li>{% endif %}
           {% if article.runners %}<li><a href="#records">기록·조교</a></li>{% endif %}
+          {% if public_article and article.model %}<li><a href="#research-model">연구 모델</a></li>{% endif %}
         {% endif %}
       </ul>
     </nav>
 
     <div class="race-article-body">
+      {% if result_rows %}
+      <section class="race-article-section article-reading-results" id="result">
+        <h2>실제 착순{% if recommendation or article.picks %}과 사전 선정{% endif %}</h2>
+        <div class="article-reading-comparison">
+          <div>
+            <h3>확정 결과</h3>
+            <ol class="article-reading-podium" role="list">
+              {% for runner in result_rows %}
+              <li>
+                <span class="article-reading-finish">{{ runner.finish }}착</span>
+                {% set entry_id = links.entries.get(runner.number) if links.entries else none %}
+                {% if entry_id %}<a class="article-reading-result-horse" href="/analysis?race_id={{ links.race_id }}&amp;tab=records&amp;entry={{ entry_id }}">
+                {% else %}<span class="article-reading-result-horse">{% endif %}
+                  <span class="silk-number silk-{{ runner.number }}">{{ runner.number }}</span> {{ runner.name }}
+                {% if entry_id %}</a>{% else %}</span>{% endif %}
+              </li>
+              {% endfor %}
+            </ol>
+          </div>
+          {% if recommendation or article.picks %}
+          <div>
+            <h3>경주 전 {{ '최종 5두' if recommendation else '관심마' }}</h3>
+            {% set selections = recommendation.final if recommendation else article.picks|map(attribute='horses')|sum(start=[]) %}
+            {% set picks = namespace(seen=[]) %}
+            <ul class="article-reading-selected" role="list">
+              {% for pick in selections if pick.number in article.runners %}
+              {% if pick.number not in picks.seen %}
+              <li>{{ horse_link(pick.number) }}</li>
+              {% set picks.seen = picks.seen + [pick.number] %}
+              {% endif %}
+              {% endfor %}
+            </ul>
+          </div>
+          {% endif %}
+        </div>
+      </section>
+      {% endif %}
       <section class="race-article-section" id="summary">
         <h2>핵심 요약</h2>
         <ul class="race-article-bullets">
@@ -84,6 +152,16 @@
         </ul>
       </section>
 
+      {% if links.video %}
+      <section class="race-article-section article-reading-video" id="article-video" aria-labelledby="article-video-title">
+        <a href="{{ links.video[0] }}" target="_blank" rel="noopener noreferrer" aria-label="{{ article.race }} 마필로그 사전 해설, {{ links.video[1] }}부터 새 탭에서 보기">
+          <span class="article-reading-play" aria-hidden="true">▶</span>
+          <span><strong id="article-video-title">마필로그 사전 해설</strong><span>{{ article.race }} · 영상 {{ links.video[1] }}부터 보기</span></span>
+          <span class="article-reading-external" aria-hidden="true">↗</span>
+        </a>
+      </section>
+      {% endif %}
+
       {% if article.review %}
       {% for section in article.review %}
       <section class="race-article-section" id="review-{{ loop.index }}">
@@ -92,7 +170,7 @@
       </section>
       {% endfor %}
       {% else %}
-      <section class="race-article-section"{% if recommendation %} id="race-type"{% endif %}>
+      <section class="race-article-section"{% if public_article or recommendation %} id="race-type"{% endif %}>
         <h2>{{ '경주 성격' if recommendation else article.body_title }}</h2>
         {% if recommendation %}<p class="race-article-race-type">{{ recommendation.race_type }}</p>{% endif %}
         {% for paragraph in article.paragraphs %}<p>{{ prose(paragraph) }}</p>{% endfor %}
@@ -210,13 +288,16 @@
               {% endif %}
               {% if horse.entry %}<div><dt>이번 출전</dt><dd>{{ horse.entry }}</dd></div>{% endif %}
             </dl>
+            {% if links.race_id and links.entries and links.entries.get(number) %}
+            <a class="article-reading-runner-link" href="/analysis?race_id={{ links.race_id }}&amp;tab=records&amp;entry={{ links.entries[number] }}">{{ horse.name }} 전체 기록 보기</a>
+            {% endif %}
           </details>
           {% endfor %}
         </div>
       </section>
 
       {% if article.model %}
-      <section class="race-article-section">
+      <section class="race-article-section"{% if public_article %} id="research-model"{% endif %}>
         <h2>마필로그 연구 모델</h2>
         <p class="race-article-note">{{ article.model.note }}</p>
         <details class="race-article-model">
@@ -242,4 +323,33 @@
       {% endif %}
     </div>
   </div>
+  {% if public_article %}
+  <aside class="article-reading-next" aria-label="이어 읽기">
+    {% if links.related %}
+    <section class="article-reading-related" aria-labelledby="related-articles-title">
+      <div class="article-reading-next-heading">
+        <h2 id="related-articles-title">관련 분석글</h2>
+        <a class="article-reading-text-link" href="{{ list_url }}">분석글 목록 <span aria-hidden="true">›</span></a>
+      </div>
+      <ul role="list">
+        {% for related in links.related %}
+        <li><a href="/articles/{{ related.slug }}">
+          <span><time datetime="{{ related.date }}">{{ related.date|string|replace('-', '.') }}</time> <strong>{{ related.race }}</strong></span>
+          <b>{{ related.title }}</b>
+          <span class="article-reading-related-arrow" aria-hidden="true">›</span>
+        </a></li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+    <section class="article-reading-guide" aria-labelledby="article-guide-title">
+      <div>
+        <h2 id="article-guide-title">경마 길라잡이</h2>
+        <p>말의 전적과 주행심사, 결승선의 착차를 실제 경주로 살펴보세요.</p>
+        <a class="article-reading-text-link" href="/racing-guide">길라잡이 읽기 <span aria-hidden="true">›</span></a>
+      </div>
+      <img src="{{ url_for('static', path='/images/home/guide-4.jpg') }}" width="1280" height="720" alt="" loading="lazy">
+    </section>
+  </aside>
+  {% endif %}
 </article>

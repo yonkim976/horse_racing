@@ -1,0 +1,88 @@
+{% macro scroll_hint(table_id) %}
+<p class="distance-scroll-hint" id="{{ table_id }}-hint">숨은 열은 표를 좌우로 이동해 확인할 수 있습니다.</p>
+{% endmacro %}
+
+{% macro benchmark_table(rows, key, table_id, label) %}
+<div class="distance-table-box distance-table-box--benchmark">
+  {{ scroll_hint(table_id) }}
+  <div class="table-scroll distance-table-scroll" role="region" tabindex="0" aria-label="{{ label }}" aria-describedby="{{ table_id }}-hint">
+    <table class="distance-record-table distance-benchmark-table" aria-label="{{ label }}">
+      <thead>
+        <tr>
+          <th scope="col">{{ {'grade': '등급', 'band': '함수율', 'section': '구간'}[key] }}</th>
+          <th scope="col" class="numeric">빠른 경계 P20</th>
+          <th scope="col" class="numeric">중앙값</th>
+          <th scope="col" class="numeric">가운데 60% 평균</th>
+          <th scope="col" class="numeric">느린 경계 P80</th>
+          <th scope="col" class="numeric">실제 관측 평균</th>
+          <th scope="col" class="numeric">관측 출전기록/경주/일</th>
+          <th scope="col">기준 상태</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          <th scope="row">
+            {% if key == 'grade' %}
+            <a class="entity-link" href="{{ row.url }}" aria-label="{{ row.grade_label }} 기준 세부 보기">{{ row.grade_label }}</a>
+            {% elif key == 'band' %}{{ row.band }}
+            {% else %}{{ row.part_label }}{% endif %}
+          </th>
+          <td class="numeric">{{ row.p20 }}</td>
+          <td class="numeric">{{ row.median }}</td>
+          <td class="numeric">{{ row.middle60_mean }}</td>
+          <td class="numeric">{{ row.p80 }}</td>
+          <td class="numeric">{{ row.observed_mean }}</td>
+          <td class="numeric">{{ row.observed_n }} / {{ row.observed_races }} / {{ row.observed_days }}</td>
+          <td>
+            <span class="benchmark-status benchmark-status-{{ row.status }}">{{ row.status_label }}</span>
+            <details class="benchmark-more">
+              <summary>보조 통계</summary>
+              <span>추정 평균 {{ row.estimate_mean }} · 빠른/가운데/느린 표본 {{ row.estimate_fast20_n }}/{{ row.estimate_middle60_n }}/{{ row.estimate_slow20_n }} · 실제 중앙값 {{ row.observed_median }}</span>
+            </details>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endmacro %}
+
+{% macro section_table(rows, table_id, label, evidence=false, trials=false) %}
+<div class="distance-table-box{% if evidence %} distance-table-box--evidence{% endif %}">
+  {{ scroll_hint(table_id) }}
+  <div class="table-scroll distance-table-scroll" role="region" tabindex="0" aria-label="{{ label }}" aria-describedby="{{ table_id }}-hint">
+    <table class="distance-record-table distance-section-table" aria-label="{{ label }}">
+      <thead>
+        <tr>
+          <th scope="col">구간</th>
+          <th scope="col" class="numeric">평균</th>
+          <th scope="col" class="numeric">중앙값</th>
+          <th scope="col" class="numeric">자기 전체 평균 대비</th>
+          <th scope="col" class="numeric">유효 표본</th>
+          {% if evidence %}<th scope="col">기록 확인</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          <th scope="row">{{ row.label }}</th>
+          {% if evidence and not trials and not row.applicable %}
+          <td colspan="5">이 경주거리에서는 구간 정의가 적용되지 않습니다.</td>
+          {% else %}
+          <td class="numeric">{{ row.mean_time }}</td>
+          <td class="numeric">{{ row.median_time }}</td>
+          <td class="numeric">{{ row.relative_speed }}</td>
+          <td class="numeric">{% if evidence or row.sample_count %}{{ row.sample_count }} / {{ row.normal_count }}{% else %}미제공{% endif %}</td>
+          {% if evidence %}
+          <td>{% if row.basis_note %}<span class="distance-basis-note">기준 미확인 · 집계 제외</span>{% else %}{{ row.positive_count }} 양수 · {{ row.basis_count }} 기준확인 · {{ row.shorter_count }} 완주보다 짧음{% endif %}</td>
+          {% endif %}
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endmacro %}

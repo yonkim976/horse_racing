@@ -21,6 +21,7 @@ from urllib.parse import quote, urlencode
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi import Path as PathParameter
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import (
     FileResponse,
     HTMLResponse,
@@ -34,10 +35,19 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.gzip import GZipMiddleware
 
 from horse_racing.web.article_admin import create_article_admin_router
-from horse_racing.web.crawler_policy import scanner_probe_reason
+from horse_racing.web.cache_policy import (
+    race_response_cache_ttl,
+    response_cache_ttl,
+)
+from horse_racing.web.crawler_policy import (
+    BLOCKED_BULK_CRAWLERS,
+    is_bulk_crawler,
+    scanner_probe_reason,
+)
 from horse_racing.web.dashboard import (
     RACE_START_FOCUS_GRACE_MS,
     CalendarIndex,
@@ -45,6 +55,7 @@ from horse_racing.web.dashboard import (
     load_calendar_index,
     load_dashboard,
     load_race_follow_schedule,
+    race_status,
 )
 from horse_racing.web.database import get_web_session_factory
 from horse_racing.web.distance_benchmarks import BENCHMARK_BANDS
@@ -58,10 +69,25 @@ from horse_racing.web.entities import (
 )
 from horse_racing.web.feedback import create_feedback_router
 from horse_racing.web.formatting import now_seoul_ms, today_seoul
-from horse_racing.web.home_page import load_home_data
+from horse_racing.web.home_media import (
+    GUIDES,
+    INTRO_GUIDES,
+    RACING_GUIDES,
+    home_features,
+    race_video_chapters,
+)
+from horse_racing.web.home_page import (
+    load_home_data,
+    load_home_recent_race,
+    load_home_results,
+    pending_entry_update_at,
+)
 from horse_racing.web.horse_directory import GRADE_LABELS as HORSE_GRADE_LABELS
 from horse_racing.web.horse_directory import ORIGIN_LABELS
+from horse_racing.web.horse_stats import horse_workspace
+from horse_racing.web.horse_stories import HORSE_STORIES
 from horse_racing.web.insights import load_forecast_page
+from horse_racing.web.people_stats import load_people_stats
 from horse_racing.web.predictions import load_prediction_ledger
 from horse_racing.web.race_analysis import load_race_analysis_page
 from horse_racing.web.race_articles import (
@@ -69,13 +95,19 @@ from horse_racing.web.race_articles import (
     article_prose_parts,
     article_record_points,
     is_article_slug,
+    load_article_connections,
     load_article_summaries,
     load_published_article,
     load_published_article_runner_card,
     load_race_article_href,
 )
 from horse_racing.web.race_page import load_race_page
-from horse_racing.web.racecourse import build_racecourse_map, jeju_course_checkpoints
+from horse_racing.web.racecourse import (
+    COURSE_MAP_DISTANCES,
+    build_racecourse_map,
+    jeju_course_checkpoints,
+)
+from horse_racing.web.racing_data import load_data_stories
 from horse_racing.web.request_policy import RequestPolicy, normalized_query_key
 from horse_racing.web.security import (
     ActiveRequestGate,
@@ -110,10 +142,67 @@ _PUBLIC_CONTACT_EMAIL_RE = re.compile(
     r"(?i)^[A-Z0-9](?:[A-Z0-9._%+-]{0,62}[A-Z0-9])?@"
     r"(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?\.)+[A-Z]{2,63}$"
 )
+# PostgreSQL Integer/SERIAL primary keys are signed 32-bit integers. Official KRA
+# identifiers remain strings, including those made entirely of digits.
+_MAX_INTERNAL_ID = 2**31 - 1
+_NON_PAGE_SECTIONS = frozenset({
+    "admin", "api", "docs", "health", "openapi.json", "redoc", "static", "sitemaps",
+    "sitemap.xml", "sitemap-index.xml", "robots.txt", "favicon.ico",
+})
+_MISSING_PAGE = (
+    "페이지를 찾을 수 없습니다",
+    "주소를 확인하거나 홈에서 원하는 메뉴를 다시 선택해 주세요.",
+    "/",
+    "홈으로 가기",
+)
+_MISSING_RACE = (
+    "요청하신 경주를 찾을 수 없습니다",
+    "일정에서 날짜와 경마장을 확인하고 경주를 다시 선택해 주세요.",
+    "/schedule",
+    "일정·기록 보기",
+)
+_MISSING_DETAILS = {
+    "races": _MISSING_RACE,
+    "analysis": _MISSING_RACE,
+    "running-trials": (
+        "요청하신 주행심사를 찾을 수 없습니다",
+        "일정에서 날짜와 경마장을 확인하고 주행심사를 다시 선택해 주세요.",
+        "/schedule",
+        "일정·기록 보기",
+    ),
+    "articles": (
+        "분석글을 찾을 수 없습니다",
+        "분석글 목록에서 날짜와 경주를 확인해 주세요.",
+        "/articles",
+        "분석글 목록 보기",
+    ),
+    "racing-data": (
+        "마필로그 노트 글을 찾을 수 없습니다",
+        "마필로그 노트 목록에서 주제를 다시 선택해 주세요.",
+        "/racing-data",
+        "마필로그 노트 목록 보기",
+    ),
+    "racing-guide": (
+        "경마 길라잡이 글을 찾을 수 없습니다",
+        "경마 길라잡이 목록에서 주제를 다시 선택해 주세요.",
+        "/racing-guide",
+        "경마 길라잡이 목록 보기",
+    ),
+    "stories": (
+        "마필 이야기를 찾을 수 없습니다",
+        "마필 이야기 목록에서 다른 글을 선택해 주세요.",
+        "/stories",
+        "마필 이야기 목록 보기",
+    ),
+}
 _SITEMAP_PATHS = (
     "/",
     "/schedule",
     "/guide",
+    "/racing-guide",
+    *(f"/racing-guide/{guide.number}" for guide in RACING_GUIDES),
+    "/stories",
+    *(story.href for story in HORSE_STORIES),
     "/analysis",
     "/articles",
     "/racecourses/seoul/distances",
@@ -134,12 +223,6 @@ _MOBILE_UA = re.compile(
     re.I,
 )
 _LAYOUT_QUERY_VALUES = frozenset({"mobile", "desktop", "auto"})
-_BLOCKED_ANTHROPIC_UA = re.compile(
-    r"ClaudeBot|Claude-Web|anthropic-ai",
-    re.I,
-)
-_BLOCKED_HARVESTER_UA = re.compile(r"SerpstatBot|AhrefsBot", re.I)
-_BLOCKED_AMAZON_UA = re.compile(r"Amazonbot", re.I)
 _CRAWLER_UA = re.compile(r"bot|crawler|spider|slurp|archiver", re.I)
 _RATE_LIMIT_WINDOW_SECONDS = 60.0
 _RATE_LIMIT_BURST_SECONDS = 10.0
@@ -149,8 +232,7 @@ _CRAWLER_REQUESTS_PER_WINDOW = 30
 _CRAWLER_REQUESTS_PER_BURST = 10
 _TRUSTED_PROXY_CIDRS = parse_trusted_proxy_cidrs(os.getenv("TRUSTED_PROXY_CIDRS"))
 _MAX_RESPONSE_BYTES = 2 * 1024 * 1024
-_MAX_RESPONSE_CACHE_ENTRY_BYTES = 512 * 1024
-_RESPONSE_CACHE_TTL_SECONDS = 20.0
+_MAX_RESPONSE_CACHE_ENTRY_BYTES = 1024 * 1024
 _ORIGIN_TOKEN_HEADER = "x-mapilog-origin-token"
 _ORIGIN_CLIENT_IP_HEADERS = frozenset({"cf-connecting-ip", "x-mapilog-client-ip"})
 
@@ -199,7 +281,7 @@ def _public_policy_contact() -> tuple[str, str | None]:
     ):
         operator_name = "마필로그 운영자"
 
-    contact_email = os.getenv("MAPILOG_CONTACT_EMAIL", "mapilog@mapilog.xyz").strip()
+    contact_email = os.getenv("MAPILOG_CONTACT_EMAIL", "mapilog999@gmail.com").strip()
     if len(contact_email) > 254 or not _PUBLIC_CONTACT_EMAIL_RE.fullmatch(contact_email):
         return operator_name, None
     return operator_name, contact_email
@@ -226,8 +308,15 @@ def _client_rate_key(request: Request) -> str:
 
 def _layout_aware_request(request: Request) -> bool:
     path = request.url.path
-    return path in {"/", "/schedule", "/analysis", "/articles", "/guide", "/privacy"} or bool(
-        re.fullmatch(r"/(?:races|articles)/[^/]+", path)
+    return path in {
+        "/", "/schedule", "/analysis", "/articles", "/racing-data", "/guide", "/privacy",
+        "/racing-guide", "/stories", "/horses", "/jockeys", "/trainers", "/owners",
+    } or bool(
+        re.fullmatch(
+            r"/(?:races|articles|racing-data|racing-guide|stories|horses|jockeys|trainers|owners)"
+            r"/[^/]+",
+            path,
+        )
     )
 
 
@@ -239,20 +328,31 @@ def _layout_query_value(request: Request) -> str | None:
 
 
 def _layout_cookie_cache_safe(request: Request) -> bool:
-    """Allow only the known layout preference to share local HTML variants."""
+    """Ignore analytics-only cookies; reject session and unknown cookies.
+
+    These public templates use only hr-layout. Analytics identifiers never
+    enter the rendered HTML or its cache key, and are not retained in cache.
+    """
     raw_cookie = request.headers.get("cookie", "")
     if not raw_cookie:
         return True
     parts = [part.strip() for part in raw_cookie.split(";") if part.strip()]
-    if len(parts) != 1:
-        return False
-    name, separator, value = parts[0].partition("=")
-    return (
-        separator == "="
-        and name == "hr-layout"
-        and value in {"mobile", "desktop"}
-        and request.cookies.get("hr-layout") == value
-    )
+    layout_seen = False
+    for part in parts:
+        name, separator, value = part.partition("=")
+        if not separator:
+            return False
+        if re.fullmatch(r"_ga(?:_[A-Za-z0-9]+)?|_gid|_gat(?:_[A-Za-z0-9_]+)?", name):
+            continue
+        if (
+            name != "hr-layout"
+            or layout_seen
+            or value not in {"mobile", "desktop"}
+            or request.cookies.get("hr-layout") != value
+        ):
+            return False
+        layout_seen = True
+    return True
 
 
 def _is_mobile_request(request: Request) -> bool:
@@ -311,17 +411,54 @@ def create_app(
     templates.env.globals["article_preoff_status"] = article_preoff_status
     templates.env.globals["article_prose_parts"] = article_prose_parts
     templates.env.globals["article_record_points"] = article_record_points
+    data_stories = load_data_stories()
+    featured_data_story = next(iter(data_stories.items()), None)
     app.mount("/static", StaticFiles(directory=WEB_ROOT / "static"), name="static")
     app.include_router(create_feedback_router(client_key=_client_rate_key))
     app.include_router(create_article_admin_router(templates, session_factory))
 
+    @app.exception_handler(404)
+    async def public_not_found(request: Request, exc: StarletteHTTPException) -> Response:
+        parts = request.url.path.strip("/").split("/")
+        section = parts[0]
+        if request.method not in {"GET", "HEAD"} or section in _NON_PAGE_SECTIONS:
+            return await http_exception_handler(request, exc)
+
+        title, message, href, label = _MISSING_DETAILS.get(section, _MISSING_PAGE)
+        if kind := ENTITY_KINDS.get(section):
+            title = f"요청하신 {kind.label} 정보를 찾을 수 없습니다"
+            message = "목록에서 이름으로 다시 검색해 주세요."
+            href, label = f"/{section}", f"{kind.label} 목록 보기"
+        elif section == "racecourses":
+            title = "경마장·거리 정보를 찾을 수 없습니다"
+            message = "경마장과 경주 거리를 확인하고 다시 선택해 주세요."
+            href, label = "/schedule", "일정·기록 보기"
+            if len(parts) > 1 and parts[1] in {"seoul", "jeju", "busan", "yeongcheon"}:
+                href, label = f"/racecourses/{parts[1]}/distances", "거리별 기록 보기"
+
+        return templates.TemplateResponse(
+            request=request,
+            name="public_error.html",
+            status_code=404,
+            context={
+                "active_nav": "error",
+                "mobile_view": _is_mobile_request(request),
+                "public_error_page": True,
+                "error_title": title,
+                "error_message": message,
+                "recovery_href": href,
+                "recovery_label": label,
+            },
+            headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"},
+        )
+
     # Read-only public surface: bounded per-client protection and short-lived caches.
     request_limiter = BoundedRequestLimiter(max_clients=4096, idle_ttl=120.0)
     page_cache: BoundedTTLCache[tuple[object, ...], object] = BoundedTTLCache(
-        max_entries=128,
-        max_bytes=8 * 1024 * 1024,
-        max_entry_bytes=1024 * 1024,
-        size_of=lambda value: bounded_size(value, limit=1024 * 1024),
+        max_entries=256,
+        max_bytes=16 * 1024 * 1024,
+        max_entry_bytes=2 * 1024 * 1024,
+        size_of=lambda value: bounded_size(value, limit=2 * 1024 * 1024),
     )
     cache_key_locks: SyncLockRegistry[tuple[object, ...]] = SyncLockRegistry()
     calendar_cache: BoundedTTLCache[str, CalendarIndex] = BoundedTTLCache(
@@ -331,8 +468,8 @@ def create_app(
         size_of=lambda value: bounded_size(value, limit=4 * 1024 * 1024),
     )
     response_cache: BoundedTTLCache[str, tuple[int, dict[str, str], bytes]] = BoundedTTLCache(
-        max_entries=128,
-        max_bytes=4 * 1024 * 1024,
+        max_entries=512,
+        max_bytes=32 * 1024 * 1024,
         max_entry_bytes=_MAX_RESPONSE_CACHE_ENTRY_BYTES,
         size_of=lambda value: len(value[2]),
     )
@@ -431,7 +568,8 @@ def create_app(
             if (
                 has_layout_cookie
                 or layout_choice is not None
-                or request.url.path in {"/guide", "/privacy"}
+                or request.url.path in {"/guide", "/privacy", "/racing-guide", "/stories"}
+                or request.url.path.startswith(("/racing-guide/", "/stories/"))
             ):
                 response.headers["Cache-Control"] = "private, no-store"
                 vary = [
@@ -491,6 +629,7 @@ def create_app(
                     "path": _diagnostic_path(request.scope.get("path", "")),
                     "duration_ms": round((monotonic() - started_at) * 1000, 2),
                     "response_bytes": _response_bytes(response),
+                    "cache_status": response.headers.get("X-Mapilog-Cache", "BYPASS"),
                 }
                 should_log, _ = denial_sampler.should_log("request_sample", now=monotonic())
                 if should_log:
@@ -525,13 +664,7 @@ def create_app(
             }
             return finish(denied)
         user_agent = request.headers.get("user-agent", "")
-        blocked_reason = None
-        if _BLOCKED_ANTHROPIC_UA.search(user_agent):
-            blocked_reason = "anthropic_crawler"
-        elif _BLOCKED_HARVESTER_UA.search(user_agent):
-            blocked_reason = "bulk_harvester"
-        elif _BLOCKED_AMAZON_UA.search(user_agent):
-            blocked_reason = "amazon_crawler"
+        blocked_reason = "bulk_harvester" if is_bulk_crawler(user_agent) else None
         if path != "/robots.txt" and blocked_reason is not None:
             denied = Response(
                 status_code=403,
@@ -660,6 +793,12 @@ def create_app(
             not request.headers.get("authorization")
             and _layout_cookie_cache_safe(request)
             and (path != "/api/calendar" or not request.headers.get("cookie"))
+            # Analysis links and forms preserve these user-specific filters
+            # even though the underlying race data cache ignores them.
+            and (
+                path != "/analysis"
+                or not {"q", "horse", "jockey_id"}.intersection(request.query_params)
+            )
         )
         cacheable = cacheable and request_cache_safe
         if cacheable:
@@ -668,7 +807,7 @@ def create_app(
                 return finish(Response(
                     content=cached_response[2],
                     status_code=cached_response[0],
-                    headers=cached_response[1],
+                    headers={**cached_response[1], "X-Mapilog-Cache": "HIT"},
                 ))
 
         async def build_response():  # type: ignore[no-untyped-def]
@@ -703,7 +842,13 @@ def create_app(
                 (path.startswith("/static/") or path == "/favicon.ico")
                 and response.status_code < 400
             ):
-                response.headers.setdefault("Cache-Control", "public, max-age=3600")
+                # Web fonts and stylesheets carry the package version in their path.
+                cache_policy = (
+                    "public, max-age=31536000, immutable"
+                    if path.startswith("/static/fonts/") and path.endswith((".woff2", ".css"))
+                    else "public, max-age=3600"
+                )
+                response.headers.setdefault("Cache-Control", cache_policy)
             if _layout_aware_request(request):
                 vary = [
                     value.strip()
@@ -722,9 +867,8 @@ def create_app(
             response.headers["Content-Security-Policy"] = (
                 "default-src 'self'; script-src 'self' 'unsafe-inline' "
                 "https://www.googletagmanager.com; "
-                "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net "
-                "https://fonts.googleapis.com; "
-                "font-src 'self' https://cdn.jsdelivr.net https://fonts.gstatic.com; "
+                "style-src 'self' 'unsafe-inline'; "
+                "font-src 'self'; "
                 "img-src 'self' data: https://www.googletagmanager.com "
                 "https://*.google-analytics.com; "
                 "connect-src 'self' https://www.googletagmanager.com "
@@ -785,8 +929,9 @@ def create_app(
             ):
                 headers = dict(response.headers)
                 cache_value = (response.status_code, headers, body)
-                ttl = getattr(request.state, "response_cache_ttl", _RESPONSE_CACHE_TTL_SECONDS)
+                ttl = getattr(request.state, "response_cache_ttl", response_cache_ttl(path))
                 response_cache.set(response_key, cache_value, ttl=ttl)
+                headers["X-Mapilog-Cache"] = "MISS"
                 response = Response(content=body, status_code=response.status_code, headers=headers)
             else:
                 raw_headers = [
@@ -879,7 +1024,7 @@ def create_app(
                         return finish(Response(
                             content=cached_response[2],
                             status_code=cached_response[0],
-                            headers=cached_response[1],
+                            headers={**cached_response[1], "X-Mapilog-Cache": "HIT"},
                         ))
                     return finish(await admitted_response())
             except AsyncLockCapacityExceeded:
@@ -906,14 +1051,8 @@ def create_app(
     @app.get("/robots.txt", response_class=PlainTextResponse, include_in_schema=False)
     def robots_txt() -> PlainTextResponse:
         return PlainTextResponse(
-            "User-agent: ClaudeBot\nDisallow: /\n\n"
-            "User-agent: Claude-SearchBot\nAllow: /\n\n"
-            "User-agent: Claude-User\nAllow: /\n\n"
-            "User-agent: Claude-Web\nDisallow: /\n\n"
-            "User-agent: anthropic-ai\nDisallow: /\n\n"
-            "User-agent: SerpstatBot\nDisallow: /\n\n"
-            "User-agent: AhrefsBot\nDisallow: /\n\n"
-            "User-agent: Amazonbot\nDisallow: /\n\n"
+            "".join(f"User-agent: {name}\nDisallow: /\n\n" for name in BLOCKED_BULK_CRAWLERS)
+            + "User-agent: Claude-User\nAllow: /\n\n"
             "User-agent: *\nAllow: /\n\n"
             f"Sitemap: {_PUBLIC_SITE_ORIGIN}/sitemap.xml\n"
             f"Sitemap: {_PUBLIC_SITE_ORIGIN}/sitemap-index.xml\n",
@@ -980,6 +1119,66 @@ def create_app(
             context={"info_page": "guide", "mobile_view": _is_mobile_request(request)},
         )
 
+    racing_guide_context = {
+        "active_nav": "racing-guide",
+        "guides": RACING_GUIDES,
+        "featured_data_story": featured_data_story,
+    }
+
+    @app.get("/racing-guide", response_class=HTMLResponse)
+    def racing_guide_index(request: Request) -> HTMLResponse:
+        return templates.TemplateResponse(
+            request=request,
+            name="racing_guide/index.html",
+            context={**racing_guide_context, "mobile_view": _is_mobile_request(request)},
+        )
+
+    @app.get("/racing-guide/{number}", response_class=HTMLResponse)
+    def racing_guide_lesson(request: Request, number: str) -> HTMLResponse:
+        guide_index = next(
+            (index for index, guide in enumerate(RACING_GUIDES) if str(guide.number) == number),
+            None,
+        )
+        if guide_index is None:
+            raise HTTPException(status_code=404, detail="경마 길라잡이 글을 찾을 수 없습니다.")
+        next_index = guide_index + 1
+        next_guide = RACING_GUIDES[next_index] if next_index < len(RACING_GUIDES) else None
+        return templates.TemplateResponse(
+            request=request,
+            name="racing_guide/lesson.html",
+            context={
+                **racing_guide_context,
+                "mobile_view": _is_mobile_request(request),
+                "guide": RACING_GUIDES[guide_index],
+                "next_guide": next_guide,
+            },
+        )
+
+    horse_stories_context = {"active_nav": "stories", "stories": HORSE_STORIES}
+
+    @app.get("/stories", response_class=HTMLResponse)
+    def horse_stories_index(request: Request) -> HTMLResponse:
+        return templates.TemplateResponse(
+            request=request,
+            name="stories/index.html",
+            context={**horse_stories_context, "mobile_view": _is_mobile_request(request)},
+        )
+
+    @app.get("/stories/{slug}", response_class=HTMLResponse)
+    def horse_story_detail(request: Request, slug: str) -> HTMLResponse:
+        story = next((item for item in HORSE_STORIES if item.slug == slug), None)
+        if story is None:
+            raise HTTPException(status_code=404, detail="마필 이야기를 찾을 수 없습니다.")
+        return templates.TemplateResponse(
+            request=request,
+            name="stories/detail.html",
+            context={
+                **horse_stories_context,
+                "mobile_view": _is_mobile_request(request),
+                "story": story,
+            },
+        )
+
     @app.get("/articles", response_class=HTMLResponse)
     def race_articles(request: Request) -> HTMLResponse:
         with session_factory() as session:
@@ -995,7 +1194,15 @@ def create_app(
             {"day": friday + timedelta(days=offset), "label": label, "venues": venues}
             for offset, (label, venues) in enumerate(weekdays)
         ]
-        article_dates = {article["date"] for article in articles if article["date"]}
+        by_day: dict[str, list[dict]] = {}
+        for item in articles:
+            if item["date"]:
+                by_day.setdefault(item["date"], []).append(item)
+        article_dates = set(by_day)
+        for tab in weekend:
+            published = by_day.get(tab["day"].isoformat())
+            if published:
+                tab["venues"] = tuple(dict.fromkeys(item["venue"] for item in published))
         weekend_dates = [tab["day"].isoformat() for tab in weekend]
         published_weekend = [day for day in weekend_dates if day in article_dates]
         published_to_date = [day for day in published_weekend if day <= today.isoformat()]
@@ -1005,13 +1212,21 @@ def create_app(
             default_day = published_weekend[0]
         else:
             default_day = max(today, friday).isoformat()
+        # Show the most recent available edition until this weekend has a published race.
+        initial_day = default_day if published_weekend else max(article_dates, default=default_day)
+        edition = by_day.get(initial_day, [])
+        lead = next((item for item in edition if item["video"]), edition[0] if edition else None)
         return templates.TemplateResponse(
             request=request,
             name="race_articles/index.html",
             context={
                 "active_nav": "articles",
                 "mobile_view": _is_mobile_request(request),
-                "articles": articles,
+                "by_day": by_day,
+                "lead": lead,
+                "initial_day": initial_day,
+                "data_stories": data_stories,
+                "venues": sorted({item["venue"] for item in articles}),
                 "weekend": weekend,
                 "article_days": sorted(article_dates.union(weekend_dates), reverse=True),
                 "archive_days": sorted(day for day in article_dates if day < friday.isoformat()),
@@ -1026,8 +1241,9 @@ def create_app(
             raise HTTPException(status_code=404, detail="분석글을 찾을 수 없습니다.")
         with session_factory() as session:
             article = load_published_article(session, slug)
-        if article is None:
-            raise HTTPException(status_code=404, detail="분석글을 찾을 수 없습니다.")
+            if article is None:
+                raise HTTPException(status_code=404, detail="분석글을 찾을 수 없습니다.")
+            connections = load_article_connections(session, article, slug)
         return templates.TemplateResponse(
             request=request,
             name="race_articles/detail.html",
@@ -1035,7 +1251,10 @@ def create_app(
                 "active_nav": "articles",
                 "mobile_view": _is_mobile_request(request),
                 "article": article,
-                "article_schema": article_structured_data(article, search_metadata(request)["canonical"]),
+                "connections": connections,
+                "article_schema": article_structured_data(
+                    article, search_metadata(request)["canonical"],
+                ),
             },
             headers={"Cache-Control": "private, no-cache"},
         )
@@ -1050,6 +1269,25 @@ def create_app(
             raise HTTPException(status_code=404, detail="분석글을 찾을 수 없습니다.")
         return JSONResponse(
             runners, headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"},
+        )
+
+    @app.get("/racing-data", response_class=HTMLResponse)
+    def racing_data_index(request: Request) -> HTMLResponse:
+        return templates.TemplateResponse(
+            request=request,
+            name="racing_data/index.html",
+            context={"mobile_view": _is_mobile_request(request), "data_stories": data_stories},
+        )
+
+    @app.get("/racing-data/{slug}", response_class=HTMLResponse)
+    def racing_data_story(request: Request, slug: str) -> HTMLResponse:
+        story = data_stories.get(slug)
+        if story is None:
+            raise HTTPException(status_code=404, detail="데이터 해설 글을 찾을 수 없습니다.")
+        return templates.TemplateResponse(
+            request=request,
+            name="racing_data/detail.html",
+            context={"mobile_view": _is_mobile_request(request), "story": story},
         )
 
     @app.get("/privacy", response_class=HTMLResponse)
@@ -1090,12 +1328,25 @@ def create_app(
                 calendar_index=calendar_index,
                 home_path=request.url.path,
             )
+        if (
+            selected_meet is not None and data.selected_meet is None
+            and race_id is None and trial_id is None
+        ):
+            # A bookmarked venue may have no events on this date.
+            target = request.url.remove_query_params("meet")
+            return RedirectResponse(
+                f"/schedule?{target.query}" if target.query else "/schedule",
+                status_code=307, headers={"Cache-Control": "no-store"},
+            )
         return templates.TemplateResponse(
             request=request,
             name="mobile/home.html" if mobile_view else "dashboard.html",
             context={
                 "active_nav": "races",
                 "dashboard": data,
+                "schedule_guide": next(
+                    (guide for guide in GUIDES if guide.topic == "주행심사"), None
+                ) if data.trials or not data.races else None,
             },
         )
 
@@ -1110,12 +1361,37 @@ def create_app(
         if race_date is not None or meet or race_id is not None or trial_id is not None:
             return dashboard(request, race_date, meet, race_id, trial_id)
 
+        now_ms = now_seoul_ms()
+        today = today_seoul()
+        entry_update_at = pending_entry_update_at(now_ms)
         with session_factory() as session:
-            data = load_home_data(session, today=today_seoul(), now_ms=now_seoul_ms())
-        if data.next_change_ms is not None:
+            data = load_home_data(session, today=today, now_ms=now_ms)
+        # A planned date alone is not a published race card. Keep the magazine
+        # visible until runners arrive, even if the expected update is late.
+        show_previews = data.race_is_today or data.has_entries
+        if show_previews:
+            entry_update_at = None
+        if entry_update_at is not None:
+            data = None
+            next_change_ms = int(entry_update_at.timestamp() * 1000)
+        else:
+            next_change_ms = data.next_change_ms
+        if next_change_ms is not None:
             request.state.response_cache_ttl = max(0, min(
-                _RESPONSE_CACHE_TTL_SECONDS, (data.next_change_ms - now_seoul_ms()) / 1000,
+                response_cache_ttl("/"), (next_change_ms - now_seoul_ms()) / 1000,
             ))
+
+        def load_recent_race():
+            with session_factory() as session:
+                return load_home_recent_race(session, today=today)
+
+        def load_results():
+            with session_factory() as session:
+                return load_home_results(session, today=today)
+
+        results = [] if show_previews else cached(
+            ("home-results", today), load_results, ttl=60.0,
+        )
         return templates.TemplateResponse(
             request=request,
             name="home_dashboard.html",
@@ -1123,6 +1399,18 @@ def create_app(
                 "active_nav": "home",
                 "mobile_view": _is_mobile_request(request),
                 "home": data,
+                "show_previews": show_previews,
+                "guides": GUIDES,
+                "intro_guides": INTRO_GUIDES,
+                "features": home_features(today, include_note=bool(data_stories)),
+                "today": today,
+                "results": results,
+                "chapters": race_video_chapters(data.race_date if data else None),
+                "entry_update_at": entry_update_at,
+                "next_change_ms": next_change_ms,
+                "recent_race": cached(("home-recent-race", today), load_recent_race, ttl=300.0),
+                "featured_data_story": featured_data_story,
+                "featured_story": HORSE_STORIES[0] if HORSE_STORIES else None,
             },
         )
 
@@ -1138,7 +1426,10 @@ def create_app(
                 return load_race_follow_schedule(session, race_date, meet)
 
         # Only the current day is live. Shared short cache bounds polling DB work.
-        rows = cached(("race-follow", race_date, meet), load, ttl=10.0) if race_date == today else []
+        rows = (
+            cached(("race-follow", race_date, meet), load, ttl=10.0)
+            if race_date == today else []
+        )
         return JSONResponse(
             {"date": race_date.isoformat(), "today": today.isoformat(),
              "serverNow": now_seoul_ms(), "graceMs": RACE_START_FOCUS_GRACE_MS,
@@ -1174,7 +1465,12 @@ def create_app(
 
     @app.get("/races/{race_id}", response_class=HTMLResponse)
     def race_detail(request: Request, race_id: int) -> HTMLResponse:
-        if _is_mobile_request(request):
+        if race_id > _MAX_INTERNAL_ID:
+            raise HTTPException(status_code=404, detail="경주를 찾을 수 없습니다.")
+        mobile = _is_mobile_request(request)
+        params = request.query_params
+        full_view = params.get("view") == "full" or bool(params.get("tab"))
+        if mobile and not full_view:
             return _render_analysis(
                 request,
                 layout="mobile/base.html",
@@ -1195,27 +1491,33 @@ def create_app(
         with session_factory() as session:
             page = load_race_page(session, race_id=race_id)
             if page is None:
-                raise HTTPException(status_code=404, detail="Not found")
+                raise HTTPException(status_code=404, detail="경주를 찾을 수 없습니다.")
             article_href = load_race_article_href(
                 session, race_date=date.fromisoformat(page.date_iso),
                 meet_code=page.meet_code, race_number=page.race_number,
             )
+        request.state.response_cache_ttl = race_response_cache_ttl(
+            page.date_iso, page.status, today=today_seoul(),
+        )
         return templates.TemplateResponse(
             request=request,
             name="race_detail.html",
             context={
                 "active_nav": "races",
                 "page": page,
+                "full_detail": mobile,
                 "article_href": article_href,
             },
         )
 
     @app.get("/running-trials/{trial_id}", response_class=HTMLResponse)
     def running_trial_detail(request: Request, trial_id: int) -> HTMLResponse:
+        if trial_id > _MAX_INTERNAL_ID:
+            raise HTTPException(status_code=404, detail="주행심사를 찾을 수 없습니다.")
         with session_factory() as session:
             page = load_running_trial_page(session, trial_id=trial_id)
         if page is None:
-            raise HTTPException(status_code=404, detail="Not found")
+            raise HTTPException(status_code=404, detail="주행심사를 찾을 수 없습니다.")
         return templates.TemplateResponse(
             request=request,
             name="running_trial_detail.html",
@@ -1277,7 +1579,12 @@ def create_app(
                     item["url"] = f"/racecourses/{course}/distances/{item['distance']}"
         return templates.TemplateResponse(
             request=request, name="distance_page.html",
-            context={"active_nav": "distances", "data": data},
+            context={
+                "active_nav": "distances",
+                "data": data,
+                "map_distance": distance if selected_view == "regular"
+                and distance in COURSE_MAP_DISTANCES[meet_code] else None,
+            },
         )
 
     @app.get("/racecourses/{course}/course", response_class=HTMLResponse)
@@ -1291,15 +1598,13 @@ def create_app(
         if meet_code is None:
             raise HTTPException(status_code=404, detail="지원하지 않는 경마장입니다.")
 
+        if distance is not None and distance not in COURSE_MAP_DISTANCES[meet_code]:
+            raise HTTPException(status_code=404, detail="지원하지 않는 경주 거리입니다.")
         default_distances = {1: 1400, 2: 1200, 3: 1600, 4: 1400}
         track = build_racecourse_map(
             meet_code=meet_code,
             distance_m=distance if distance is not None else default_distances[meet_code],
         )
-        options = track.diagram["variants"] if track and track.diagram else []
-        supported_distances = {variant["distance"] for variant in options}
-        if distance is not None and distance not in supported_distances:
-            raise HTTPException(status_code=404, detail="지원하지 않는 경주 거리입니다.")
         if track is None or not track.supported_distance:
             raise HTTPException(status_code=404, detail="지원하지 않는 경주 거리입니다.")
 
@@ -1337,6 +1642,8 @@ def create_app(
     ):
         if start and end and start > end:
             raise HTTPException(status_code=422, detail="시작일은 종료일보다 늦을 수 없습니다.")
+        if race_id is not None and race_id > _MAX_INTERNAL_ID:
+            raise HTTPException(status_code=404, detail="지정한 경주를 찾을 수 없습니다.")
 
         def load():
             with session_factory() as session:
@@ -1401,9 +1708,14 @@ def create_app(
             jockey_id=jockey_id,
             q=q,
         )
+        if race_id is not None and page.selected_race is None:
+            raise HTTPException(status_code=404, detail="지정한 경주를 찾을 수 없습니다.")
         article_href = None
         if page.selected_race is not None:
             selected = page.selected_race
+            request.state.response_cache_ttl = race_response_cache_ttl(
+                selected.date, selected.status, today=today_seoul(),
+            )
             if link_race_article and race_id == selected.id:
                 with session_factory() as session:
                     article_href = load_race_article_href(
@@ -1462,7 +1774,10 @@ def create_app(
                     )},
                     "section_details": {code: {
                         key: value for key, value in cell.items()
-                        if key in {"time", "time_ms", "raw_time_ms", "display", "label", "note", "position"}
+                        if key in {
+                            "time", "time_ms", "raw_time_ms", "display",
+                            "label", "note", "position",
+                        }
                     } for code, cell in row["section_details"].items()
                         if code in {"S1F", "G3F", "G1F"}},
                 } for row in item["history"]]
@@ -1474,7 +1789,10 @@ def create_app(
                     )},
                     "section_details": {code: {
                         key: value for key, value in cell.items()
-                        if key in {"time", "time_ms", "raw_time_ms", "display", "label", "note", "position"}
+                        if key in {
+                            "time", "time_ms", "raw_time_ms", "display",
+                            "label", "note", "position",
+                        }
                     } for code, cell in row["section_details"].items()
                         if code in {"S1F", "G3F", "G1F"}},
                 } for row in item["trials"]]
@@ -1491,6 +1809,7 @@ def create_app(
             runner_payload.append(item)
         fragment = (
             template_name == "analysis.html"
+            and layout == "base.html"
             and request.headers.get("x-analysis-fragment") == "workspace"
         )
         return templates.TemplateResponse(
@@ -1501,6 +1820,12 @@ def create_app(
                 "layout": "_analysis_fragment_base.html" if fragment else layout,
                 "active_nav": "races" if link_race_article else "analysis",
                 "analysis_tab": analysis_tab,
+                "analysis_workspace": template_name == "analysis.html",
+                "analysis_mobile": layout == "mobile/base.html",
+                "race_status_labels": {
+                    race.id: race_status(race.status, race.scheduled_at_ms)[1]
+                    for race in page.races
+                } if template_name == "mobile/analysis.html" else {},
                 "page": page,
                 "article_href": article_href,
                 "forecast": forecast,
@@ -1527,26 +1852,11 @@ def create_app(
         jockey_id: Annotated[int | None, Query(ge=1)] = None,
         q: Annotated[str, Query(max_length=50)] = "",
     ) -> HTMLResponse:
-        if _is_mobile_request(request):
-            return _render_analysis(
-                request,
-                layout="mobile/base.html",
-                template_name="mobile/analysis.html",
-                race_date=race_date,
-                history_limit=history_limit,
-                race_id=race_id,
-                start=start,
-                end=end,
-                meet=meet,
-                distance=distance,
-                grade=grade,
-                horse=horse or [],
-                jockey_id=jockey_id,
-                q=q,
-            )
+        # The six-tab workspace is responsive. /races/{id} keeps the phone
+        # result/entry accordion and its independent loading contract.
         return _render_analysis(
             request,
-            layout="base.html",
+            layout="mobile/base.html" if _is_mobile_request(request) else "base.html",
             template_name="analysis.html",
             race_date=race_date,
             history_limit=history_limit,
@@ -1604,6 +1914,8 @@ def create_app(
             jockey_id=jockey_id,
             q=q,
         )
+        if race_id is not None and page.selected_race is None:
+            raise HTTPException(status_code=404, detail="지정한 경주를 찾을 수 없습니다.")
         output = StringIO()
         writer = csv.DictWriter(
             output,
@@ -1664,7 +1976,7 @@ def create_app(
     def entity_list_response(
         request: Request, kind_slug: str, q: str, page: int, sort: str,
         meet: int | None, grade: str, origin: str, *, horse_list_page: bool = False,
-        period: str = "career",
+        period: str = "career", status: str = "",
     ) -> HTMLResponse:
         if kind_slug not in ENTITY_KINDS:
             raise HTTPException(status_code=404, detail="Not found")
@@ -1673,15 +1985,17 @@ def create_app(
         is_horse = kind_slug == "horses"
         is_search = bool(q.strip())
         directory_only = is_horse and not horse_list_page and not is_search
-        # Name/ID searches include retired horses; unfiltered lists contain active horses only.
-        status = "all" if is_horse and is_search else "active"
-        if is_horse and is_search:
-            grade, origin = "", ""
+        # Browsing starts with active horses. Name searches include former horses by default.
+        if not (is_horse and is_search):
+            status = "active"
+        elif status not in {"active", "retired", "all"}:
+            status = "all"
 
         def load():  # type: ignore[no-untyped-def]
             with session_factory() as session:
                 return load_entity_list(
                     session, kind_slug=kind_slug, query=q, page=page,
+                    search_official_id=not is_horse,
                     page_size=DEFAULT_PAGE_SIZE, sort=sort, status=status,
                     meet=meet, grade=grade, origin=origin,
                     directory_only=directory_only, include_summary=directory_only, period=period,
@@ -1694,11 +2008,13 @@ def create_app(
         if data is None:
             raise HTTPException(status_code=404, detail="Not found")
         return templates.TemplateResponse(
-            request=request, name="entity_list.html",
+            request=request, name="horses/search.html" if is_horse else "entity_list.html",
             context={
                 "active_nav": kind_slug, "page_data": data,
-                "horse_list_page": is_horse and not directory_only,
-                "horse_grade_labels": HORSE_GRADE_LABELS, "horse_origin_labels": ORIGIN_LABELS,
+                "data": data, "summary": data.horse_summary, "region": data.meet_filter,
+                "status": data.status_filter, "grades": HORSE_GRADE_LABELS,
+                "origins": ORIGIN_LABELS, "meets": {1: "서울", 3: "부산", 2: "제주"},
+                "mobile_view": _is_mobile_request(request),
             },
         )
 
@@ -1708,12 +2024,14 @@ def create_app(
         q: Annotated[str, Query(max_length=100)] = "",
         page: Annotated[int, Query(ge=1)] = 1,
         sort: Annotated[str, Query()] = "rating",
-        meet: Annotated[int | None, Query(ge=1, le=3)] = None,
+        meet: Annotated[int | None, Query(ge=0, le=3)] = None,
+        status: Annotated[str, Query(max_length=16)] = "",
         grade: Annotated[str, Query(max_length=20)] = "",
         origin: Annotated[str, Query(max_length=20)] = "",
     ) -> HTMLResponse:
         return entity_list_response(
-            request, "horses", q, page, sort, meet, grade, origin, horse_list_page=True,
+            request, "horses", q, page, sort, meet or None, grade, origin,
+            horse_list_page=True, status=status,
         )
 
     @app.get("/{kind_slug}", response_class=HTMLResponse)
@@ -1740,7 +2058,7 @@ def create_app(
         tab: Annotated[str, Query(max_length=16)] = "profile",
         period: Annotated[str, Query(max_length=10)] = "career",
     ) -> Response:
-        if kind_slug not in ENTITY_KINDS:
+        if kind_slug not in ENTITY_KINDS or "\0" in entity_key:
             raise HTTPException(status_code=404, detail="Not found")
         period = period if kind_slug == "jockeys" and period in {"month", "year"} else "career"
 
@@ -1751,27 +2069,47 @@ def create_app(
                 )
                 official_id = None
                 if data is None and entity_key.isdecimal():
-                    official_id = load_entity_official_id(
-                        session, kind_slug=kind_slug, internal_id=int(entity_key),
-                    )
-                return data, official_id
+                    internal_id = int(entity_key)
+                    if internal_id <= _MAX_INTERNAL_ID:
+                        official_id = load_entity_official_id(
+                            session, kind_slug=kind_slug, internal_id=internal_id,
+                        )
+                workspace = {}
+                if data is not None:
+                    if kind_slug == "horses":
+                        workspace = horse_workspace(session, data)
+                    else:
+                        workspace = {"stats": load_people_stats(session, data)}
+                return data, official_id, workspace
 
-        data, official_id = cached(("entity-detail", kind_slug, entity_key, period), load_detail,
-                                   ttl=60.0)
+        data, official_id, workspace = cached(
+            ("entity-detail", kind_slug, entity_key, period), load_detail,
+            ttl=20.0 if kind_slug == "horses" else 60.0,
+        )
         if data is None and official_id is not None:
             target = request.url.replace(path=f"/{kind_slug}/{quote(official_id, safe='')}")
             return _permanent_redirect(target.path + (f"?{target.query}" if target.query else ""))
         if data is None:
             raise HTTPException(status_code=404, detail="Not found")
-        detail_tabs = ({"profile", "records", "performance", "partners"}
-                       if kind_slug == "jockeys"
-                       else {"profile", "records", "evaluation", "history"})
+        detail_tabs = {
+            "horses": {"profile", "records", "evaluation", "history", "family"},
+            "jockeys": {"profile", "records", "performance", "partners"},
+            "trainers": {"profile", "records", "performance", "managed"},
+            "owners": {"profile", "records", "performance", "horses"},
+        }[kind_slug]
+        horse_story = None
+        if kind_slug == "horses":
+            horse_story = next(
+                (story for story in HORSE_STORIES if story.horse_id == data.official_id), None,
+            )
         return templates.TemplateResponse(
             request=request,
-            name="entity_detail.html",
+            name="horses/profile.html" if kind_slug == "horses" else "entity_detail.html",
             context={
-                "active_nav": kind_slug, "detail": data,
+                "active_nav": kind_slug, "detail": data, **workspace,
+                "mobile_view": _is_mobile_request(request),
                 "horse_tab": tab if tab in detail_tabs else "profile",
+                "horse_story": horse_story,
             },
         )
 

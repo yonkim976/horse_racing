@@ -1,0 +1,20 @@
+{% set jeju = page.meet_code == 2 %}
+{% set route = track.diagram.selected if not jeju else none %}
+{% set guide = 'https://race.kra.co.kr/chulmainfo/RacingcourseStructure.do?Act=02&Sub=10&meet=2' if jeju else track.diagram.guide_url %}
+<nav class="course-distance-picker" aria-label="표시할 경주 거리 선택" data-count="{{ track.diagram.variants|length }}">
+  {% for v in track.diagram.variants %}
+    <a href="{{ course_map_url }}?distance={{ v.distance }}" aria-current="{{ 'page' if v.distance == page.distance_m else 'false' }}">{{ '{:,}'.format(v.distance) }}<small>m</small></a>
+  {% endfor %}
+</nav>
+<header class="course-heading">
+  <h2>{{ track.course_name|replace('부경', '부산') }} 경주로 <span>{{ page.distance }}</span></h2>
+  <div class="route-summary" aria-live="polite">
+    <strong>{{ track.diagram.start_label if jeju else route.label }}</strong>
+    <p>{% if jeju %}시계 방향으로 3·4코너를 지나 관람대 앞 결승선으로 향합니다.{% else %}{{ route.description }}{% endif %}</p>
+  </div>
+  {% include '_course_color_key.html' %}
+  <div class="route-links">
+    <a href="/racecourses/{{ course }}/distances?year=0&amp;distance={{ page.distance_m }}">{{ page.distance }} 기록 보기 →</a>
+    <a href="{{ guide }}" target="_blank" rel="noopener noreferrer" aria-label="공식 안내 (새 탭)">공식 안내 ↗</a>
+  </div>
+</header>

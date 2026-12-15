@@ -1,0 +1,67 @@
+<home-carousel role="region" aria-roledescription="슬라이드 쇼" aria-label="마필로그 추천 콘텐츠">
+  <div class="mag-slides">
+    {% for feature in features %}
+    <div class="mag-slide" role="group" aria-roledescription="슬라이드" aria-label="{{ loop.index }} / {{ loop.length }}"{% if not loop.first %} inert{% endif %}>
+      {% if feature == 'documentary' %}
+      {% from "stories/_cover.html" import story_cover %}
+      {{ story_cover(featured_story, 'carousel', loop.first) }}
+      {% elif feature == 'recap' %}
+      <article class="mag-cover mag-recap">
+        <img src="{{ url_for('static', path='/images/home/recap.webp') }}" width="1672" height="941" alt=""{% if loop.first %} fetchpriority="high"{% endif %}>
+        <div class="mag-copy">
+          <div class="mag-tag">그랑프리 복기　/　서울 2,300m</div>
+          <h2>14위에서 선두까지,<br>강풍마의 역전</h2>
+          <p>제44회 그랑프리. 출발 200m에서 14위였던 강풍마가 결승선까지 뒤집은 승부를 다시 봅니다.</p>
+          <div class="mag-actions">
+            <a href="https://youtu.be/gfykA0bELxE" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">▷</span> 복기 영상 보기<span class="mag-sr"> (새 탭에서 열기)</span></a>
+            <a href="/schedule?date=2026-12-06&amp;meet=1">당일 기록 보기</a>
+          </div>
+        </div>
+      </article>
+      {% elif feature == 'note' %}
+      {% set slug, note = featured_data_story %}
+      <article class="mag-cover mag-note-cover">
+        <img src="{{ url_for('static', path='/images/home/hero.webp') }}" width="1672" height="941" alt=""{% if loop.first %} fetchpriority="high"{% else %} fetchpriority="low"{% endif %}>
+        <div class="mag-copy">
+          <div class="mag-tag">마필로그 노트　/　{{ note.topic }}</div>
+          <h2>{{ note.title }}</h2>
+          <p>{{ note.description }}</p>
+          <div class="mag-actions">
+            <a href="{{ url_for('racing_data_story', slug=slug).path }}">노트 읽기 <span aria-hidden="true">→</span></a>
+          </div>
+        </div>
+      </article>
+      {% else %}
+      <article class="mag-cover mag-guide-cover">
+        <img src="{{ url_for('static', path='/images/home/guide-' ~ feature.number ~ '.jpg') }}" width="1280" height="720" alt=""{% if loop.first %} fetchpriority="high"{% endif %}>
+        <div class="mag-copy">
+          <div class="mag-tag">경마 길라잡이 {{ feature.number }}편　/　{{ feature.topic }}</div>
+          <h2>{{ feature.title }}</h2>
+          <p>{{ feature.teaser }}</p>
+          <div class="mag-actions">
+            {% if feature.video_id %}
+            <a href="https://youtu.be/{{ feature.video_id }}" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">▷</span> 영상 보기<span class="mag-sr"> (새 탭에서 열기)</span></a>
+            {% endif %}
+            <a href="/racing-guide/{{ feature.number }}">기록 해설 읽기 <span aria-hidden="true">→</span></a>
+          </div>
+        </div>
+      </article>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  <div class="mag-rotation" hidden>
+    <div class="mag-position" aria-hidden="true">
+      <b>01</b>
+      <span>{% for feature in features %}<i{% if loop.first %} class="current"{% endif %}></i>{% endfor %}</span>
+      {{ "%02d"|format(features|length) }}
+    </div>
+    <button type="button" data-previous aria-label="이전 콘텐츠"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+    <button type="button" data-autoplay aria-label="자동 전환 일시 정지">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l13 8-13 8Z"/></svg>
+    </button>
+    <button type="button" data-next aria-label="다음 콘텐츠"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+  </div>
+  <span class="mag-sr" role="status"></span>
+</home-carousel>

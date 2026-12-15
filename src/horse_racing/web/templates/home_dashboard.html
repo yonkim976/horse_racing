@@ -1,10 +1,17 @@
 {% extends "mobile/base.html" if mobile_view else "base.html" %}
+{% import "_home_lead.html" as lead with context %}
+{% from "stories/_cover.html" import story_cover %}
 {% block body_class %}home-dashboard{% endblock %}
-{% block meta_description %}다가오는 한국 경마 일정과 마필로그의 경주 예측, 최신 분석글을 한곳에서 확인하세요.{% endblock %}
+{% block meta_description %}다가오는 한국 경마 일정과 마필로그의 경주 예측, 분석글과 데이터 해설을 한곳에서 확인하세요.{% endblock %}
 {% block extra_head %}
-<link rel="stylesheet" href="{{ url_for('static', path='/css/home-dashboard.css') }}?v=3">
-<script src="{{ url_for('static', path='/js/home-follow.js') }}?v=2" defer></script>
+<link rel="stylesheet" href="{{ url_for('static', path='/css/horse-stories.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/home-dashboard.css') }}?v=10">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/home-carousel.css') }}?v=1">
+<script src="{{ url_for('static', path='/js/home-carousel.js') }}?v=2" defer></script>
+<script src="{{ url_for('static', path='/js/home-follow.js') }}?v=5" defer></script>
 {% endblock %}
+{% block site_header %}{% include "_home_header.html" %}{% endblock %}
+{% block mobile_navigation %}{% endblock %}
 
 {% macro race_list(races) %}
 <ul class="home-race-list">
@@ -25,51 +32,62 @@
 {% endmacro %}
 
 {% block content %}
-{% set featured = home.races[0] if home.races else none %}
-<div class="home-dashboard-grid" data-home-dashboard{% if home.next_change_ms %} data-next-change="{{ home.next_change_ms }}"{% endif %}>
-  <section class="home-next" aria-labelledby="home-next-heading">
-    <header class="home-section-head">
-      <h1 id="home-next-heading">다가오는 경주</h1>
-      {% if home.race_date %}<time datetime="{{ home.race_date }}">{{ home.date_label }}</time>{% endif %}
-    </header>
-    {% if featured %}
-    <article class="home-feature">
-      <div class="home-feature-status">
-        <span>{{ '예측 공개' if home.prediction_published else '예측 준비 중' }}</span>
-        {% if featured.start_time == '미정' %}
-        <span>출발 시간 미정</span>
-        {% else %}
-        <time datetime="{{ featured.start_time }}">{{ featured.start_time }} 출발</time>
-        {% endif %}
-      </div>
-      <h2>{{ featured.course }} {{ featured.number }}R</h2>
-      <p class="home-feature-meta">{{ featured.distance }}{% if featured.grade %} · {{ featured.grade }}{% endif %}{% if featured.field_size %} · {{ featured.field_size }}두{% endif %}</p>
-      <div class="home-feature-actions">
-        <a class="home-predict-button" href="{{ featured.prediction_href }}">예측 보기 <span aria-hidden="true">→</span></a>
-        {% if home.article_href %}<a href="{{ home.article_href }}">분석글 읽기</a>{% endif %}
-      </div>
-    </article>
-    {% else %}
-    <p class="home-empty">현재 확인할 수 있는 예정 경주가 없습니다.</p>
-    {% endif %}
+{% set featured = home.races[0] if home and home.races else none %}
+<div class="home-dashboard-grid" data-home-dashboard data-day="{{ today }}"{% if next_change_ms %} data-next-change="{{ next_change_ms }}"{% endif %}>
+  <h1 class="mag-sr" id="mag-main" tabindex="-1">출전마 기록으로 경주를 예측하고, 실제 결과를 살펴보세요.</h1>
+  {{ lead.schedule(home, today, entry_update_at) }}
+  {% if show_previews %}
+  <div class="mag-previews" aria-live="polite">
+    {% for item in home.previews %}
+    {{ lead.preview(item, chapters.get((item.meet, item.race.number)), loop.first) }}
+    {% endfor %}
+  </div>
+  {% else %}
+  {{ lead.recap(results) }}
+  {% if entry_update_at %}
+  <section class="home-entry-schedule" aria-label="다가오는 경주">
+    <strong>이번 주 금요일 부산 1경주</strong>
+    <time datetime="{{ entry_update_at.isoformat(timespec='minutes') }}">수요일 오후 {{ entry_update_at.hour % 12 or 12 }}시 업데이트 예정</time>
   </section>
+  {% elif featured %}
+  <section class="home-entry-schedule" aria-label="다가오는 경주">
+    <strong>다음 경주</strong>
+    <time datetime="{{ home.race_date }}">{{ home.date_label }} {{ featured.start_time }}</time>
+    <a href="{{ featured.prediction_href }}">{{ featured.course }} {{ featured.number }}R · {{ featured.distance }} →</a>
+    {% if home.featured_article %}<a href="{{ home.featured_article.href }}">분석글 읽기</a>{% endif %}
+  </section>
+  {% endif %}
+  {% endif %}
 
+  <div class="mag-more">
+  {% if home %}
   <section class="home-stories" aria-labelledby="home-stories-heading">
     <header class="home-section-head">
-      <h2 id="home-stories-heading">최신 분석글</h2>
-      <a href="/articles">전체 보기 <span aria-hidden="true">→</span></a>
+      <h2 id="home-stories-heading">{{ '다가오는 주요 경주' if home.highlight_date and not home.highlight_is_today else '오늘의 주요 경주' }}</h2>
+      <a href="/articles{% if home.highlight_date %}#day-{{ home.highlight_date }}{% endif %}">전체 분석글 <span aria-hidden="true">→</span></a>
     </header>
-    {% if home.articles %}
+    {% if home.highlights %}
     <ul class="home-story-list">
-      {% for article in home.articles %}
+      {% for highlight in home.highlights %}
+      {% set race = highlight.race %}
+      {% set article = highlight.article %}
       <li>
-        <a href="/articles/{{ article.slug }}" class="home-story">
+        <a href="{{ article.href if article else race.prediction_href }}" class="home-story">
           <span class="home-story-meta">
-            <strong>{{ article.venue }} {{ article.round_label }}</strong>
-            {% if article.date %}<time datetime="{{ article.date }}">{{ article.date|replace('-', '.') }}</time>{% endif %}
+            <strong>{{ race.course }} {{ race.number }}R</strong>
+            {% if race.start_time != '미정' %}
+            <span><time datetime="{{ race.start_time }}">{{ race.start_time }}</time> 출발</span>
+            {% else %}
+            <span>출발 미정</span>
+            {% endif %}
+            <span class="home-article-stage" data-stage="{{ article.stage if article else 'pending' }}">{{ article.status if article else '분석글 준비 중' }}</span>
           </span>
-          <h3>{{ article.card_title or article.race }}</h3>
-          {% if article.recommendations %}
+          {% set race_details = race.distance ~ (' · ' ~ race.grade if race.grade else '') %}
+          <h3>{{ highlight.stakes_name or (article.title if article else race_details) }}</h3>
+          {% if highlight.stakes_name and article and article.title and article.title != highlight.stakes_name %}
+          <p>{{ article.title.removeprefix(highlight.stakes_name ~ ', ') }}</p>
+          {% endif %}
+          {% if article and article.recommendations %}
           <div class="home-story-recommendations">
             <span>추천마</span>
             <ul class="home-story-picks" aria-label="추천마">
@@ -78,19 +96,29 @@
               {% endfor %}
             </ul>
           </div>
-          {% elif article.description %}
-          <p>{{ article.description }}</p>
           {% endif %}
-          <span class="home-story-cta">분석글 읽기 <span aria-hidden="true">→</span></span>
+          {% if article and article.additional_recommendations %}
+          <div class="home-story-recommendations">
+            <span>추가마</span>
+            <ul class="home-story-picks" aria-label="추가마">
+              {% for number, name in article.additional_recommendations.items() %}
+              <li><span class="silk-number silk-{{ number }}">{{ number }}</span>{{ name }}</li>
+              {% endfor %}
+            </ul>
+          </div>
+          {% endif %}
+          <span class="home-story-cta">{{ '분석글 읽기' if article else '예측 보기' }} <span aria-hidden="true">→</span></span>
         </a>
       </li>
       {% endfor %}
     </ul>
     {% else %}
-    <p class="home-empty">발행된 분석글이 없습니다.</p>
+    <p class="home-empty">표시할 주요 경주가 없습니다.</p>
     {% endif %}
   </section>
+  {% endif %}
 
+  {% if home %}
   <section class="home-later" aria-labelledby="home-later-heading">
     <header class="home-section-head">
       <h2 id="home-later-heading">
@@ -118,5 +146,50 @@
     <p class="home-empty">날짜별 경주 일정과 지난 결과를 볼 수 있습니다.</p>
     {% endif %}
   </section>
+  {% endif %}
+
+  <section class="home-recent" aria-labelledby="home-recent-heading">
+    <header class="home-section-head"><h2 id="home-recent-heading">지난 주요 경주</h2></header>
+    {% if recent_race %}
+    <article class="home-recent-card">
+      <div class="home-story-meta">
+        <time datetime="{{ recent_race.date }}">{{ recent_race.date.month }}월 {{ recent_race.date.day }}일</time>
+        <span>{{ recent_race.course }} {{ recent_race.number }}R</span>
+        <span>{{ recent_race.distance }}</span>
+      </div>
+      <h3>{{ recent_race.title }}</h3>
+      {% if recent_race.winners %}
+      <ul class="home-recent-winners" aria-label="우승마">
+        {% for winner in recent_race.winners %}
+        <li>
+          <span>{{ '공동 1위' if recent_race.winners|length > 1 else '우승' }}</span>
+          <span class="silk-number silk-{{ winner.number }}">{{ winner.number }}</span>
+          <strong>{{ winner.name }}</strong>
+          {% if winner.time %}<span class="home-recent-time">{{ winner.time }}</span>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      <div class="home-feature-actions">
+        <a class="home-predict-button" href="{{ lead.result_link(recent_race) }}">경주 결과 보기 <span aria-hidden="true">→</span></a>
+        {% if recent_race.article_href %}<a href="{{ recent_race.article_href }}">분석글 읽기</a>{% endif %}
+      </div>
+    </article>
+    {% else %}
+    <p class="home-empty"><a href="/schedule">지난 경주 일정·결과 보기 <span aria-hidden="true">→</span></a></p>
+    {% endif %}
+  </section>
+
+  </div>
+  {% if featured_story %}
+  <section class="mag-horse-story" aria-labelledby="mag-story-title">
+    <div class="mag-between">
+      <h2 id="mag-story-title">마필 이야기</h2>
+      <a class="mag-all" href="/stories">전체 보기 <span aria-hidden="true">›</span></a>
+    </div>
+    {{ story_cover(featured_story, 'home') }}
+  </section>
+  {% endif %}
+  {% include "_home_guides.html" %}
 </div>
 {% endblock %}

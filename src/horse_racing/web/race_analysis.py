@@ -41,6 +41,7 @@ from horse_racing.web.formatting import (
     format_clock,
     format_finish_position,
     format_race_time,
+    is_non_starter,
     now_seoul_ms,
     today_seoul,
 )
@@ -52,7 +53,9 @@ from horse_racing.web.insights import (
     win_probability_sort_key,
 )
 from horse_racing.web.jeju_wagers import load_jeju_wagers
+from horse_racing.web.race_scope import active_race_clause
 from horse_racing.web.race_video import race_video_url, running_trial_video_url
+from horse_racing.web.starts import actual_start_clause
 
 SECTION_CODES = ("S1F", "1C", "2C", "3C", "4C", "G3F", "G1F")
 BUSAN_SECTION_CODES = ("S1F", "G8F", "G6F", "G4F", "G3F", "G2F", "G1F")
@@ -189,6 +192,10 @@ class AnalysisRunner:
     result_label: str = "—"
     result_time: str = "—"
     finish_sort: int = 999
+
+    @property
+    def non_starter(self) -> bool:
+        return self.state in {"출전취소", "출전제외", "경주제외"}
 
 
 @dataclass(slots=True)
@@ -330,7 +337,7 @@ def load_race_analysis_page(
     requested_date = race_date or (date.fromisoformat(selected.date) if selected else today)
     selected_date = requested_date
     selection_note = ""
-    if race_date is None and selected is None and dates and requested_date not in dates:
+    if race_id is None and race_date is None and dates and requested_date not in dates:
         selected_date = min(dates, key=lambda item: (abs((item - today).days), item < today))
         selection_note = (
             f"오늘({today.isoformat()})은 공개된 출전표가 없어 "
@@ -346,7 +353,8 @@ def load_race_analysis_page(
         selected = next((item for item in races if item.id == selected.id), selected)
         if meet is not None and selected.meet_code != meet:
             selected = None
-    if selected is None:
+    # An explicit deep link must never resolve to a different race, including in CSV exports.
+    if race_id is None:
         if meet is not None:
             selected = next((item for item in races if item.meet_code == meet), None)
         else:
@@ -407,6 +415,9 @@ def load_race_analysis_page(
                 RaceEntry.rating,
                 RaceEntry.scratched,
                 RaceResult.finish_position,
+                RaceResult.rank_remark,
+                RaceResult.margin_text,
+                RaceResult.disqualified,
                 RaceResult.finish_time_ms,
             )
             .join(Horse, Horse.id == RaceEntry.horse_id)
@@ -475,7 +486,9 @@ def load_race_analysis_page(
         )
         horse_trials = trials.get(horse_id, [])
         result_label, finish_sort, _ = format_finish_position(
-            entry["finish_position"], scratched=entry["scratched"]
+            entry["finish_position"], scratched=entry["scratched"],
+            disqualified=entry["disqualified"], rank_remark=entry["rank_remark"],
+            margin_text=entry["margin_text"], show_code=True,
         )
         recent_cutoff = cutoff - timedelta(days=365)
         recent_history = [
@@ -500,6 +513,10 @@ def load_race_analysis_page(
             item for item in recent_history if item.distance == selected.distance
         ]
         form_kind, form_tokens = _record_form(history, horse_trials)
+        state = "경주 완료" if selected.status == "completed" else "출전 예정"
+        if is_non_starter(result_label, scratched=entry["scratched"]):
+            ruling = result_label.rsplit(" · ", 1)[-1]
+            state = ruling if ruling in {"출전제외", "경주제외"} else "출전취소"
         runner = AnalysisRunner(
             entry_id=entry["entry_id"],
             horse_id=horse_id,
@@ -510,9 +527,7 @@ def load_race_analysis_page(
             trainer=entry["trainer"] or "—",
             weight=_weight(entry["carried_weight_kg"]),
             rating=f"{entry['rating']:g}" if entry["rating"] is not None else "—",
-            state="출전취소"
-            if entry["scratched"]
-            else ("경주 완료" if selected.status == "completed" else "출전 예정"),
+            state=state,
             starts=len(history),
             top3=sum(item.finish_sort <= 3 for item in valid),
             same_distance_starts=distance_stats.get(horse_id, {}).get("starts", 0),
@@ -612,7 +627,7 @@ def load_race_analysis_page(
     }
     top3_summary = summarize_top3_field(
         [
-            (runner.entry_id, runner.win_prob, runner.state == "출전취소")
+            (runner.entry_id, runner.win_prob, runner.non_starter)
             for runner in page.runners
         ]
     )
@@ -629,7 +644,7 @@ def load_race_analysis_page(
     if any(runner.win_prob is not None for runner in page.runners):
         page.runners.sort(
             key=lambda runner: win_probability_sort_key(
-                scratched=runner.state == "출전취소",
+                scratched=runner.non_starter,
                 number=runner.number,
                 win_prob=runner.win_prob,
                 has_field_predictions=True,
@@ -646,7 +661,10 @@ def load_race_analysis_page(
 
 
 def _race_conditions(*, meet: int | None, distance: int | None, grade: str) -> list:
-    conditions = [select(RaceEntry.id).where(RaceEntry.race_id == Race.id).exists()]
+    conditions = [
+        active_race_clause(),
+        select(RaceEntry.id).where(RaceEntry.race_id == Race.id).exists(),
+    ]
     if meet is not None:
         conditions.append(Racecourse.kra_meet_code == meet)
     if distance is not None:
@@ -723,7 +741,9 @@ def _races_on_date(session: Session, conditions: list, race_date: date) -> list[
 
 
 def _race_by_id(session: Session, race_id: int) -> AnalysisRace | None:
-    row = session.execute(_race_query().where(Race.id == race_id)).one_or_none()
+    row = session.execute(
+        _race_query().where(active_race_clause(), Race.id == race_id)
+    ).one_or_none()
     return _race_view(row) if row is not None else None
 
 
@@ -792,6 +812,7 @@ def _load_histories(session, horse_ids, cutoff, limit, *, start, end):
             RaceResult.finish_time_ms,
             RaceResult.disqualified,
             RaceResult.rank_remark,
+            RaceResult.margin_text,
             RaceEntry.scratched,
             Race.field_size,
             Race.status,
@@ -802,10 +823,12 @@ def _load_histories(session, horse_ids, cutoff, limit, *, start, end):
             )
             .label("rn"),
             func.count().over(partition_by=RaceEntry.horse_id).label("total"),
-            func.lag(Race.race_date_local)
+            func.max(Race.race_date_local)
+            .filter(Race.status == "completed", actual_start_clause(allow_time_only=True))
             .over(
                 partition_by=RaceEntry.horse_id,
                 order_by=(Race.race_date_local, Race.id),
+                rows=(None, -1),
             )
             .label("previous_date"),
         )
@@ -854,9 +877,9 @@ def _load_histories(session, horse_ids, cutoff, limit, *, start, end):
         finish_label, finish_sort, _ = format_finish_position(
             row["finish_position"],
             scratched=row["scratched"],
+            disqualified=row["disqualified"], rank_remark=row["rank_remark"],
+            margin_text=row["margin_text"], show_code=True,
         )
-        if row["disqualified"]:
-            finish_label, finish_sort = "실격", 3000
         finish_ms = row["finish_time_ms"] if normal else None
         codes = BUSAN_SECTION_CODES if row["meet_code"] in {3, 4} else SECTION_CODES
         details = {
@@ -1167,7 +1190,7 @@ def _merge_archive(
             and (start is None or row["date"] >= start.isoformat())
             and (end is None or row["date"] <= end.isoformat())
         ]
-        operational = race_keys.get(horse_id, set())
+        operational = race_keys.get(horse_id, {})
         extra = []
         for row in source_races:
             key = (row["date"], row["meet"], row["event_number"])
@@ -1218,10 +1241,15 @@ def _merge_archive(
             key=lambda row: (row.date, row.race_number),
             reverse=True,
         )
-        all_dates = sorted({key[0] for key in operational} | {row["date"] for row in source_races})
-        previous = {
-            day: all_dates[index - 1] if index else None for index, day in enumerate(all_dates)
-        }
+        # Non-starters remain visible and deduplicated, but never reset the interval.
+        start_dates = {key[0] for key, started in operational.items() if started}
+        start_dates.update(item.date for item in extra if _started(item))
+        previous = {}
+        last_date = None
+        for day in sorted(start_dates | {item.date for item in combined}):
+            previous[day] = last_date
+            if day in start_dates:
+                last_date = day
         for item in combined:
             previous_date = previous.get(item.date)
             item.days_since_previous = (
@@ -1277,6 +1305,9 @@ def _operational_keys(session, horse_ids, cutoff, *, trials, start=None, end=Non
             date_column.label("date"),
             Racecourse.kra_meet_code.label("meet"),
             Race.race_number.label("number"),
+            ((Race.status == "completed") & actual_start_clause(allow_time_only=True)).label(
+                "started"
+            ),
             func.row_number()
             .over(partition_by=horse_column, order_by=date_column.desc())
             .label("rn"),
@@ -1293,9 +1324,10 @@ def _operational_keys(session, horse_ids, cutoff, *, trials, start=None, end=Non
     if end:
         query = query.where(date_column <= end)
     ranked = query.subquery()
-    result = defaultdict(set)
+    result = defaultdict(dict)
     for row in session.execute(select(ranked).where(ranked.c.rn <= 500)).mappings():
-        result[row["horse_id"]].add((row["date"].isoformat(), row["meet"], row["number"]))
+        key = (row["date"].isoformat(), row["meet"], row["number"])
+        result[row["horse_id"]][key] = row.get("started", True)
     return result
 
 
@@ -1620,7 +1652,7 @@ def _pace_band(normalized: float | None) -> str:
 
 
 def _pace_board(runners: list[AnalysisRunner]) -> tuple[list[PaceBoardLane], list[dict[str, Any]]]:
-    active = [runner for runner in runners if runner.state != "출전취소"]
+    active = [runner for runner in runners if not runner.non_starter]
     lanes: list[PaceBoardLane] = []
     for key, title, hint in PACE_LANE_META:
         slots: list[list[PaceBoardChip]] = [[] for _ in range(11)]
@@ -1789,8 +1821,18 @@ def _pace_style(samples):
     )
 
 
+def _started(item: PastStart) -> bool:
+    return item.valid_finish or item.finish.rsplit(" · ", 1)[-1] in {"실격", "주행중지"}
+
+
 def _metrics(history, distance, meet, cutoff, distance_stats):
     normal = [item for item in history if item.valid_finish]
+    days_since_last = None
+    if history:
+        latest = history[0]
+        gap = 0 if _started(latest) else latest.days_since_previous
+        if gap is not None:
+            days_since_last = (cutoff - date.fromisoformat(latest.date)).days + gap
     result = {
         "normal_starts": len(normal),
         "abnormal_starts": len(history) - len(normal),
@@ -1803,8 +1845,8 @@ def _metrics(history, distance, meet, cutoff, distance_stats):
         "same_distance_best": format_race_time(distance_stats.get("best_ms")),
         "same_distance_starts": distance_stats.get("starts", 0),
         "distance_scope": "기간 조건 내 같은 경기장·거리의 전체 정상 완주",
-        "days_since_last": (cutoff - date.fromisoformat(history[0].date)).days if history else None,
-        "last_start_days": (cutoff - date.fromisoformat(history[0].date)).days if history else None,
+        "days_since_last": days_since_last,
+        "last_start_days": days_since_last,
         "recent_finishes": [
             item.finish_position if item.valid_finish else None for item in history[:6]
         ],

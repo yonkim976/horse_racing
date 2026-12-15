@@ -1,6 +1,45 @@
-{% if request.url.hostname in ['mapilog.xyz', 'www.mapilog.xyz'] %}
-<!-- Google Tag Manager (noscript) -->
-<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-T96DZ436"
-height="0" width="0" style="display:none;visibility:hidden" title="Google Tag Manager"></iframe></noscript>
-<!-- End Google Tag Manager (noscript) -->
-{% endif %}
+<aside class="stats-notice" aria-labelledby="stats-notice-title" hidden>
+  <div class="stats-copy">
+    <strong id="stats-notice-title">쿠키 및 개인정보 설정</strong>
+    <p>필수 쿠키만 허용해도 모든 경주 정보를 볼 수 있습니다. 전체 동의 시 방문 통계 수집·이용과 Google LLC로의 국외 이전(미국 등)에 동의합니다. <a href="/privacy#analytics" target="_blank" rel="noreferrer">자세히 보기</a></p>
+  </div>
+  <div class="stats-actions">
+    <button type="button" data-stats-deny>필수만 허용</button>
+    <button type="button" data-stats-open aria-haspopup="dialog" aria-controls="stats-dialog">설정하기</button>
+    <button type="button" data-stats-allow>전체 동의</button>
+  </div>
+</aside>
+<dialog id="stats-dialog" class="stats-dialog" aria-labelledby="stats-title" aria-describedby="stats-summary">
+  <div class="stats-heading">
+    <h2 id="stats-title">쿠키 및 개인정보 설정</h2>
+    <button type="button" data-stats-close aria-label="설정 닫기" autofocus>×</button>
+  </div>
+  <p id="stats-summary">아래 두 선택 항목에 모두 동의할 때만 방문 통계를 수집합니다. 거부해도 모든 경주 정보를 볼 수 있습니다.</p>
+  <div class="stats-required">
+    <strong>필수 쿠키 및 서비스 운영</strong><span>항상 활성화</span>
+    <p>화면 방식과 쿠키 선택을 기억하고, 의견 접수 시 중복 제출을 방지합니다.</p>
+  </div>
+  <div class="stats-option">
+    <label><input type="checkbox" name="analytics-collection" aria-describedby="stats-collection"> 방문 통계 수집·이용 <span>선택</span></label>
+    <div id="stats-collection">
+      <p>경주 정보와 화면을 개선하기 위해 방문 페이지와 시각, 쿠키 식별자, 기기·브라우저 정보, 대략적인 지역, 스크롤·외부 링크 클릭 등 이용 기록을 분석합니다.</p>
+      <p><strong>이벤트 2개월 · 사용자 데이터 14개월</strong><br>새 활동이 있으면 사용자 식별자의 보관 기간이 다시 시작됩니다. 표준 집계 보고서는 이 기간의 적용을 받지 않습니다.</p>
+    </div>
+  </div>
+  <div class="stats-option">
+    <label><input type="checkbox" name="analytics-transfer" aria-describedby="stats-transfer"> 방문 통계의 국외 이전 <span>선택</span></label>
+    <div id="stats-transfer">
+      <p>방문 통계 분석을 위해 동의 후 페이지를 보거나 이용할 때 브라우저에서 <strong>Google LLC</strong>에 위 항목을 HTTPS로 전송합니다. 보관 기간은 위와 같습니다.</p>
+      <p><strong>미국 등 Google과 재위탁 업체의 시설이 있는 국가</strong>에서 처리될 수 있습니다. 접속마다 실제 처리 국가는 다를 수 있습니다. GA4는 IP 주소로 지역을 파악한 뒤 기록 전에 원본 IP 주소를 삭제합니다.</p>
+      <p><a href="https://support.google.com/policies/contact/general_privacy_form?hl=ko" target="_blank" rel="noreferrer">Google 문의 ↗</a> · <a href="/privacy#analytics" target="_blank" rel="noreferrer">국외 이전과 보관 안내 ↗</a></p>
+    </div>
+  </div>
+  <p>선택은 이 브라우저에 180일간 저장됩니다. 페이지 하단 ‘쿠키 및 개인정보 설정’에서 언제든지 바꾸거나 철회할 수 있습니다.</p>
+  <div class="stats-bottom">
+    <p role="alert" class="stats-error" hidden></p>
+    <div class="stats-actions">
+      <button type="button" data-stats-deny>필수만 허용</button>
+      <button type="button" data-stats-save>선택 저장</button>
+    </div>
+  </div>
+</dialog>

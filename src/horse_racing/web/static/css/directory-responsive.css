@@ -1,0 +1,240 @@
+/* Shared by horse, jockey, trainer and owner pages up to 1100px. */
+.horse-workspace .page-shell { padding-top: 6px; }
+.horse-workspace .topline {
+  gap: 6px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.topline > :is(a, button) { flex: none; }
+.topline .person-crumb { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.topline button { padding: 0; gap: 4px; border: 0; }
+.topline b { padding-inline: 4px; font-variant-numeric: tabular-nums; }
+.horse-workspace main :is(a, button, select) { touch-action: manipulation; }
+.horse-workspace main :is(a, button, select, summary, [tabindex]) { scroll-margin-block: 64px 92px; }
+.horse-workspace main :is(.tabs,.directory-heading nav,.ranks) a:focus-visible { outline-offset: -3px; }
+#saved { padding: 16px; }
+#saved form button { min-width: 44px; }
+#saved li a { min-width: 0; overflow-wrap: anywhere; }
+
+/* Retain the racing photograph for search. Leave more of the results in view. */
+.find { padding: 20px 24px 8px; border-radius: 12px; }
+.find form { margin: 10px 0 0; border-radius: 8px; }
+.find h1, .horse-workspace .heading h1 { font-size: clamp(1.85em, 4vw, 2.15em); }
+.find button, .refine :is(select, button), .people-sort :is(select, button) { border-radius: 6px; }
+.people-workspace .find-note { margin: 10px 0 6px; text-wrap: pretty; }
+.find .featured { flex-wrap: wrap; row-gap: 0; }
+.people-workspace #results, #overview { margin-top: 18px; }
+.directory-heading h2 { min-width: 0; overflow-wrap: anywhere; }
+.directory-heading h2 em { white-space: nowrap; }
+.directory-heading nav, .people-workspace .directory-heading .entity-region-tabs {
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.directory-heading nav a { border-radius: 0; }
+.directory-heading nav a[aria-current],
+.people-workspace .directory-heading .entity-region-tabs a[aria-current] {
+  color: var(--green);
+  background: none;
+  box-shadow: inset 0 -3px;
+}
+.people-workspace .people-controls { margin-block: 10px; }
+.people-workspace :is(.jockey-period-tabs,.jockey-detail-periods) a {
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.people-workspace :is(.jockey-period-tabs,.jockey-detail-periods) a[aria-current] {
+  box-shadow: none;
+  background: var(--tint);
+  color: var(--green);
+  font-weight: 750;
+}
+.people-workspace .visits ul { flex-wrap: wrap; }
+.people-workspace .visits li { min-width: 0; }
+.people-workspace .visits li a { overflow-wrap: anywhere; }
+
+/* The same heading, form and statistics strip for every detail page. */
+.dossier {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 24px;
+  padding: 2px 0 16px;
+  background: none;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  color: var(--tone);
+  overflow: visible;
+}
+.horse-workspace .heading { gap: 6px 12px; margin: 2px 0; justify-content: space-between; flex-wrap: nowrap; }
+.heading h1 { min-width: 0; overflow-wrap: anywhere; }
+.horse-workspace .dossier .save {
+  flex: none;
+  gap: 5px;
+  padding-inline: 6px;
+  background: none;
+  color: var(--green);
+  border: 0;
+  font-size: .9em;
+}
+.dossier .save[aria-pressed=true] { --star: currentColor; }
+.horse-workspace .dossier .save:hover { background: var(--tint); }
+.statusline { color: var(--green); font-size: .88em; }
+.horse-title p, .form-chart small, .ranks time, .trial p { color: var(--quiet); }
+.horse-title p { font-size: .94em; }
+.horse-workspace .dossier .profile-story { color: var(--green); margin: 0; }
+.horse-workspace .dossier .profile-story span:first-child { color: var(--quiet); }
+.form-chart p { margin-bottom: 6px; font-size: .9em; }
+.form-chart .ranks a { color: var(--tone); gap: 2px; padding-block: 4px; }
+.ranks a:not(:last-child)::after { left: 100%; top: 8px; height: 38px; width: 1px; background: var(--line); }
+.ranks strong {
+  width: auto;
+  min-height: 28px;
+  min-width: 2.5em;
+  border: none;
+  background: none;
+  color: var(--tone);
+  font-size: 1.06em;
+  border-radius: 6px;
+}
+.ranks strong[data-pos="1"] { color: var(--on); background: var(--green); }
+.ranks strong:is([data-pos="2"], [data-pos="3"]) { color: var(--green); background: var(--tint); }
+.ranks time { font-size: .82em; font-variant-numeric: tabular-nums; }
+.horse-workspace .metrics { padding-block: 16px; row-gap: 14px; }
+.horse-workspace .metrics dd { font-size: 1.1em; font-variant-numeric: tabular-nums; }
+.horse-workspace .metrics dt { font-size: .86em; }
+.horse-workspace .tabs {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--paper);
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  gap: clamp(8px, 2vw, 24px);
+}
+.tabs::-webkit-scrollbar { display: none; }
+.horse-workspace .tabs a {
+  flex: none;
+  min-height: 46px;
+  min-width: 44px;
+  padding-inline: 4px;
+  justify-content: center;
+  font-size: .98em;
+  white-space: nowrap;
+}
+.unit { margin-top: 16px; }
+.unit .between { gap: 4px 10px; }
+
+/* At tablet widths keep data in columns, including the sortable header. */
+@media (min-width: 761px) {
+  .horse-workspace .metrics {
+    grid-template-columns: 1.24fr .81fr .9fr .95fr 1.5fr;
+    font-size: clamp(14px, 1.78vw, 16px);
+  }
+  .horse-workspace .metrics > div { padding-inline: 10px; border-left: 1px solid var(--line); }
+  .horse-workspace .metrics > div:first-child { padding-left: 0; border: none; }
+  .horse-workspace .metrics > div:last-child { grid-column: auto; padding-right: 0; }
+  .refine, .refine:has(.refine-status) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(155px, 1.25fr) auto;
+    margin: 16px 0 12px;
+  }
+  .refine:has(.refine-status) { grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(155px, 1.25fr) auto; }
+  .refine .refine-sort, .refine:not(:has(.refine-status)) .refine-sort { grid-column: auto; margin: 0; }
+  .refine button { padding-inline: 16px; }
+  .people-results { overflow-x: auto; overscroll-behavior-x: contain; }
+  .people-results table { font-size: .92em; }
+  .people-results[data-wide]::before {
+    content: "표를 좌우로 밀어 전체 성적을 확인하세요.";
+    display: block;
+    position: sticky;
+    left: 0;
+    width: fit-content;
+    color: var(--quiet);
+    font-size: .85em;
+    padding-block: 6px;
+  }
+  .people-results:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+  .people-results table th.sortable-col:first-child { padding-inline: 4px 14px; }
+  .people-results .person .save { float: right; }
+  .people-results .person .entity-link strong { word-break: normal; text-wrap: balance; }
+  .people-results table tr > :nth-child(n+3) { padding-inline: 3px 16px; }
+  .people-results table th.sortable-col:not(:nth-child(2))::after { inset-inline-end: 2px; }
+  .people-results table th:nth-child(2) { width: 19%; min-width: calc(3.5em + 62px); }
+  .people-results .owner-list-table th:nth-child(2) { width: 23%; min-width: calc(5.6em + 62px); }
+  .people-results .person .entity-link { max-width: calc(100% - 44px); overflow-wrap: anywhere; }
+  .people-results table td.person { white-space: nowrap; }
+  .people-results .person :is(.entity-link,small) { white-space: normal; }
+  .people-results table .seq { width: 3em; }
+  .people-results .person .save:focus-visible { outline-offset: -3px; }
+}
+@media (min-width: 761px) and (max-width: 940px) {
+  .people-results table tr > :nth-child(n+3) { padding-inline: 2px 13px; }
+  .people-results table th.sortable-col:not(:nth-child(2))::after { inset-inline-end: 0; }
+  .people-results table th:nth-child(2) { width: 16%; }
+  .people-results .owner-list-table th:nth-child(2) { width: 22%; }
+  .people-results table td.person { padding-inline: 2px; }
+  .people-results table .person .entity-link { font-size: 1.04em; }
+  [data-easy="1"] .people-results table { font-size: .88em; }
+  /* Stack identification in one column to keep the five race links at touch size. */
+  .row, .row.labels {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 58px 224px minmax(95px, .66fr) 58px 64px 44px;
+    grid-template-areas: "name rating recent career win place star"
+                         "identity rating recent career win place star";
+    gap: 0 5px;
+    padding: 8px 0;
+  }
+  .row.labels { padding-block: 12px; }
+  .labels > :nth-child(2) { display: none; }
+  .row .identity { font-size: .86em; color: var(--quiet); }
+  .row .identity small { font-size: .96em; }
+  .row .recent { justify-content: center; }
+  .row :is(.rating,.win,.place) > span { display: none; }
+  .row .career { text-wrap: balance; }
+  .horses { border-top: none; margin-top: 0; }
+}
+@media (max-width: 760px) {
+  .find { padding: 18px 14px 5px; }
+  .find img, .find:after { width: 100%; object-position: 68% 28%; }
+  .find form { width: 100%; }
+  .find input { font-size: 16px; }
+  .people-workspace .find-note { font-size: .86em; margin-block: 9px; }
+  .directory-heading nav { width: 100%; }
+  .directory-heading nav a { flex: 1; padding: 0 4px; min-width: 44px; }
+  .people-workspace .people-controls { gap: 6px; }
+  .people-workspace .people-sort { flex-wrap: wrap; }
+  .people-sort select { min-width: 8em; padding-inline: 8px; }
+  .people-workspace .people-results td.person { overflow-wrap: anywhere; }
+  .people-results td[data-label] { font-variant-numeric: tabular-nums; }
+  .people-results table tbody :is(.starts,.first,.second,.third)::before { display: block; }
+  .people-workspace .people-results .trainer-list-table tbody td.managed::before { display: block; }
+  .dossier { display: block; padding-bottom: 10px; }
+  .form-chart, .trial { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .horse-title:has(.profile-story) + .form-chart { margin-top: 0; }
+  .horse-workspace .tabs { justify-content: space-between; gap: 6px; }
+  .horse-workspace .tabs a { font-size: .92em; }
+  .horse-workspace .metrics { font-size: .93em; }
+  .row .career { font-variant-numeric: tabular-nums; }
+  .row .career .mag-sr {
+    position: static;
+    clip-path: none;
+    width: auto;
+    height: auto;
+  }
+  .row .career .mag-sr, .row :is(.win,.place) > span {
+    display: block;
+    color: var(--quiet);
+    font-size: .9em;
+    font-weight: 500;
+  }
+  .row :is(.win,.place,.career) { align-self: start; }
+  .row .win { text-align: center; }
+}
+@media (max-width: 380px) {
+  .horse-workspace .topline { gap: 4px; font-size: .82em; }
+  .topline button { min-width: 44px; }
+  .horse-workspace .tabs a { padding-inline: 2px; }
+  .horse-workspace .metrics { font-size: .87em; }
+  .horse-workspace .dossier .save { font-size: .82em; padding: 0; }
+  .people-workspace .people-results table tbody td[data-label]::before { display: block; }
+}

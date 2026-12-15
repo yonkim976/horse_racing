@@ -1,0 +1,48 @@
+{% macro count_cell(cell, label, col) %}
+<td>
+  {% if cell.href and cell.count %}
+    <a href="{{ cell.href }}" aria-label="{{ meets.get(region, '전체 지역') }} {{ label }} {{ col }} {{ '{:,}'.format(cell.count) }}두 보기">{{ '{:,}'.format(cell.count) }}</a>
+  {% else %}
+    <span>{{ '{:,}'.format(cell.count) }}</span>
+  {% endif %}
+</td>
+{% endmacro %}
+<section id="overview" aria-labelledby="overview-title">
+  <div class="directory-heading">
+    <h2 id="overview-title">{{ meets.get(region,'') }} 현역마 현황 <em>{{ '{:,}'.format(summary.totals[-1].count) }}두</em></h2>
+    <nav aria-label="현역마 소속 선택">
+      {% for code, title in [(none,'전체'), (1,'서울'), (3,'부산'), (2,'제주')] %}
+      <a href="/horses{% if code %}?meet={{ code }}{% endif %}#overview"{% if region == code %} aria-current="page"{% endif %}>{{ title }}</a>
+      {% endfor %}
+    </nav>
+  </div>
+  <p class="directory-help" id="counts-hint">두수를 누르면 해당 마필 목록을 볼 수 있습니다.{% if summary.is_jeju %} 제주는 산지 구분 없이 집계합니다.{% endif %}</p>
+  <table class="grade-grid" aria-label="{{ summary.title }}" aria-describedby="counts-hint">
+    <thead>
+      <tr><th scope="col">등급</th>
+      {% for label in summary.columns %}<th scope="col">{{ '합계' if label == '계' else label }}</th>{% endfor %}</tr>
+    </thead>
+    <tbody>
+    {% for row in summary.rows %}
+      <tr><th scope="row">{{ row.label }}</th>
+      {% for cell in row.cells %}{{ count_cell(cell,row.label,summary.columns[loop.index0]) }}{% endfor %}</tr>
+    {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr><th scope="row">합계</th>
+      {% for cell in summary.totals %}{{ count_cell(cell,'모든 등급',summary.columns[loop.index0]) }}{% endfor %}</tr>
+    </tfoot>
+  </table>
+  {% if not summary.totals[-1].count %}
+  <p class="blank">해당 지역에 표시할 현역마가 없습니다. <a href="/horses/list?status=active">전체 지역 현역마 보기</a></p>
+  {% endif %}
+  <p class="hint">비현역마도 마명으로 검색할 수 있습니다.</p>
+</section>
+<section class="visits" aria-labelledby="visits-title" hidden>
+  <div class="between">
+    <h2 id="visits-title">최근 조회한 마필</h2>
+    <button type="button" data-clear-visits>조회 기록 지우기</button>
+  </div>
+  <ul></ul>
+  <p class="hint">이 브라우저에서 최근에 본 마필을 최대 5두까지 표시합니다.</p>
+</section>

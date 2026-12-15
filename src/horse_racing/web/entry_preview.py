@@ -5,7 +5,7 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from horse_racing.db.models import (
@@ -16,6 +16,7 @@ from horse_racing.db.models import (
     RaceEntry,
     RaceResult,
 )
+from horse_racing.web.starts import actual_start_clause
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,12 +53,7 @@ def load_previous_starts(session: Session, horse_ids: Collection[int], race_date
             RaceEntry.horse_id.in_(horse_ids),
             Race.race_date_local < race_date,
             Race.status != "cancelled",
-            RaceEntry.scratched.is_(False),
-            or_(
-                RaceResult.finish_position.between(1, 89),
-                RaceResult.finish_position.in_((93, 96)),
-                RaceResult.disqualified.is_(True),
-            ),
+            actual_start_clause(),
         )
     ).subquery()
     return {

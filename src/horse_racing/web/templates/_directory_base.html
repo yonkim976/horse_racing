@@ -1,0 +1,32 @@
+{% extends "mobile/base.html" if mobile_view else "base.html" %}
+{% set role = {'horses':'마필', 'jockeys':'기수', 'trainers':'조교사', 'owners':'마주'}[active_nav] %}
+{% set saved_label = '관심마' if active_nav == 'horses' else '관심 ' ~ role %}
+{% block body_class %}horse-workspace{% if active_nav != "horses" %} people-workspace{% endif %}{% endblock %}
+{% block extra_head %}
+  <link rel="stylesheet" href="/static/css/horse-workspace.css?v=3">
+  <script src="/static/js/horse-workspace.js?v=3" defer></script>
+  {% if active_nav != "horses" %}
+    <link rel="stylesheet" href="/static/css/people-workspace.css?v=3">
+  {% elif horse_tab == "history" %}
+    <link rel="stylesheet" href="/static/css/horse-history.css?v=3">
+    <script src="/static/js/horse-history.js?v=1" defer></script>
+  {% elif horse_tab == "evaluation" %}
+    <link rel="stylesheet" href="/static/css/horse-evaluation.css?v=5">
+  {% endif %}
+  <link rel="stylesheet" href="/static/css/directory-responsive.css?v=1" media="(max-width: 1100px)">
+{% endblock %}
+{% macro star() %}<svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="m12 2 3 6.4 7 1-5 5 1.15 7L12 18l-6.15 3.4L7 14.4l-5-5 7-1Z" fill="var(--star,none)" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8"/></svg>{% endmacro %}
+{% macro save(id,name,full=false) %}<button type="button" class="save{% if full %} full{% endif %}" data-id="{{ id }}" data-name="{{ name }}" aria-label="{{ name }} {{ saved_label }} 등록" aria-pressed="false" hidden>{{ star() }}{% if full %}<span>{{ saved_label }} 등록</span>{% endif %}</button>{% endmacro %}
+{% block content %}
+  <div class="topline">
+    {% block crumb %}<a href="/schedule">일정·기록</a> <span aria-hidden="true">›</span> {{ role }} 검색{% endblock %}
+    <button type="button" data-open aria-haspopup="dialog" hidden>{{ star() }} 내 {{ saved_label }} <b>0</b></button>
+  </div>
+  {% block body %}{% endblock %}
+  <dialog id="saved" data-directory="{{ active_nav }}" data-role="{{ role }}" data-saved-label="{{ saved_label }}" aria-labelledby="dialog-heading">
+    <div class="between"><h2 id="dialog-heading">내 {{ saved_label }}</h2><form method="dialog"><button aria-label="닫기">×</button></form></div>
+    <p>이 브라우저에만 저장됩니다.</p>
+    <ul></ul>
+  </dialog>
+  <div class="notice" role="status" aria-live="polite"></div>
+{% endblock %}

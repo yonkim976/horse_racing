@@ -3,7 +3,7 @@
 from collections import defaultdict
 from datetime import timedelta
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from horse_racing.db.models import (
@@ -20,6 +20,7 @@ from horse_racing.services.training_read import (
     training_display_fields,
 )
 from horse_racing.web.formatting import today_seoul
+from horse_racing.web.starts import actual_start_clause
 
 MAX_RECORDS_PER_HORSE = 100
 
@@ -86,12 +87,7 @@ def load_race_care(session: Session, race: Race) -> dict | None:
                     Race.race_date_local < race.race_date_local,
                     Race.race_date_local <= today,
                     Race.status != "cancelled",
-                    RaceEntry.scratched.is_(False),
-                    or_(
-                        RaceResult.finish_position.between(1, 89),
-                        RaceResult.finish_position.in_((93, 96)),
-                        RaceResult.disqualified.is_(True),
-                    ),
+                    actual_start_clause(),
                 )
                 .group_by(RaceEntry.horse_id)
             ).all()

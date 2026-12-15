@@ -1,9 +1,9 @@
 <div class="panel-heading"><h3>말별 통과순위·누적기록</h3></div>
 <p class="section-note">각 말이 해당 지점에 도착한 순위와 출발부터 걸린 시간입니다. 경주 전체의 선두마 통과타임과 구분됩니다.</p>
-<div class="table-scroll">
-  <table class="entry-table section-table">
+<div class="table-scroll" tabindex="0" role="region" aria-label="말별 통과순위와 누적기록 표">
+  <table class="entry-table section-table race-v2-identity-table">
     <thead>
-      <tr><th rowspan="2">착순</th><th rowspan="2">마번 / 마명</th>
+      <tr><th class="race-v2-rank" rowspan="2" scope="col">착순</th><th class="race-v2-horse" rowspan="2" scope="col">마번 / 마명</th>
         {% for column in page.section_columns %}
         <th colspan="2" scope="colgroup" class="section-head section-group-{{ loop.index0 % 2 }}">{{ column.label }}<small>{{ column.location }}</small></th>
         {% endfor %}
@@ -14,7 +14,7 @@
       {% endfor %}</tr>
     </thead>
     <tbody>{% for row in page.section_rows %}
-      <tr><td>{{ row.finish_position }}</td><td><div class="horse-cell">{{ silk(row.horse_number) }}<a class="entity-link" href="/horses/{{ row.horse_id }}">{{ row.horse_name }}</a></div></td>
+      <tr><td class="race-v2-rank">{{ finish_label(row.finish_position) }}</td><td class="race-v2-horse"><div class="horse-cell">{{ silk(row.horse_number) }}<a class="entity-link" href="/horses/{{ row.horse_id }}">{{ row.horse_name }}</a></div></td>
       {% for cell in row.cells %}
         <td class="numeric section-pos section-group-start section-group-{{ loop.index0 % 2 }}" {% if cell.position_inferred %}title="원자료 통과순위 미제공 · 누적시간 기준 보완"{% endif %}>{{ cell.position }}{% if cell.position_inferred %}<sup>*</sup>{% endif %}</td>
         <td class="numeric result-time section-group-{{ loop.index0 % 2 }}">{{ cell.cumulative_time }}</td>
@@ -25,10 +25,10 @@
 {% if page.meet_code == 2 %}<p class="section-note">S1F/1C·S1F/2C·3C/G3F처럼 일치하는 통과 지점은 묶어 표시합니다. 1C·2C를 포함해 실제 통과 순서로 나열하므로, 1,300m에서는 2C가 S1F보다 먼저 나옵니다. G3F 지점의 누적시간은 마지막 600m 주파기록과 다릅니다. *는 누적시간으로 보완한 순위입니다.</p>{% elif page.meet_code == 1 %}<p class="section-note">서울은 3C → G3F → 4C 순서이며 서로 다른 지점입니다. 1,000m S1F/3C · 1,600m S1F/2C · 1,700m S1F/1C는 해당 경주의 시간과 제공 순위가 일치할 때만 묶습니다. *는 누적시간으로 보완한 순위입니다.</p>{% endif %}
 
 <div class="panel-heading"><h3>말별 구간 주파기록</h3></div>
-<div class="table-scroll">
-  <table class="entry-table section-table">
+<div class="table-scroll" tabindex="0" role="region" aria-label="말별 구간 주파기록 표">
+  <table class="entry-table section-table race-v2-identity-table">
     <thead>
-      <tr><th rowspan="2">착순</th><th rowspan="2">마번 / 마명</th>
+      <tr><th class="race-v2-rank" rowspan="2" scope="col">착순</th><th class="race-v2-horse" rowspan="2" scope="col">마번 / 마명</th>
         <th colspan="{{ page.section_columns|length }}" class="section-head" scope="colgroup">연속 구간 · 직전 지점부터</th>
         <th colspan="2" class="section-head section-group-0" scope="colgroup">막판 기록 · 결승까지</th>
       </tr>
@@ -40,7 +40,7 @@
       </tr>
     </thead>
     <tbody>{% for row in page.section_rows %}
-      <tr><td>{{ row.finish_position }}</td><td><div class="horse-cell">{{ silk(row.horse_number) }}<a class="entity-link" href="/horses/{{ row.horse_id }}">{{ row.horse_name }}</a></div></td>
+      <tr><td class="race-v2-rank">{{ finish_label(row.finish_position) }}</td><td class="race-v2-horse"><div class="horse-cell">{{ silk(row.horse_number) }}<a class="entity-link" href="/horses/{{ row.horse_id }}">{{ row.horse_name }}</a></div></td>
         {% for cell in row.cells %}<td class="numeric result-time section-group-start section-group-{{ loop.index0 % 2 }}">{{ cell.segment_time }}</td>{% endfor %}
         <td class="numeric result-time section-group-start section-group-0">{{ row.closing_600 }}</td>
         <td class="numeric result-time section-group-0">{{ row.closing_200 }}</td>

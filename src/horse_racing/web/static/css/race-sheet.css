@@ -1,0 +1,270 @@
+/* Shared race sheet. The venue, race number and actions share one heading. */
+.race-v2 .race-v2-path {
+  margin: 0 0 14px;
+  border-bottom: 1px solid var(--race-line);
+}
+.race-v2-path :is(a, [aria-disabled]) { font-weight: 600; border-radius: 0; }
+.race-v2-path .race-v2-back { color: var(--race-muted); }
+.race-v2-path a:hover { background: none; color: var(--race-accent); }
+.race-v2-neighbors { gap: 0; }
+.race-v2-neighbors > * { gap: 10px; }
+.race-v2-neighbors > :first-child { padding-inline: 8px 18px; }
+.race-v2-neighbors > :last-child {
+  padding-inline: 18px 3px;
+  background-image: linear-gradient(var(--race-line), var(--race-line));
+  background-size: 1px 14px;
+  background-position: left center;
+  background-repeat: no-repeat;
+}
+.race-v2-neighbors > :first-child::before,
+.race-v2-neighbors > :last-child::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+.race-v2-neighbors > :first-child::before { transform: rotate(-135deg); }
+.race-v2-neighbors [aria-disabled] { opacity: .58; }
+
+.race-v2 .race-detail-hero {
+  padding: 10px 0 22px;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  align-items: center;
+}
+.race-detail-hero h1, .race-detail-hero .race-v2-event-name {
+  display: inline;
+  vertical-align: baseline;
+  margin: 0;
+}
+.race-detail-hero h1 { font-size: clamp(2.1rem, 3vw, 2.75rem); }
+.race-detail-hero .race-v2-event-name {
+  margin-left: 10px;
+  font-size: 1.17rem;
+  font-weight: 650;
+  letter-spacing: -.035em;
+  word-break: keep-all;
+}
+.race-detail-hero .race-v2-event-line { margin-bottom: 8px; font-size: .9rem; gap: 12px; }
+.race-detail-hero .race-v2-facts { margin-top: 9px; }
+.race-detail-hero .race-v2-event-line .status {
+  padding: 0 0 0 12px;
+  border: 0;
+  border-left: 1px solid var(--race-line);
+  border-radius: 0;
+  min-height: 0;
+  background: none;
+  line-height: 1;
+  font-size: .88rem;
+  color: var(--race-accent);
+}
+.race-detail-hero .race-v2-event-line .status.cancelled { color: var(--red); }
+.race-detail-hero .status::before { display: none; }
+.race-detail-hero .race-v2-actions { flex-flow: row wrap; align-items: center; justify-content: end; gap: 20px; }
+.race-detail-hero .race-v2-related { gap: 0; justify-content: flex-start; }
+.race-detail-hero .race-v2-related a {
+  padding-inline: 0;
+  border-radius: 0;
+  color: var(--race-ink);
+  text-decoration: none;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.race-detail-hero .race-v2-related a + a::before {
+  content: "";
+  background: var(--race-line);
+  height: 15px;
+  width: 1px;
+  margin-inline: 18px 11px;
+}
+.race-detail-hero .race-v2-related a:hover {
+  background: none;
+  text-decoration: underline;
+  color: var(--race-accent);
+}
+.race-detail-hero .race-v2-primary {
+  border-radius: 5px;
+  padding-inline: 13px 18px;
+  font-size: .94rem;
+  font-weight: 700;
+  gap: 5px;
+}
+.race-v2 .race-detail-hero .race-v2-primary:focus-visible { outline-offset: 3px; }
+.race-detail-hero .race-v2-primary:hover { filter: brightness(.85); }
+
+/* Same navigation convention as the site header. */
+.race-v2 .race-detail-tabs {
+  margin: 0 0 20px;
+  gap: clamp(16px, 2vw, 32px);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: inset 0 -1px var(--race-line);
+}
+.race-v2 .race-detail-tabs a {
+  min-width: 0;
+  padding: 0 3px;
+  min-height: 50px;
+  font-size: 1rem;
+  border-radius: 0;
+  font-weight: 600;
+}
+.race-v2 .race-detail-tabs a:hover,
+.race-v2 .race-detail-tabs a[aria-current="page"] { background: none; color: var(--race-accent); }
+.race-v2 .race-detail-tabs a[aria-current="page"] { box-shadow: inset 0 -3px currentColor; font-weight: 750; }
+.race-v2 .race-detail-workspace .panel { border-radius: 8px; }
+
+/* Group checkpoint selection and stepping on a single line. */
+.passing-controls { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin-bottom: 16px; }
+.passing-controls .passing-checkpoints { gap: 0; margin: 0; }
+.race-v2 .passing-controls .passing-navigation { margin: 0; gap: 14px; }
+.passing-controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+  background: none;
+  color: var(--race-ink);
+  border: none;
+  border-radius: 0;
+  font-size: .89rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.passing-controls .passing-checkpoint {
+  min-width: 54px;
+  padding-inline: 12px;
+  border: 1px solid var(--race-line);
+  margin-left: -1px;
+}
+.passing-checkpoint:first-child { border-radius: 5px 0 0 5px; }
+.passing-checkpoint:last-child { border-radius: 0 5px 5px 0; }
+.passing-controls button:hover:enabled { color: var(--race-accent); background: var(--race-tint); }
+.passing-controls .passing-checkpoint.is-active {
+  z-index: 1;
+  background: var(--race-tint);
+  border-color: var(--race-accent);
+  color: var(--race-accent);
+  font-weight: 800;
+}
+.passing-controls .passing-navigation > span { font-size: .84rem; }
+.race-v2 .race-detail-workspace .chart-legend {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 0 6px;
+  padding-block: 8px;
+}
+.chart-legend .chart-legend-item {
+  text-align: left;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  padding-inline: 8px;
+  font-size: .86rem;
+  font-weight: 600;
+  transform: none;
+  transition: none;
+}
+.chart-legend .chart-legend-item:is(:hover,.is-active) { color: var(--race-accent); background: var(--race-tint); }
+.chart-legend .chart-legend-item.is-active { font-weight: 800; }
+.passing-formation .passing-horse { background: none; border: 0; border-radius: 5px; }
+.passing-formation .passing-horse:hover { background: var(--race-tint); }
+.section-chart .passing-silk, .race-detail-workspace .silk-number { box-shadow: none; }
+
+/* Pool names and combinations line up like the finish table. */
+.race-detail-workspace .dividend-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  background: var(--race-line);
+  padding: 0;
+}
+.race-detail-workspace .dividend-pool {
+  flex: 1 1 148px;
+  border: 0;
+  border-radius: 0;
+  background: var(--race-paper);
+  padding: 14px;
+  transform: none;
+  transition: none;
+}
+.race-detail-workspace .dividend-pool:is(:hover,[aria-expanded="true"]) { background: var(--race-tint); }
+.race-detail-workspace .dividend-pool:focus-visible { outline-offset: -3px; }
+.race-detail-workspace .dividend-pool h3 { font-size: .95rem; color: var(--race-ink); letter-spacing: normal; }
+.race-detail-workspace .dividend-pool td { padding-inline: 0; font-size: .88rem; font-variant-numeric: tabular-nums; }
+.race-detail-workspace .dividend-pool td:first-child { text-align: start; }
+.race-detail-workspace .dividend-open { top: 14px; color: var(--race-muted); }
+.race-detail-workspace .dividend-pool:hover .dividend-open { transform: none; color: var(--race-accent); }
+.race-detail-workspace .dividend-dialog { border-radius: 10px; }
+.dividend-dialog .dividend-table-scroll, .dividend-dialog .dividend-list-row { border-radius: 5px; }
+.race-detail-workspace .dividend-close { border-radius: 5px; border: 0; }
+.race-detail-workspace .dividend-axis button:focus-visible { outline-offset: 5px; }
+.race-detail-workspace .course-heading-links .course-record-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: .875rem;
+  font-weight: 600;
+}
+.race-detail-workspace .course-heading-links .course-record-link:hover { color: var(--race-accent); text-decoration: underline; }
+
+@media (max-width: 1199px) {
+  .race-detail-workspace .dividend-pool { flex-basis: 23%; }
+}
+@media (max-width: 960px) {
+  .race-v2 .race-detail-hero { grid-template-columns: 1fr; gap: 12px; }
+  .race-detail-hero .race-v2-actions { justify-content: flex-start; }
+}
+
+/* Keep the same action order and underlined tabs on phones and tablets. */
+@media (max-width: 960px) {
+  .race-v2 .race-detail-hero { padding-block: 8px 12px; }
+  .race-v2 .race-detail-tabs { gap: 12px; margin-bottom: 14px; }
+  .race-v2 .race-detail-tabs a { min-width: 44px; min-height: 46px; }
+  .race-detail-hero .race-v2-actions { gap: 4px 16px; }
+  .race-detail-hero .race-v2-related a + a::before { margin-inline: 12px 5px; }
+  .race-v2 .passing-controls .passing-navigation { gap: 8px; }
+}
+
+@media (max-width: 700px) {
+  .race-v2 .race-v2-path { margin-bottom: 8px; gap: 0 6px; }
+  .race-v2 .race-v2-neighbors > :first-child { padding-inline: 4px 10px; }
+  .race-v2 .race-v2-neighbors > :last-child { padding-inline: 10px 1px; }
+  .race-v2 .race-v2-neighbors > * { gap: 6px; }
+  .race-v2 .race-detail-hero { gap: 10px; margin: 0; }
+  .race-detail-hero h1 { font-size: 1.8rem; }
+  .race-detail-hero .race-v2-event-name { font-size: 1rem; margin-left: 6px; }
+  .race-detail-hero .race-v2-facts { font-size: .875rem; gap: 4px 0; }
+  .race-detail-hero .race-v2-event-line { gap: 6px 10px; }
+  .race-detail-hero .race-v2-actions { justify-content: space-between; gap: 6px 10px; }
+  .race-detail-hero .race-v2-related a { font-size: .875rem; min-width: 44px; }
+  .race-detail-hero .race-v2-primary { padding-inline: 10px 14px; font-size: .875rem; }
+  .race-v2 .race-detail-tabs { gap: clamp(6px, 2vw, 12px); padding: 0; }
+  .race-v2 .race-detail-tabs a { font-size: .94rem; padding-inline: 4px; }
+  .race-v2 .race-detail-workspace .passing-controls { gap: 4px; margin-bottom: 8px; }
+  .race-v2 .race-detail-workspace .passing-checkpoints {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 2px;
+    margin: 0;
+    gap: 0;
+  }
+  .passing-controls .passing-checkpoint { flex: 1 0 auto; min-width: 44px; padding-inline: 8px; }
+  .race-v2 .passing-controls .passing-navigation { width: 100%; justify-content: space-between; }
+  .race-detail-workspace .dividend-pool { flex-basis: 45%; min-width: min(100%, 8.5rem); padding: 12px; }
+  .race-detail-workspace .dividend-open { top: 12px; right: 10px; }
+  .race-detail-workspace .dividend-pool td { font-size: .875rem; }
+  .race-v2 .race-detail-workspace .panel-heading { gap: 2px 10px; }
+}
+
+@media (max-width: 480px) {
+  .race-detail-hero .race-v2-related svg { display: none; }
+  .race-detail-hero .race-v2-related a + a::before { margin-inline: 9px 2px; }
+  .race-detail-hero .race-v2-actions { justify-content: flex-start; }
+  .race-detail-hero .race-v2-primary { margin-inline-start: auto; }
+}

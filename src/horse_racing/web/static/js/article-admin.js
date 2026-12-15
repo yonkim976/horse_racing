@@ -77,7 +77,7 @@
           key: 'final', item: '최종 추천마', minimum: 5, maximum: 5,
           fields: [number,
             text('role', '도전 구분', { ...required, options: ['우승 도전', '입상 도전'] }),
-            text('center', '중심 구분', { options: ['축', '복승 중심'] }), reason, sources],
+            text('center', '우승 후보 구분', { options: ['우승 1순위', '주요 우승 후보'] }), reason, sources],
         },
         { key: 'extras', item: '추가마·복병', maximum: 2, fields: [number, reason, sources] },
       ],
@@ -125,6 +125,9 @@
     if (spec.options) {
       element('option', node, spec.required ? '선택해 주세요' : '선택 안 함').value = '';
       for (const option of spec.options) element('option', node, option).value = option;
+      if (typeof value === 'string' && value && !spec.options.includes(value)) {
+        element('option', node, value).value = value;
+      }
     } else if (spec.multiline) node.rows = 3;
     else node.type = spec.type || 'text';
     node.value = typeof value === 'string' ? value : '';
@@ -264,7 +267,7 @@
   const picks = repeat(pickSection.body, groups.picks, draft.picks);
   const recommendationSection = section(groups.recommendation.label);
   element('p', recommendationSection.body,
-    '축과 복승 중심마를 포함해 추천 순서대로 5두를 입력해 주세요. 추가마는 1두까지, 복승 중심이 2두면 최대 2두입니다.');
+    '추천 순서대로 5두를 입력해 주세요. 추가마는 1두까지이며, 주요 우승 후보를 2두 표시했다면 최대 2두입니다.');
   const recommendation = fields(
     recommendationSection.body, groups.recommendation.fields.slice(2), draft.recommendation,
   );

@@ -110,8 +110,12 @@
       button.setAttribute("aria-label", `${number}번`);
       button.setAttribute("aria-pressed", number === axis ? "true" : "false");
       button.addEventListener("click", () => {
+        if (number === axis) return;
         axis = number;
-        render(pool);
+        axisBox.querySelectorAll("button").forEach(control => {
+          control.setAttribute("aria-pressed", String(control === button));
+        });
+        body.replaceChildren(renderGrid(pool, pool.kind));
       });
       axisBox.append(button);
     });

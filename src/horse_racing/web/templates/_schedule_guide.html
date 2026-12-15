@@ -1,0 +1,17 @@
+{% if schedule_guide %}
+<aside class="schedule-guide" aria-labelledby="schedule-guide-title">
+  <img src="{{ url_for('static', path='/images/home/guide-' ~ schedule_guide.number ~ '.jpg') }}"
+       width="1280" height="720" alt="" loading="lazy">
+  <div>
+    <a href="/racing-guide/{{ schedule_guide.number }}">경마 길라잡이 · 제{{ schedule_guide.number }}편</a>
+    <h2 id="schedule-guide-title">{{ schedule_guide.title }}</h2>
+    <p>{{ schedule_guide.text }}</p>
+    {% if schedule_guide.video_id %}
+    <a class="schedule-guide-video" href="https://youtu.be/{{ schedule_guide.video_id }}"
+       target="_blank" rel="noopener noreferrer" aria-label="주행심사 영상 보기 (새 탭)">
+      주행심사 영상 보기 <span aria-hidden="true">↗</span>
+    </a>
+    {% endif %}
+  </div>
+</aside>
+{% endif %}

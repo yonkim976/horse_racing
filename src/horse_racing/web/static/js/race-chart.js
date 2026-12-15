@@ -16,9 +16,6 @@
   const steps = data.labels.map((label, index) => ({ index, point: pointAt(index) }))
     .filter(({ point }) => !(point.label.split("/").includes("G3F") && point.mode !== "official"));
   if (!steps.length) return;
-  const summary = document.querySelector("[data-passing-summary]");
-  if (summary) summary.textContent = `${steps.length}개 전개 구간`;
-  const maxPack = Math.max(4, ...steps.flatMap(({point}) => point.groups.map(group => group.horses.length)));
   const UNIT = 28; // One displayed length, shared by every checkpoint and finish.
   const MARKER = 46;
   let formationIndex = null;
@@ -37,7 +34,11 @@
     };
   }
   const displayLabel = point => point.label === "FIN" ? "결승" : point.label;
-  function selectHorse(number) { state.horse = state.horse === number ? null : number; render(); }
+  function selectHorse(number) {
+    state.horse = state.horse === number ? null : number;
+    const {point, index} = steps[state.index];
+    renderSelection(point, index);
+  }
   function horseBadge(number) {
     // Share the entry table's palette, including striped silks 11–14.
     return element("span", `silk-number silk-${number} passing-silk`, String(number));
@@ -87,7 +88,7 @@
     const included = new Set();
     const laneEnds = [];
     let maxDistance = 0;
-    let maxBottom = maxPack * 48 + 40;
+    let maxBottom = 124;
     const unknown = element("div", "passing-unknown");
     point.groups.forEach(group => {
       const distance = group.distanceLengths;
@@ -104,8 +105,6 @@
         const button = element("button", "passing-horse");
         button.type = "button";
         button.dataset.horse = String(number);
-        button.classList.toggle("is-selected", state.horse === number);
-        button.setAttribute("aria-pressed", String(state.horse === number));
         const label = `${number}번 ${item.horseName} · ${positionLabel(item, index)}${known ? ` · ${gapLabel(distance)}` : ""}`;
         button.setAttribute("aria-label", label);
         button.title = label;
@@ -191,9 +190,12 @@
     if (estimate) estimate.textContent = point.mode === "finish"
       ? "가로축: 우승마로부터 누적 마신 · 코 0.05, 머리 0.15, 목 0.3마신은 그림을 위한 대표값이며, 대차는 최소 10마신으로 놓습니다. 세로 위치는 겹침을 피하기 위한 배치입니다."
       : "가로축: 선두조로부터 추정 마신 · ,는 1.5, -는 3.5, =는 7.5마신을 대표값으로, ≡는 최소 10마신으로 놓습니다. 같은 조 안의 1마신 미만 차이는 생략합니다.";
-    legend.querySelectorAll("[data-horse]").forEach(button => {
+    renderSelection(point, index);
+  }
+  function renderSelection(point, index) {
+    root.querySelectorAll("button[data-horse]").forEach(button => {
       const selected = Number(button.dataset.horse) === state.horse;
-      button.classList.toggle("is-active", selected);
+      button.classList.toggle(button.classList.contains("passing-horse") ? "is-selected" : "is-active", selected);
       button.setAttribute("aria-pressed", String(selected));
     });
     renderDetail(point, index);

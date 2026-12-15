@@ -94,7 +94,7 @@ def test_stats_use_latest_active_horses_rolling_periods_and_confirmed_ids(traine
         (date(2026, 9, 7), 0, 2, False), (date(2025, 10, 8), 0, 4, False),
         (date(2025, 10, 7), 0, 1, False), (date(2026, 9, 9), 4, 1, False),
         (date(2026, 10, 1), 5, 1, False), (date(2026, 10, 9), 0, 1, False),
-        (date(2026, 10, 2), 0, 1, True), (date(2026, 10, 3), 0, 91, False),
+        (date(2026, 10, 2), 0, 1, True), (date(2026, 10, 3), 0, 93, False),
     ], 1):
         entry = RaceEntry(
             trainer=trainers[trainer_index], horse=horses[0], horse_number=1,

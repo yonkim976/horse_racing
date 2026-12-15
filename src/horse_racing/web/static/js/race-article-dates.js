@@ -3,53 +3,116 @@
   const panel = document.getElementById("article-days");
   if (!tabList || !panel) return;
 
-  const tabs = Array.from(tabList.querySelectorAll("a"));
-  const days = Array.from(panel.children);
-  const defaultHash = `#day-${tabList.dataset.defaultDay}`;
-  const defaultTab = tabs.find(tab => tab.hash === defaultHash);
+  const toolbar = tabList.parentElement;
+  const tabs = [...toolbar.querySelectorAll("a")];
+  const days = [...panel.children];
+  const defaultHash = "#day-" + tabList.dataset.initialDay;
   const calendar = document.getElementById("article-archive-calendar");
   const archiveOpeners = [...document.querySelectorAll("[data-article-archive-open]")];
+  const kinds = document.querySelector(".edition-kinds");
+  const tools = document.querySelector(".edition-tools");
+  const status = tools.querySelector("[role=status]");
+  const venues = tools.querySelector(".edition-venues");
+  const notes = document.getElementById("edition-notes");
+  const empty = document.querySelector(".edition-no-match");
   let selectedHash;
-
-  tabList.setAttribute("role", "tablist");
-  panel.tabIndex = 0;
-  for (const tab of tabs) {
-    tab.setAttribute("role", "tab");
-    tab.setAttribute("aria-controls", panel.id);
-  }
-
-  function select(hash) {
-    const day = days.find(item => `#${item.id}` === hash);
-    if (!day) return;
-    selectedHash = hash;
-    const tab = tabs.find(item => item.hash === hash);
-    for (const item of tabs) {
-      item.setAttribute("aria-selected", String(item === tab));
-      item.tabIndex = item === (tab || defaultTab) ? 0 : -1;
-    }
-    panel.setAttribute("role", tab ? "tabpanel" : "region");
-    panel.setAttribute("aria-labelledby", tab ? tab.id : day.getAttribute("aria-labelledby"));
-    for (const item of days) item.hidden = item !== day;
-  }
-
-  function activate(hash) {
-    select(hash);
-    if (location.hash !== hash) history.pushState(null, "", hash);
-  }
+  let kind;
+  panel.tabIndex = -1;
+  kinds.hidden = false;
+  tools.hidden = false;
 
   function selectFromUrl() {
-    const hash = days.some(day => `#${day.id}` === location.hash) ? location.hash : defaultHash;
-    select(hash);
+    const params = new URLSearchParams(location.search);
+    kind = [...kinds.children].find(item => item.dataset.kind === params.get("kind"))?.dataset.kind || "all";
+    const day = days.find(item => "#" + item.id === location.hash)
+      || days.find(item => "#" + item.id === defaultHash);
+    selectedHash = "#" + day.id;
+    const reviews = kind === "review";
+    const stories = kind === "note";
+    toolbar.hidden = reviews || stories;
+    panel.hidden = stories;
+    notes.hidden = !stories;
+    for (const button of kinds.children) button.setAttribute("aria-pressed", button.dataset.kind === kind);
+    for (const tab of tabs) {
+      if (tab.hash === selectedHash) tab.setAttribute("aria-current", "date");
+      else tab.removeAttribute("aria-current");
+    }
+
+    // Reviews cover multiple race days. Only offer venues with matching articles.
+    const groups = [];
+    const available = new Set();
+    let count = 0;
+    for (const section of days) {
+      section.hidden = stories || (!reviews && section !== day);
+      if (section.hidden) continue;
+      for (const group of section.querySelectorAll(".race-articles-venue")) {
+        let matches = 0;
+        for (const row of group.querySelectorAll("[data-article-kind]")) {
+          row.hidden = kind !== "all" && row.dataset.articleKind !== kind;
+          if (!row.hidden) matches++;
+        }
+        group.hidden = !matches;
+        if (matches) {
+          available.add(group.dataset.racecourse);
+          groups.push({ group, matches });
+        }
+      }
+    }
+    const venue = available.has(params.get("venue")) ? params.get("venue") : "";
+    for (const button of venues.children) {
+      button.hidden = !!button.dataset.venue && !available.has(button.dataset.venue);
+      button.setAttribute("aria-pressed", button.dataset.venue === venue);
+    }
+    venues.hidden = available.size < 2;
+    for (const { group, matches } of groups) {
+      group.hidden = !!venue && group.dataset.racecourse !== venue;
+      if (!group.hidden) count += matches;
+    }
+    if (reviews) {
+      for (const section of days) section.hidden = !section.querySelector(".race-articles-venue:not([hidden])");
+    }
+    empty.hidden = stories || count > 0 || (!reviews && !!day.querySelector(".race-articles-empty-day"));
+    const label = reviews ? "전체 기간 복기" : day.querySelector("h2").textContent;
+    status.textContent = stories ? "기획 분석 · " + notes.querySelectorAll("a").length + "편"
+      : label + " · " + count + "편";
+    panel.classList.toggle("edition-reviews", reviews);
+    panel.classList.toggle("edition-filtered", !empty.hidden);
+    panel.classList.add("edition-ready");
   }
 
-  tabList.addEventListener("click", event => {
-    const tab = event.target.closest("a");
-    if (!tab || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    activate(tab.hash);
-  });
+  function activate(hash, filter = kind, venue = "") {
+    const url = new URL(location.href);
+    url.hash = hash;
+    if (filter === "all") url.searchParams.delete("kind");
+    else url.searchParams.set("kind", filter);
+    if (venue) url.searchParams.set("venue", venue);
+    else url.searchParams.delete("venue");
+    if (url.href !== location.href) history.pushState(null, "", url);
+    selectFromUrl();
+  }
 
-  tabList.addEventListener("keydown", event => {
+  kinds.addEventListener("click", event => {
+    const button = event.target.closest("button");
+    if (button) activate(selectedHash, button.dataset.kind);
+  });
+  venues.addEventListener("click", event => {
+    const button = event.target.closest("button");
+    if (button) activate(selectedHash, kind, button.dataset.venue);
+  });
+  empty.querySelector("button").addEventListener("click", () => {
+    activate(defaultHash, "all");
+    kinds.firstElementChild.focus();
+  });
+  function handleDate(event) {
+    const link = event.target.closest('a[href^="#day-"]');
+    if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    activate(link.hash, panel.contains(link) ? "all" : kind);
+    if (panel.contains(link)) panel.focus();
+  }
+  toolbar.addEventListener("click", handleDate);
+  panel.addEventListener("click", handleDate);
+  toolbar.addEventListener("keydown", event => {
     const current = tabs.indexOf(event.target);
     if (current < 0) return;
     const next = {
@@ -64,7 +127,6 @@
     tabs[next].focus();
     activate(tabs[next].hash);
   });
-
   selectFromUrl();
   window.addEventListener("popstate", selectFromUrl);
   window.addEventListener("hashchange", selectFromUrl);

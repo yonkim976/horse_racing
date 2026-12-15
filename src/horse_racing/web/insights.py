@@ -230,8 +230,15 @@ def latest_win_probabilities(session: Session, race_ids: Sequence[int]) -> dict[
             PredictionRun.id,
         )
         .join(PredictionRun, PredictionRun.id == ModelPrediction.prediction_run_id)
-        .where(ModelPrediction.race_id.in_(list(race_ids)))
-        .order_by(PredictionRun.published_at_ms.desc(), PredictionRun.id.desc())
+        .where(
+            ModelPrediction.race_id.in_(list(race_ids)),
+            PredictionRun.publication_mode.in_(("live", "historical")),
+        )
+        .order_by(
+            (PredictionRun.publication_mode == "live").desc(),
+            PredictionRun.published_at_ms.desc(),
+            PredictionRun.id.desc(),
+        )
     ).all()
     chosen_run: dict[int, int] = {}
     probabilities: dict[int, float] = {}
@@ -538,9 +545,13 @@ def load_forecast_page(
         .join(ModelPrediction, ModelPrediction.prediction_run_id == PredictionRun.id)
         .where(
             ModelPrediction.race_id == selected.id,
-            PredictionRun.publication_mode == "live",
+            PredictionRun.publication_mode.in_(("live", "historical")),
         )
-        .order_by(PredictionRun.published_at_ms.desc())
+        .order_by(
+            (PredictionRun.publication_mode == "live").desc(),
+            PredictionRun.published_at_ms.desc(),
+            PredictionRun.id.desc(),
+        )
         .limit(1)
     ).scalar_one_or_none()
     prediction_by_entry: dict[int, Any] = {}
@@ -642,6 +653,7 @@ def load_forecast_page(
     model = None
     if run_row:
         model = {
+            "publication_mode": run_row.publication_mode,
             "mode": "사전 공개" if run_row.publication_mode == "live" else "과거 재현",
             "model": run_row.model_type,
             "version": run_row.dataset_version,

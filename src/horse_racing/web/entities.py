@@ -56,6 +56,7 @@ from horse_racing.web.horse_directory import (
     origin_bucket,
 )
 from horse_racing.web.horse_evaluation import HorseEvaluation, load_horse_evaluation
+from horse_racing.web.starts import actual_start_clause
 
 DEFAULT_PAGE_SIZE = 50
 MAX_PAGE_SIZE = 100
@@ -202,6 +203,8 @@ class EntityListItem:
     owner_stats: DirectoryPerformanceStats | None = None
     owner_current_count: int | None = None
     owner_regional_counts: tuple[tuple[str, int], ...] = ()
+    birth_date: date | None = None
+    meet_code: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -416,11 +419,18 @@ class EntityDetail:
     jockey_detail: JockeyDetailData | None = None
 
 
+def _owner_catalog_run(session: Session) -> int | None:
+    return session.scalar(select(IngestionRun.id).where(
+        IngestionRun.data_type == "owner_catalog_full", IngestionRun.status == "completed",
+    ).order_by(IngestionRun.started_at_ms.desc(), IngestionRun.id.desc()).limit(1))
+
+
 def load_entity_list(
     session: Session,
     *,
     kind_slug: str,
     query: str = "",
+    search_official_id: bool = True,
     page: int = 1,
     page_size: int = DEFAULT_PAGE_SIZE,
     sort: str = "",
@@ -463,10 +473,7 @@ def load_entity_list(
         and meet in {1, 2, 3} else None
     )
     model = kind.model
-    owner_run_id = (session.scalar(select(IngestionRun.id).where(
-        IngestionRun.data_type == "owner_catalog_full", IngestionRun.status == "completed",
-    ).order_by(IngestionRun.started_at_ms.desc(), IngestionRun.id.desc()).limit(1))
-        if kind.slug == "owners" else None)
+    owner_run_id = _owner_catalog_run(session) if kind.slug == "owners" else None
     grade_filter = grade if kind.slug == "horses" and grade in GRADE_LABELS else ""
     origin_filter = origin if kind.slug == "horses" and origin in ORIGIN_LABELS else ""
     if kind.slug == "horses" and directory_only:
@@ -574,13 +581,14 @@ def load_entity_list(
             if meet_filter is None or affiliation.meet_code == meet_filter
         ]))
     if cleaned_query:
-        pattern = f"%{cleaned_query}%"
-        filters.append(
-            or_(
-                model.name_ko.like(pattern),
-                official_id_column.like(pattern),
-            )
-        )
+        if search_official_id:
+            filters.append(or_(
+                model.name_ko.contains(cleaned_query, autoescape=True),
+                ~official_id_column.startswith("text:")
+                & official_id_column.contains(cleaned_query, autoescape=True),
+            ))
+        else:
+            filters.append(model.name_ko.contains(cleaned_query, autoescape=True))
 
     count_statement: Select[tuple[int]] = select(func.count()).select_from(model)
     if active_trainer_roster is not None:
@@ -719,6 +727,8 @@ def load_entity_list(
             owner_stats=owner_stats.get(entity.id),
             owner_current_count=entry_total if kind.slug == "owners" else None,
             owner_regional_counts=tuple(owner_regional_counts.get(entity.id, [])),
+            birth_date=entity.birth_date if isinstance(entity, Horse) else None,
+            meet_code=entity.meet_code if isinstance(entity, Horse) else None,
             status_label=_horse_status(entity.is_active)[0] if isinstance(entity, Horse) else None,
             status_key=_horse_status(entity.is_active)[1] if isinstance(entity, Horse) else None,
         )
@@ -747,6 +757,25 @@ def load_entity_list(
     )
 
 
+def _entity_entry_filter(kind: EntityKind, entity_id: int, official_id: str):
+    column = _entry_foreign_key(kind)
+    if kind.slug != "trainers":
+        return column == entity_id
+    # Keep profile records and performance aligned when an old reference was verified.
+    aliases = (
+        select(Trainer.id)
+        .join(
+            TrainerIdentityResolution,
+            TrainerIdentityResolution.temporary_trainer_ref == Trainer.kra_trainer_id,
+        )
+        .where(
+            TrainerIdentityResolution.official_tr_no == official_id,
+            TrainerIdentityResolution.resolution_status == "confirmed",
+        )
+    )
+    return or_(column == entity_id, column.in_(aliases))
+
+
 def load_entity_detail(
     session: Session, *, kind_slug: str, official_id: str, partner_period: str = "career",
 ) -> EntityDetail | None:
@@ -762,12 +791,12 @@ def load_entity_detail(
 
     entity_id = entity.id
 
-    fk_column = _entry_foreign_key(kind)
+    entry_filter = _entity_entry_filter(kind, entity_id, official_id)
     entries = list(
         session.scalars(
             select(RaceEntry)
             .join(RaceEntry.race)
-            .where(fk_column == entity_id)
+            .where(entry_filter)
             .options(
                 joinedload(RaceEntry.race).joinedload(Race.racecourse),
                 joinedload(RaceEntry.horse),
@@ -776,13 +805,16 @@ def load_entity_detail(
                 joinedload(RaceEntry.owner),
                 joinedload(RaceEntry.result),
             )
-            .order_by(Race.race_date_local.desc(), Race.race_number.desc())
+            .order_by(
+                Race.race_date_local.desc(), Race.race_number.desc(),
+                Race.id.desc(), RaceEntry.horse_number,
+            )
             .limit(MAX_HISTORY_ROWS)
         ).unique()
     )
 
     entry_count = int(
-        session.scalar(select(func.count()).select_from(RaceEntry).where(fk_column == entity_id))
+        session.scalar(select(func.count()).select_from(RaceEntry).where(entry_filter))
         or 0
     )
     win_count = int(
@@ -790,7 +822,7 @@ def load_entity_detail(
             select(func.count())
             .select_from(RaceResult)
             .join(RaceEntry)
-            .where(fk_column == entity_id, RaceResult.finish_position == 1)
+            .where(entry_filter, RaceResult.finish_position == 1)
         )
         or 0
     )
@@ -800,7 +832,7 @@ def load_entity_detail(
             .select_from(RaceResult)
             .join(RaceEntry)
             .where(
-                fk_column == entity_id,
+                entry_filter,
                 RaceResult.finish_position.is_not(None),
                 RaceResult.finish_position <= 3,
             )
@@ -832,6 +864,36 @@ def load_entity_detail(
     status_label: str | None = None
     status_key: str | None = None
     jockey_detail = None
+    if kind.slug == "trainers":
+        roster = session.scalar(select(TrainerAffiliationSnapshot).where(
+            TrainerAffiliationSnapshot.trainer_id == entity_id,
+            TrainerAffiliationSnapshot.observed_on == select(
+                func.max(TrainerAffiliationSnapshot.observed_on)
+            ).scalar_subquery(),
+        ))
+        if roster:
+            status_label, status_key = "현역", "active"
+            meta_rows.extend([
+                ("소속 마방", f"{_meet_label(roster.meet_code)} {roster.stable_part}조"),
+                ("소속 확인일", roster.observed_on.strftime("%Y.%m.%d")),
+            ])
+        meta_rows.append(("위탁관리 말", f"{len(managed_horses):,}두"))
+    if kind.slug == "owners":
+        catalog = session.scalars(select(OwnerCatalogSnapshot).where(
+            OwnerCatalogSnapshot.ingestion_run_id == _owner_catalog_run(session),
+            OwnerCatalogSnapshot.owner_id == entity_id,
+        ).order_by(OwnerCatalogSnapshot.meet_code)).all()
+        counts = [row.current_owned_horses for row in catalog]
+        total = sum(counts) if counts and None not in counts else None
+        meta_rows.append(("총소유두수", f"{total:,}두" if total is not None else "—"))
+        for row in catalog:
+            count = row.current_owned_horses
+            meta_rows.append((
+                f"{_meet_label(row.meet_code)} 소유", f"{count:,}두" if count is not None else "—",
+            ))
+        if catalog:
+            observed = max(r.observed_at_ms for r in catalog)
+            meta_rows.append(("소유 확인", _format_observed_ms(observed)))
     if kind.slug == "jockeys":
         jockey_detail = _load_jockey_detail(session, entity_id, partner_period)
         if jockey_detail.affiliation_date:
@@ -1354,7 +1416,10 @@ def _history_row(entry: RaceEntry) -> HistoryRow:
     result = entry.result
     finish_position = result.finish_position if result is not None else None
     finish_label, finish_sort, _special = format_finish_position(
-        finish_position, scratched=entry.scratched
+        finish_position, scratched=entry.scratched,
+        rank_remark=result.rank_remark if result else None,
+        margin_text=result.margin_text if result else None,
+        disqualified=result.disqualified if result else False,
     )
     return HistoryRow(
         race_date=race.race_date_local,
@@ -1414,16 +1479,7 @@ def _completed_starts_statement() -> Select[tuple[RaceEntry]]:
         .where(
             Race.status == "completed",
             Race.race_date_local <= today_seoul(),
-            RaceEntry.scratched.is_(False),
-            or_(
-                RaceResult.finish_position > 0,
-                RaceResult.finish_time_ms > 0,
-                RaceResult.disqualified.is_(True),
-            ),
-            or_(
-                RaceResult.finish_position.is_(None),
-                RaceResult.finish_position.not_in([91, 92, 94, 95, 99]),
-            ),
+            actual_start_clause(allow_time_only=True),
         )
     )
 
@@ -1884,6 +1940,7 @@ def _load_horse_list_history(session: Session, horse_ids: list[int]) -> dict[int
         .with_only_columns(
             RaceEntry.horse_id, RaceEntry.rating,
             RaceResult.finish_position, RaceResult.disqualified,
+            RaceResult.rank_remark, RaceResult.margin_text,
             Trainer.name_ko.label("trainer_name"), Owner.name_ko.label("owner_name"),
             Trainer.kra_trainer_id, Owner.kra_owner_id,
             Race.id.label("race_id"), Race.race_date_local, Race.race_number,
@@ -1924,7 +1981,10 @@ def _load_horse_list_history(session: Session, horse_ids: list[int]) -> dict[int
                 counts = official
         recent = []
         for row in rows[:5]:
-            label = "실격" if row.disqualified else format_finish_position(row.finish_position)[0]
+            label = format_finish_position(
+                row.finish_position, disqualified=row.disqualified,
+                rank_remark=row.rank_remark, margin_text=row.margin_text,
+            )[0]
             recent.append(RecentHorseStart(
                 label.removesuffix("위"), row.race_id,
                 f"{row.race_date_local:%Y.%m.%d} · {row.course_name} {row.race_number}R · {label}",

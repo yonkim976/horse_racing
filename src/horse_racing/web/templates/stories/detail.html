@@ -1,0 +1,27 @@
+{% extends "stories/base.html" %}
+{% block title %}{{ story.title }} | 마필 이야기 · 마필로그{% endblock %}
+{% block meta_description %}{{ story.summary }} 마필로그 다큐멘터리와 주요 경주 기록을 함께 살펴보세요.{% endblock %}
+{% block content %}
+<div class="story-breadcrumb">
+  <a class="story-link" href="/stories"><span aria-hidden="true">←</span> 마필 이야기</a>
+  <a class="story-link" href="#chapters">장면별로 보기 <span aria-hidden="true">↓</span></a>
+</div>
+<article>
+  {{ story_cover(story, 'detail', true) }}
+  <div class="story-layout">
+    <div class="story-text">
+      {% include 'stories/_' ~ story.slug ~ '.html' %}
+    </div>
+    <nav class="story-chapters" id="chapters" tabindex="-1" aria-labelledby="chapter-title">
+      <h2 id="chapter-title">장면별로 보기</h2>
+      <p>YouTube에서 새 탭으로 열립니다.</p>
+      {% for seconds, label in story.chapters %}
+      <a href="{{ story.video_url }}?t={{ seconds }}" target="_blank" rel="noopener noreferrer">
+        <span>{{ '%02d:%02d'|format(seconds // 60, seconds % 60) }}</span>
+        {{ label }}<span class="mag-sr"> (새 탭)</span>
+      </a>
+      {% endfor %}
+    </nav>
+  </div>
+</article>
+{% endblock %}

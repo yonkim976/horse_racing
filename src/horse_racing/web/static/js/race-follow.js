@@ -60,58 +60,89 @@
   const jumpLinks = () => [...document.querySelectorAll('.mobile-round-jump a[data-round-id]')];
   const roundId = link => link.dataset.roundId;
 
+  const clockFormatter = new Intl.DateTimeFormat("ko-KR", {
+    timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  });
+  const stateFor = (race, time) => {
+    if (race.status === "completed") return ["completed", "종료"];
+    if (race.status === "cancelled") return ["cancelled", "취소"];
+    if (Number.isFinite(race.start) && time >= race.start + data.graceMs) return ["awaiting", "결과 대기"];
+    return ["scheduled", "예정"];
+  };
+
   let lastRender = "";
   function render(current, pinned) {
+    const time = now();
     const signature = JSON.stringify([live(), current?.id, pinned,
-      data.races.map(r => [r.id, r.start, r.status, Number.isFinite(r.start) && now() >= r.start + data.graceMs])]);
+      data.races.map(r => [r.id, r.start, stateFor(r, time)[0]])]);
     if (signature === lastRender) return;
     lastRender = signature;
     controls.hidden = !live();
     resume.hidden = !pinned;
-    status.textContent = pinned ? "선택한 경주 보기" : "출발 1분 후 자동 전환";
-    if (!live() || pinned || !current) return;
-    const clockText = race => Number.isFinite(race.start)
-      ? new Intl.DateTimeFormat("en-GB", { timeZone:"Asia/Seoul", hour:"2-digit", minute:"2-digit" }).format(race.start)
-      : "미정";
+    const message = pinned ? "선택한 일정 보기"
+      : mobile ? "출발 1분 뒤 다음 경주 표시" : "출발 1분 후 자동 전환";
+    if (status.textContent !== message) status.textContent = message;
+    if (!live()) return;
+
+    const rows = new Map(data.races.map(r => [r.id, r]));
+    function updateClocks(container, race) {
+      const label = Number.isFinite(race.start) ? clockFormatter.format(race.start) : "미정";
+      container.querySelectorAll("[data-race-follow-clock]").forEach(node => {
+        if (node.textContent !== label) node.textContent = label;
+      });
+      const unit = container.querySelector(".schedule-mobile-clock small");
+      if (unit) unit.textContent = label === "미정" ? "출발 시각" : "출발";
+    }
+
     if (mobile) {
-      mobileCards().forEach(card => {
+      for (const card of mobileCards()) {
         const id = Number(card.id.replace("round-", ""));
-        const race = data.races.find(r => r.id === id);
-        card.classList.toggle("is-current", id === current.id);
-        if (!race) return;
-        card.querySelectorAll("[data-race-follow-clock]").forEach(n => { n.textContent = clockText(race); });
-        const head = card.querySelector(".mobile-round-title");
-        head?.querySelectorAll(".mobile-live-tag,.mobile-awaiting-tag").forEach(n => n.remove());
-        if (race.status !== "scheduled" || !head) return;
-        const waiting = Number.isFinite(race.start) && now() >= race.start + data.graceMs;
-        if (!waiting && id !== current.id) return;
-        const tag = document.createElement("span");
-        tag.className = waiting ? "mobile-awaiting-tag" : "mobile-live-tag";
-        tag.textContent = waiting ? "결과 대기" : "예정";
-        head.append(tag);
-      });
-      jumpLinks().forEach(link => {
-        const active = roundId(link) === `round-${current.id}`;
-        link.classList.toggle("is-next", active);
-        link.classList.toggle("active", active);
-        if (active) link.setAttribute("aria-current", "true");
-        else link.removeAttribute("aria-current");
-        link.querySelectorAll(".ma-next-label").forEach(n => n.remove());
-        const race = data.races.find(r => `round-${r.id}` === roundId(link));
-        if (race) link.querySelectorAll("[data-race-follow-clock]").forEach(n => { n.textContent = clockText(race); });
-        if (active && race?.status === "scheduled" && now() < race.start + data.graceMs) {
-          const label = document.createElement("span");
-          label.className = "ma-next-label"; label.textContent = "예정 · ";
-          link.querySelector("span")?.prepend(label);
+        const race = rows.get(id);
+        if (!race) continue;
+        if (!pinned) card.classList.toggle("is-current", id === current?.id);
+        updateClocks(card, race);
+        const link = card.querySelector(".mobile-round-head");
+        const badge = link?.querySelector("[data-race-follow-state]");
+        if (!badge) continue;
+        const [state, label] = stateFor(race, time);
+        badge.className = {completed: "mobile-complete-tag", cancelled: "schedule-cancelled",
+          awaiting: "mobile-awaiting-tag", scheduled: "mobile-live-tag"}[state];
+        badge.textContent = state === "cancelled" ? "경주 취소" : label;
+        const href = new URL(link.href);
+        const finished = state === "completed";
+        if (finished) href.searchParams.set("view", "full");
+        else href.searchParams.delete("view");
+        link.href = href;
+        link.setAttribute("aria-label", `${link.dataset.raceLabel} 경주 ${finished ? "결과" : "분석"} 열기`);
+        const action = link.querySelector(".schedule-mobile-detail");
+        if (action?.firstChild) action.firstChild.textContent = finished ? "결과 " : "상세 ";
+      }
+      for (const link of jumpLinks()) {
+        const race = rows.get(Number(roundId(link).replace("round-", "")));
+        if (!race) continue;
+        link.classList.toggle("is-next", race.id === current?.id);
+        updateClocks(link, race);
+        const badge = link.querySelector("[data-race-follow-state]");
+        if (badge) {
+          const [state, label] = stateFor(race, time);
+          badge.className = state === "completed" ? "ma-finished-label" : state === "scheduled" ? "ma-next-label" : "";
+          badge.textContent = `${label} · `;
         }
-      });
+      }
     } else {
       document.querySelectorAll("[data-dashboard-race-id]").forEach(row => {
-        const race = data.races.find(r => r.id === Number(row.dataset.dashboardRaceId));
+        const race = rows.get(Number(row.dataset.dashboardRaceId));
+        if (!race) return;
+        updateClocks(row, race);
         const badge = row.querySelector(".race-status-badge");
-        if (race) row.querySelectorAll("[data-race-follow-clock]").forEach(n => { n.textContent = clockText(race); });
-        if (race?.status === "scheduled" && Number.isFinite(race.start) && badge) {
-          badge.textContent = now() >= race.start + data.graceMs ? "결과 대기" : "예정";
+        if (badge) {
+          const [state, label] = stateFor(race, time);
+          badge.className = `race-status-badge status ${state}`;
+          badge.textContent = label;
+          if (race.status === "scheduled" && race.id === selectedId()) {
+            const detail = document.querySelector("[data-dashboard-detail] .race-hero .status.scheduled");
+            if (detail) detail.textContent = label;
+          }
         }
       });
     }
@@ -121,26 +152,13 @@
     if (!mobile) return new Promise(resolve => {
       document.dispatchEvent(new CustomEvent("race-follow-select", { detail: { id, done: resolve } }));
     });
-    const cards = mobileCards();
-    const ordered = data.races.map(r => cards.find(card => card.id === `round-${r.id}`)).filter(Boolean);
-    const index = ordered.findIndex(card => card.id === `round-${id}`);
-    if (index < 0) return false;
-    const rotated = [...ordered.slice(index), ...ordered.slice(0, index)];
-    const parent = rotated[0].parentElement;
-    if (!rotated.every(card => card.parentElement === parent)) return false;
-    parent.append(...rotated);
-    const links = jumpLinks();
-    const sortedLinks = rotated.map(card => links.find(link => roundId(link) === card.id)).filter(Boolean);
-    if (sortedLinks.length && sortedLinks.every(link => link.parentElement === sortedLinks[0].parentElement)) {
-      sortedLinks[0].parentElement.append(...sortedLinks);
-    }
+    if (!document.getElementById(`round-${id}`)) return false;
     document.dispatchEvent(new CustomEvent("race-follow-mobile-selected", { detail: { id } }));
     return true;
   }
   const follower = createFollower({ now, races: () => data.races,
     initialId: selectedId(), select, render });
   follower.pin(manuallySelected(), selectedId());
-  if (mobile && live() && follower.pinned) select(selectedId());
   const tick = () => { if (!disposed && !document.hidden && live()) return follower.tick(); };
 
   async function refresh() {
@@ -154,23 +172,31 @@
     try {
       const url = new URL("/api/race-follow", location.origin);
       url.searchParams.set("date", data.date);
-      if (contextUrl.searchParams.has("meet")) url.searchParams.set("meet", contextUrl.searchParams.get("meet"));
+      if (data.meet != null) url.searchParams.set("meet", data.meet);
       const response = await fetch(url, { credentials: "same-origin", cache: "no-store",
         signal: requestController.signal });
       if (!response.ok) return;
       const incoming = await response.json();
       if (disposed || version !== contextUrl.href || !valid(incoming) || incoming.date !== data.date) return;
-      data = incoming;
+      data = { ...incoming, meet: data.meet };
       clockAt = performance.now();
       serverAt = data.serverNow + (clockAt - started) / 2;
       render(pickRace(data.races, now()), follower.pinned);
       await tick();
+      if (disposed || version !== contextUrl.href) return;
+      const changed = data.races.filter(race => {
+        const row = document.getElementById("round-" + race.id);
+        return row?.dataset.renderedState && row.dataset.renderedState !== race.status;
+      });
+      if (changed.length) document.dispatchEvent(new CustomEvent("race-results-changed", {
+        detail: { changed, date: data.date, meet: data.meet, mobile },
+      }));
     } catch (_) { /* The local timer continues when the schedule request fails. */ }
     finally { clearTimeout(deadline); refreshing = false; }
   }
   document.addEventListener("race-follow-pin", event => {
     contextUrl = new URL(location.href);
-    follower.pin(true, event.detail?.id || selectedId()); render(null, true);
+    follower.pin(true, event.detail?.id || selectedId()); render(pickRace(data.races, now()), true);
   });
   document.addEventListener("race-follow-context", event => {
     let incoming;
@@ -193,8 +219,16 @@
     const url = new URL(location.href);
     url.searchParams.delete("race_id"); url.searchParams.delete("trial_id"); url.hash = "";
     history.replaceState(null, "", url);
+    if (mobile) document.querySelectorAll("[data-schedule-selected]").forEach(item => {
+      item.removeAttribute("data-schedule-selected");
+      item.querySelector(".mobile-trial-summary")?.removeAttribute("aria-current");
+    });
     contextUrl = url;
-    follower.pin(false, null); tick(); pollAt = 0; refresh();
+    const current = mobile && pickRace(data.races, now());
+    if (current) {
+      document.dispatchEvent(new CustomEvent("race-follow-mobile-selected", { detail: { id: current.id, reveal: true } }));
+    }
+    follower.pin(false, current?.id || null); tick(); pollAt = 0; refresh();
   });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { tick(); refresh(); } });
   window.addEventListener("pageshow", () => { tick(); refresh(); });

@@ -1,0 +1,10 @@
+{% if is_course_explorer %}
+{% set finish_line = "M " ~ track.goal_x ~ " " ~ (track.bottom_y - 13.5) ~ " v 27" %}
+  <path d="{{ finish_line }}"/>
+  <path class="finish-check" transform="translate(-1.5 0)" d="{{ finish_line }}"/>
+  <path class="finish-check finish-offset" transform="translate(1.5 0)" d="{{ finish_line }}"/>
+{% elif page.meet_code == 2 %}
+  <path d="M {{ track.goal_x }} 83 v 29"/>
+{% else %}
+  <path d="M {{ track.goal_x }} {{ track.bottom_y - 9 }} v 27"/>
+{% endif %}

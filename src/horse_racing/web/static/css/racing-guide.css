@@ -1,0 +1,160 @@
+/* 경마 길라잡이 — the shared masthead owns theme, reading size and mobile navigation. */
+.guidebook .page-shell { padding-block: clamp(16px, 2vw, 28px) 52px; }
+.guidebook main :is(h1,h2,p,ol) { margin: 0; }
+.guidebook main :is(h1,h2) { text-wrap: balance; letter-spacing: -.045em; line-height: 1.27; }
+.guidebook main h2 { font-size: 1.35em; font-weight: 780; }
+.guidebook main a { scroll-margin-block: 12px 90px; }
+.guidebook main a:hover { color: var(--ml-green); }
+.book-cover {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  padding: clamp(26px, 3vw, 44px) clamp(26px, 4vw, 60px);
+  color: white;
+  background: #092c20;
+}
+.book-cover img, .book-cover::before {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 68% 38%;
+  z-index: -2;
+}
+.book-cover::before {
+  content: "";
+  z-index: -1;
+  background: linear-gradient(90deg,#041d16e6, #06251c99 36%, transparent 78%);
+}
+.book-cover h1 { font-weight: 820; font-size: clamp(1.95em,4vw,3.2em); }
+.guidebook .book-cover p { margin-block: 10px 20px; font-size: 1.08em; }
+.book-cover a, .book-video {
+  display: inline-flex;
+  align-items: center;
+  min-height: 46px;
+  gap: 10px;
+  background: #fff;
+  padding: 10px 18px;
+  color: #134f3b;
+  border-radius: 10px;
+  font-weight: 740;
+  font-size: .95em;
+}
+.guidebook .book-cover a:hover { color: #073c2b; background: #ddf5e9; }
+.guidebook .book-cover a:focus-visible { outline-color: #fff; }
+.book-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(270px, 29%);
+  gap: clamp(36px, 6vw, 90px);
+  margin-top: clamp(24px, 3vw, 42px);
+  align-items: start;
+}
+.book-grid > * { min-width: 0; }
+.book-chapters section + section { margin-top: 34px; }
+.guidebook .book-chapters ol { list-style: none; padding: 0; margin-top: 12px; border-top: 2px solid var(--ml-ink); }
+.book-chapters li a {
+  display: grid;
+  grid-template-columns: 2em 1fr auto;
+  gap: 14px;
+  padding-block: 20px;
+  border-bottom: 1px solid var(--ml-line);
+}
+.book-chapters li a > span:last-child { align-self: center; font-size: 1.55em; color: var(--ml-green); }
+.book-number { font-size: 1.13em; font-weight: 760; color: var(--ml-green); }
+.book-chapters strong { display: block; font-size: 1.17em; letter-spacing: -.035em; line-height: 1.43; }
+.book-chapters small { display: block; margin-top: 5px; font-size: .95em; line-height: 1.65; color: var(--ml-muted); }
+.book-side { display: grid; gap: 28px; }
+.guidebook .book-side h2 { font-size: 1.17em; }
+.book-side h2 a { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+.book-watch h2, .book-contents h2 { padding-bottom: 8px; border-bottom: 1px solid var(--ml-ink); }
+.book-watch > a, .book-contents > a {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 54px;
+  border-bottom: 1px solid var(--ml-line);
+  font-size: .96em;
+}
+.book-watch > a span:first-child, .book-contents > a span { font-size: .92em; font-weight: 650; color: var(--ml-green); }
+.book-watch > a span[aria-hidden] { margin-left: auto; }
+.book-contents > a[aria-current] { color: var(--ml-green); }
+.book-contents > a[aria-current]::after { content: "✓"; margin-left: auto; font-weight: 800; }
+.book-note { background: var(--surface-3); border-radius: 14px; padding: 14px 24px 22px; }
+.book-note h2 { color: var(--ml-green); }
+.book-note > a { display: grid; margin-top: 12px; }
+.book-note strong { font-size: 1.2em; line-height: 1.42; text-wrap: pretty; }
+.book-note b { margin-top: 24px; font-size: 2em; color: var(--ml-green); line-height: 1.2; }
+.book-note small { color: var(--ml-muted); font-size: .92em; }
+.book-note > a > span { margin-top: 24px; font-weight: 720; color: var(--ml-green); }
+.book-note a:hover strong, .book-note h2 a:hover, .book-back:hover, .book-lesson footer a:hover { text-decoration: underline; text-underline-offset: 4px; }
+
+.book-back, .book-lesson footer a {
+  display: inline-flex;
+  gap: 9px;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 700;
+  color: var(--ml-green);
+}
+.book-back + .book-grid { margin-top: 20px; }
+.book-lesson { max-width: 48em; }
+.book-lesson header { padding-bottom: 28px; border-bottom: 1px solid var(--ml-line); }
+.book-lesson header > span { font-size: .95em; font-weight: 730; color: var(--ml-green); }
+.guidebook .book-lesson h1 { margin-top: 10px; font-size: clamp(1.8em, 3.4vw, 2.9em); font-weight: 820; }
+.guidebook .book-lesson header p { color: var(--ml-muted); line-height: 1.62; font-size: 1.12em; }
+.book-video { color: var(--ml-paper); background: var(--ml-green); margin-top: 20px; }
+.guidebook .book-video:hover { color: var(--ml-paper); background: var(--ml-ink); }
+.guidebook .book-lesson h2 { margin-top: 36px; font-size: clamp(1.22em, 2vw, 1.55em); }
+.guidebook .book-lesson p { margin-top: 12px; line-height: 1.83; font-size: 1.055em; }
+.book-record { margin: 24px 0; white-space: normal; }
+.book-record caption { color: var(--ml-muted); text-align: left; font-size: .92em; font-weight: 630; padding-bottom: 10px; }
+.book-record :is(th,td) {
+  padding: 11px 12px;
+  height: auto;
+  background: transparent;
+  font-size: 1em;
+  letter-spacing: -.025em;
+  text-align: right;
+  color: var(--ml-ink);
+  border-bottom: 1px solid var(--ml-line);
+}
+.book-record tbody tr:last-child :is(th,td) { border-bottom: 1px solid var(--ml-line); }
+.book-record tr > :first-child { text-align: left; }
+.book-record thead th { background: var(--surface-3); color: var(--ml-green); }
+.book-lesson details { margin-top: 28px; padding: 6px 18px; background: var(--surface-3); border-radius: 12px; }
+.book-lesson summary { color: var(--ml-green); font-weight: 720; padding-block: 12px; }
+.guidebook .book-lesson details p { margin: 0 0 12px; }
+.book-lesson footer { margin: 30px 0; padding-top: 8px; color: var(--ml-muted); font-size: .9em; border-top: 1px solid var(--ml-line); }
+.book-lesson footer a { margin-right: 16px; }
+.book-next { display: grid; grid-template-columns: 1fr auto; gap: 5px 14px; border-block: 1px solid var(--ml-line); padding: 18px 0; }
+.book-next small { font-size: .92em; font-weight: 650; color: var(--ml-green); }
+.book-next strong { font-size: 1.17em; }
+.book-next span { grid-area: 1 / 2 / 3 / 3; align-self: center; font-size: 1.4em; color: var(--ml-green); }
+
+@media (max-width: 920px) {
+  .book-grid { grid-template-columns: minmax(0,1fr); }
+  .book-side { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .book-lesson { max-width: none; }
+}
+@media (max-width: 640px) {
+  .book-cover { padding: 24px 18px; border-radius: 12px; }
+  .book-cover img { object-position: 72% 45%; }
+  .book-cover::before { background: linear-gradient(90deg,#031c14e6,#031c147a 72%,#031c1430); }
+  .guidebook .book-cover p { font-size: .95em; max-width: 17em; }
+  .book-side { grid-template-columns: minmax(0,1fr); }
+  .book-chapters li a { grid-template-columns: 1.6em minmax(0,1fr) auto; gap: 8px; padding-block: 16px; }
+  .book-chapters small { font-size: .9125em; }
+  .book-chapters strong, .book-number { font-size: 1.06em; }
+  .book-chapters section + section { margin-top: 26px; }
+  .book-back + .book-grid { margin-top: 10px; }
+  .guidebook .book-lesson header p, .guidebook .book-lesson p { font-size: 1em; }
+  .book-lesson header { padding-bottom: 22px; }
+  .book-record :is(th,td) { font-size: .91em; padding: 12px 5px; }
+  .book-record :is(th,td):first-child { padding-left: 5px; }
+  .book-lesson details { padding-inline: 14px; }
+}
+@media (max-width: 370px) {
+  .book-record :is(th,td) { padding-inline: 3px; font-size: .84em; }
+}

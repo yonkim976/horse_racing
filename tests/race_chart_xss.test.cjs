@@ -207,6 +207,8 @@ test("race chart renders untrusted names, labels, and timings as text", () => {
   const horse = parts["passing-formation"].querySelector("button");
   assert.ok(horse, "passing view rendered an interactive horse");
   horse.dispatch("click");
+  assert.equal(parts["passing-formation"].querySelector("button"), horse,
+    "selecting a horse preserves the focused button");
   assert.equal(parts["passing-detail"].querySelector("strong").textContent, `1. 말 ${attack}`);
   assert.ok(parts["passing-detail"].textContent.includes(attack));
   assert.equal(parts["passing-checkpoints"].querySelector("button").textContent, `1코너 ${attack}`);

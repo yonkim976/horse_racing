@@ -1,0 +1,175 @@
+{% extends 'horses/base.html' %}
+{% block extra_head %}
+{{ super() }}
+{% if horse_story %}<link rel="stylesheet" href="/static/css/horse-stories.css?v=1">{% endif %}
+{% endblock %}
+{% block title %}{{ d.name_ko }} · 마필 기록 · 마필로그{% endblock %}
+{% block meta_description %}{{ d.name_ko }}의 기본 정보와 경주 전적, 능력 분석, 말 이력, 혈통을 확인하세요.{% endblock %}
+{% block crumb %}<a href="/horses" id="back">‹ 마필 검색</a><span aria-hidden="true">/</span><span class="person-crumb">{{ d.name_ko }}</span>{% endblock %}
+{% macro rate(n,total) %}{{ '%.1f%%'|format(n*100/total) if total else '—' }}{% endmacro %}
+{% macro record(rows,compact=false) %}
+{% if rows %}
+<div class="records{% if compact %} compact{% endif %}">
+{% for r in rows %}
+<a href="/races/{{ r.race_id }}">
+  <b data-rank="{{ r.finish }}">{{ r.finish|string ~ '착' if r.finish else r.result }}</b>
+  <span class="meeting">{{ r.course }} {{ r.number }}R<small>{{ r.date|replace('-','.') }}</small></span>
+  <span>{{ '{:,}'.format(r.distance) }}m<small>{{ r.condition }}</small></span>
+  <span>{{ r.jockey }}<small>{{ (r.weight|string ~ 'kg') if r.weight else '—' }}</small></span>
+  <strong>{{ r.time }}</strong><span aria-hidden="true">›</span>
+</a>
+{% endfor %}
+</div>
+{% else %}<p class="hint">확인된 경주 결과가 없습니다.</p>{% endif %}
+{% endmacro %}
+{% macro groups(title,rows) %}
+<section class="unit">
+<h2>{{ title }}</h2>
+{% if rows %}
+<table aria-label="{{ title }}"><thead><tr><th scope="col">{{ title.split('별')[0] }}</th><th scope="col">출전</th><th scope="col">1착</th><th scope="col">3착 이내</th></tr></thead>
+<tbody>{% for row in rows %}{% set placed = row.wins+row.seconds+row.thirds %}
+<tr><th scope="row">{{ row.label }}</th><td>{{ row.starts }}전</td><td>{{ row.wins }}회</td><td><div class="bar" style="--score:{{ rate(placed,row.starts) }}">{{ rate(placed,row.starts) }}</div></td></tr>
+{% endfor %}</tbody></table>
+{% else %}<p class="hint">집계할 기록이 없습니다.</p>{% endif %}
+</section>
+{% endmacro %}
+{% macro info(title,keys) %}
+<section class="unit"><h2>{{ title }}</h2><dl class="facts">{% for k in keys %}<div><dt>{{ k }}</dt><dd>{{ meta.get(k,'—') }}</dd></div>{% endfor %}</dl></section>
+{% endmacro %}
+{% block body %}
+<section class="dossier">
+  <div class="horse-title">
+    <div class="statusline" data-status="{{ d.status_key }}">{{ '현역' if d.status_key=='active' else '비현역' if d.status_key=='retired' else '상태 미확인' }}</div>
+    <div class="heading"><h1>{{ d.name_ko }}</h1>{{ save(d.official_id,d.name_ko,true) }}</div>
+    <p>{{ [meta['소속'],meta['등급'],meta['산지'],meta['나이'],meta['성별']]|reject('equalto','—')|join(' · ') }}</p>
+    {% if horse_story %}
+    <a class="profile-story" href="{{ horse_story.href }}">
+      <span>마필 이야기</span> {{ horse_story.title }} <span aria-hidden="true">›</span>
+    </a>
+    {% endif %}
+  </div>
+  {% set recent=stats.rows[:5] %}
+  {% if recent %}
+  <div class="form-chart">
+    <p>최근 {{ recent|length }}전 착순 <small>최신순</small></p>
+    <div class="ranks">
+      {% for r in recent %}<a href="/races/{{ r.race_id }}?view=full" aria-label="{{ r.date }} {{ r.course }} {{ r.number }}경주 {{ r.result }}">
+        <strong data-pos="{{ r.finish }}">{{ r.finish if r.finish else r.result }}{% if r.finish %}<span>착</span>{% endif %}</strong>
+        <time datetime="{{ r.date }}">{{ r.date[5:]|replace('-','.') }}</time>
+      </a>{% endfor %}
+    </div>
+  </div>
+  {% elif d.running_trials %}
+  {% set trial=d.running_trials[0] %}
+  <div class="trial"><p>최근 주행심사</p><strong>{{ trial.trial_date }}　{{ trial.meet_label }} {{ trial.distance }}</strong><p>{{ trial.judgement }}　{{ trial.finish_time }}</p></div>
+  {% elif d.training %}
+  <div class="trial"><p>최근 조교</p><strong>{{ d.training[0].training_date }}　{{ d.training[0].duration }}</strong></div>
+  {% endif %}
+</section>
+<dl class="metrics">
+  <div><dt>수집 전적 <small>1·2·3착</small></dt><dd>{{ stats.starts }}전 <span>{{ stats.wins }}/{{ stats.seconds }}/{{ stats.thirds }}</span></dd></div>
+  <div><dt>승률</dt><dd>{{ rate(stats.wins,stats.starts) }}</dd></div>
+  <div><dt>3착 이내</dt><dd>{{ rate(stats.wins+stats.seconds+stats.thirds,stats.starts) }}</dd></div>
+  <div><dt>직전 레이팅</dt><dd>{{ meta.get('마지막 경주 레이팅','—') }}</dd></div>
+  <div><dt>통산 상금</dt><dd>{{ meta.get('통산 상금','—') }}</dd></div>
+</dl>
+{% if stats.upcoming %}{% set r=stats.upcoming %}
+<a class="next" href="/analysis?race_id={{ r.race_id }}">다음 출전　{{ r.date }} {{ r.course }} {{ r.number }}R {{ r.distance }}m　경주 예측 보기 ›</a>
+{% endif %}
+<nav id="directory-tabs" class="tabs" aria-label="말 상세 메뉴">
+{% for k,label in [('profile','종합'),('records','경주 전적'),('evaluation','능력 분석'),('history','말 이력'),('family','혈통')] %}
+<a href="/horses/{{ d.official_id|urlencode }}?tab={{ k }}"{% if horse_tab == k %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+<div class="panes">
+{% if horse_tab == 'profile' %}
+<section id="profile" aria-label="종합">
+  <div class="split">
+    <div>
+      {% if recent %}
+      <section class="unit" aria-label="최근 출전 요약"><div class="between"><h2>최근 경주</h2><a href="?tab=records">전적 전체 보기 ›</a></div>
+      {{ record(recent,true) }}
+      {% if not stats.upcoming and d.status_key=='active' %}<p class="hint">현재 확인된 다음 출전 일정이 없습니다.</p>{% endif %}
+      </section>
+      {% else %}
+      <section class="unit">
+        <div class="between"><h2>출전 준비 기록</h2><a href="?tab=history">말 이력 보기 ›</a></div>
+        <p class="hint">확인된 정규 경주 결과가 없습니다. 주행심사는 전적에 포함하지 않습니다.</p>
+        {% for trial in d.running_trials[:3] %}<div class="log"><time>{{ trial.trial_date }}</time><span>주행심사 · {{ trial.judgement }}<small>{{ trial.meet_label }} {{ trial.distance }}　{{ trial.finish_time }}</small></span></div>{% endfor %}
+        {% for row in d.training[:3] %}<div class="log"><time>{{ row.training_date }}</time><span>조교 · {{ row.duration }}<small>구보 {{ row.canter }}　습보 {{ row.gallop }}</small></span></div>{% endfor %}
+      </section>
+      {% endif %}
+      {% if stats.links or videos.get(d.official_id) %}
+      <section class="unit"><h2>관련 영상과 분석글</h2>
+        {% if videos.get(d.official_id) %}{% set video,title,img=videos[d.official_id] %}
+        <a class="film" href="https://youtu.be/{{ video }}" target="_blank" rel="noopener noreferrer">
+          <img src="/static/images/home/{{ img }}" width="160" height="90" alt="" loading="lazy"><span><small>마필로그 · YouTube ↗</small><strong>{{ title }}</strong><span class="mag-sr">새 탭에서 열기</span></span>
+        </a>{% endif %}
+        {% for article in stats.links %}<a class="story" href="/articles/{{ article.slug }}"><small>{{ article.date }}</small> {{ article.title }} ›</a>{% endfor %}
+      </section>
+      {% endif %}
+    </div>
+    <div>
+      {% if recent %}{{ groups('거리별 성적',stats.distances) }}{% endif %}
+      <div id="horse-profile">
+        {{ info('기본정보',['마번','현역 상태','상태 확인','나이','생년월일','조교사','마주','부마','모마','마지막 경주 레이팅','레이팅 기준 경주','통산 성적','올해 성적']) }}
+      </div>
+    </div>
+  </div>
+</section>
+{% elif horse_tab == 'records' %}
+<section id="start-history" class="unit" aria-label="경주 전적">
+  <h2>경주 전적 {{ stats.starts }}전</h2>
+  <p class="hint">완료된 경주에서 취소·제외를 뺀 기록입니다. 실격·주행중지는 출전에 포함합니다.</p>
+  {% if stats.rows %}
+  <p id="starts-scroll-hint" class="starts-hint hint">표에서 좌우로 이동해 기수·조교사·마주까지 확인할 수 있습니다.</p>
+  <div class="starts-scroll" tabindex="0" role="region" aria-label="경주별 전적 상세" aria-describedby="starts-scroll-hint">
+    <table class="horse-records">
+      <thead><tr>{% for label in ['경주', '착순', '거리', '기록', '착차', '등급', '주로', '출전 번호', '체중', '기수', '조교사', '마주'] %}<th scope="col">{{ label }}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for r in stats.rows %}
+        <tr>
+          <th scope="row"><a href="/races/{{ r.race_id }}">{{ r.course }} {{ r.number }}R<time datetime="{{ r.date }}">{{ r.date|replace('-','.') }}</time></a></th>
+          <td><b data-rank="{{ r.finish }}">{{ r.result }}</b></td>
+          <td>{{ '{:,}'.format(r.distance) }}m</td>
+          <td>{{ r.time }}</td>
+          <td class="numeric margin">{{ r.margin }}</td>
+          <td>{{ r.grade }}</td><td>{{ r.condition }}</td><td>{{ r.number_in_race }}</td>
+          <td>{{ r.weight|string ~ 'kg' if r.weight else '—' }}</td>
+          {% for path, key, name in [('jockeys',r.jockey_id,r.jockey),('trainers',r.trainer_id,r.trainer),('owners',r.owner_id,r.owner)] %}
+          <td>{% if key %}<a href="/{{ path }}/{{ key|urlencode }}">{{ name }}</a>{% else %}{{ name }}{% endif %}</td>
+          {% endfor %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}<p class="hint">확인된 경주 결과가 없습니다.</p>{% endif %}
+</section>
+{% elif horse_tab == 'evaluation' %}
+<section id="evaluation" aria-label="능력 분석">
+  {% if detail.evaluation %}
+    {% include "_horse_evaluation.html" %}
+  {% else %}
+    <section id="horse-evaluation" class="unit">
+      <h2>말별 평가표</h2>
+      <p class="hint">제공되는 평가표가 없습니다. 이 말의 경마장·거리에서 지원되는 평가 자료가 아직 없습니다.</p>
+    </section>
+  {% endif %}
+  <div class="split">
+    <div>{{ groups('기수별 성적',stats.jockeys) }}</div>
+    <div>{{ groups('거리별 성적',stats.distances) }}{{ groups('주로별 성적',stats.conditions) }}</div>
+  </div>
+</section>
+{% elif horse_tab == 'history' %}
+<section id="history" aria-label="말 이력">
+  {% include "horses/_history.html" %}
+</section>
+{% elif horse_tab == 'family' %}
+<section id="family" aria-label="혈통과 등록 정보">
+  <div class="split"><div>{{ info('혈통과 등록 정보',['부마','모마','영문 마명','생년월일','산지','성별','거래가']) }}</div>
+  <div>{{ info('프로필 기준 성적',['통산 성적','올해 성적','통산 상금','프로필 관측','상태 확인']) }}
+  <p class="hint">프로필에 기록된 성적은 수집된 경주 결과와 시점이나 범위가 다를 수 있습니다.</p></div></div>
+</section>
+{% endif %}
+</div>
+{% endblock %}

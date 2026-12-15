@@ -194,14 +194,14 @@ def test_loader_excludes_cards_cancellations_and_future_but_retains_stops(factor
             horse,
             scratched=True,
         )
-        seed(session, start(3, race_number=2, finish_position=91), horse)
+        seed(session, start(3, race_number=2, finish_position=93), horse)
         session.flush()
         result = load_horse_evaluation(session, horse, as_of=AS_OF)
         assert len(result.history) == 10
         assert result.history[0].finish_label == "주행중지"
         assert result.metrics[0].corrected is None
         assert result.metrics[1].evidence == "유효 2 / 최근 3전"
-        assert all(s.source.finish_position != 91 for s in result.history)
+        assert all(s.source.finish_position != 93 for s in result.history)
         horse.meet_code = 2
         assert load_horse_evaluation(session, horse, as_of=AS_OF) is None
 
@@ -246,10 +246,10 @@ def test_horse_detail_tabs_render_separate_sections_and_keep_empty_tabs(factory)
         default = BeautifulSoup(client.get("/horses/1234567").text, "html.parser")
         nav = default.select_one('nav[aria-label="말 상세 메뉴"]')
         links = nav.select("a")
-        assert [a.text for a in links] == ["기본정보", "전적", "말별 평가표", "말이력"]
-        assert nav.select_one('[aria-current="page"]').text == "기본정보"
+        assert [a.text for a in links] == ["종합", "경주 전적", "능력 분석", "말 이력", "혈통"]
+        assert nav.select_one('[aria-current="page"]').text == "종합"
         assert not default.select(".summary-grid, .history-jump")
-        targets = ["horse-profile", "start-history", "horse-evaluation", "horse-history"]
+        targets = ["horse-profile", "start-history", "horse-evaluation", "horse-history", "family"]
         for link, target in zip(links, targets, strict=True):
             response = client.get(link["href"])
             assert response.status_code == 200
@@ -263,5 +263,5 @@ def test_horse_detail_tabs_render_separate_sections_and_keep_empty_tabs(factory)
         assert "말 이력이 없습니다" in empty_history.text
         invalid = BeautifulSoup(client.get("/horses/1234567?tab=unknown").text, "html.parser")
         assert invalid.select_one('[aria-label="말 상세 메뉴"] [aria-current="page"]').text \
-            == "기본정보"
+            == "종합"
         assert client.get("/horses/nonexistent?tab=history").status_code == 404

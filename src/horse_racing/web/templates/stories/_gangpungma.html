@@ -1,0 +1,42 @@
+<h2>어미를 기억하는 사람</h2>
+<p>김동철 조교사는 기수 시절 강풍마의 어미인 원더드리머를 타고 경주에 나섰습니다. 세월이 흘러 그가 훈련을 맡은 말은 원더드리머의 아들 강풍마였습니다. 데뷔 전부터 강풍마와 호흡을 맞춘 조재로 기수도 곁에 있었습니다.</p>
+<p>2023년 6월, 강풍마는 서울 1,200m에서 3착으로 첫 경주를 마쳤습니다. 한 달 뒤 같은 거리에서 첫 승을 거뒀고, 그해 가을에는 1,400m에서도 우승했습니다. 더 긴 거리를 달릴 수 있을까. 강풍마가 그 질문에 답하기까지는 시간이 걸렸습니다.</p>
+<h2>다시 이기기까지 343일</h2>
+<p>2024년 5월 19일, 강풍마는 서울 2,000m에서 가장 먼저 결승선을 통과했습니다. 다음 승리는 이듬해 4월 27일, 같은 거리에서 나왔습니다. 두 우승 사이에는 343일과 일곱 번의 경주가 있었습니다.</p>
+<p>그해 가을 대통령배와 그랑프리에서 강풍마는 두 번 모두 두 번째로 들어왔습니다. 특히 그랑프리에서는 결승선 200m 전까지 2위로 올라섰지만, 앞서 달리던 클린원을 끝내 따라잡지 못했습니다.</p>
+<h2>두 기수, 마지막 직선</h2>
+<p>2026년 7월 KRA컵 클래식에서는 조재로 기수가, 10월 대통령배에서는 장추열 기수가 강풍마와 우승했습니다. 12월 그랑프리에서는 조재로 기수가 다시 고삐를 잡았습니다.</p>
+<p>첫 200m를 지났을 때 강풍마는 14위였습니다. 4코너를 9위로 돌아 나온 뒤, 결승선까지 200m를 남기고 지난해와 같은 2위에 올라섰습니다. 앞에는 머스킷데이가 있었습니다.</p>
+<figure class="story-finish">
+  <figcaption>제44회 그랑프리에서 강풍마의 순위</figcaption>
+  <ol role="list">
+    {% for point, rank in [('첫 200m', 14), ('4코너', 9), ('남은 200m', 2), ('결승선', 1)] %}
+    <li><strong>{{ rank }}위</strong>{{ point }}</li>
+    {% endfor %}
+  </ol>
+</figure>
+<p>두 말의 간격은 0.5초. 마지막 200m를 머스킷데이는 13.5초, 강풍마는 12.6초에 달렸습니다. 지난해 2위로 통과했던 결승선을 이번에는 강풍마가 2마신 반 앞서 넘었습니다.</p>
+<section class="story-results" aria-labelledby="milestones">
+  <h2 id="milestones">강풍마의 주요 경주</h2>
+  {% for day, race, label, place, result in [
+    ('2023-07-22', 12757, '첫 승 · 서울 1,200m', 1, '1:16.0'),
+    ('2024-05-19', 13654, '서울 2,000m', 1, '2:09.3'),
+    ('2025-04-27', 2458, '343일 만의 우승', 1, '2:10.3'),
+    ('2025-11-30', 3932, '그랑프리', 2, '2:26.7'),
+    ('2026-07-26', 1530, 'KRA컵 클래식', 1, '2:05.7'),
+    ('2026-10-11', 55205, '대통령배', 1, '2:06.6'),
+    ('2026-12-06', 55612, '제44회 그랑프리', 1, '2:24.1')
+  ] %}
+  <a href="/races/{{ race }}?view=full">
+    <time datetime="{{ day }}">{{ day|replace('-', '.') }}</time>
+    <strong>{{ label }}</strong><b>{{ place }}착</b><span>{{ result }}</span><span aria-hidden="true">›</span>
+  </a>
+  {% endfor %}
+  <a class="story-link" href="/horses/{{ story.horse_id }}?tab=records">강풍마 전적 전체 보기 <span aria-hidden="true">→</span></a>
+</section>
+<section class="story-related" aria-labelledby="further">
+  <h2 id="further">그랑프리 더 보기</h2>
+  <a href="/articles/2026-12-06-seoul-9r">서울 9경주 분석글 <span aria-hidden="true">→</span></a>
+  <a href="https://youtu.be/gfykA0bELxE" target="_blank" rel="noopener noreferrer">제44회 그랑프리 복기 영상 <span aria-hidden="true">↗</span><span class="mag-sr"> (새 탭)</span></a>
+</section>
+<footer>자료　한국마사회 경주 성적표 · 마필로그 다큐멘터리<br>표지와 영상 일부 장면은 AI로 재현한 이미지입니다.</footer>
