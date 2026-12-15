@@ -298,8 +298,8 @@ uv run horse-racing sync-daily --mode results
 `sync-latest`의 기본 창은 일정 7일, 결과·경주 보강 7일, 체중·훈련·진료·출발훈련 14일,
 주행심사 14일이다. 마지막에는 레이팅·현역 말 프로필·등급변동을 갱신하고 관계자 연결을
 복구한다. 날짜 범위는 `--schedule-days`, `--recent-lookback-days`,
-`--history-lookback-days`, `--trial-lookback-days`로 조정한다. 웹의 `/data-status`에서
-원천별 최신 날짜와 최근 수집 성공·실패를 확인한다.
+`--history-lookback-days`, `--trial-lookback-days`로 조정한다. 수집 작업의 실행 이력과 로그 위치는
+[로컬 운영 페이지 안내](../operations/README.md)에서 확인한다.
 
 현재 운영은 **수동 수집**을 기본으로 한다. launchd 자동 스케줄은 등록하지 않는다
 (Desktop TCC로 exit 126 실패 이력이 있어 2026-08-24에 제거함).
@@ -400,24 +400,16 @@ uv run horse-racing backfill-start-training --start 20260101 --end 20260825 --me
 
 현황은 [SESSION_SUMMARY_2026-08-25](SESSION_SUMMARY_2026-08-25.md)를 본다. 2025·2026 보강 백필은 완료.
 
-## 10. 대시보드
+## 10. 마필로그 홈페이지
 
 ```bash
 uv run --group web horse-racing serve-dashboard
 ```
 
-브라우저에서 `http://127.0.0.1:8000`을 연다. 현재는 인증이나 외부 배포가 없는 로컬 도구다.
-디자인·인터랙션은 [SESSION_SUMMARY_2026-08-26](SESSION_SUMMARY_2026-08-26.md)을 본다.
-
-| 경로 | 내용 |
-|---|---|
-| `/` | 경주 일정·결과 목록 |
-| `/races/{id}` | 결과, 구간기록, 기수변경·출전취소·장구·심판리포트 |
-| `/horses/{id}` | 프로필 + 레이팅·체중·훈련·진료·등급·장구·출발·기수변경·출전취소 |
-| `/horses`, `/jockeys`, `/trainers`, `/owners` | 목록·검색 |
-
-헤더 우측 버튼으로 다크/라이트 테마를 전환한다. 선택은 브라우저 `localStorage`
-(`hr-theme`)에 남는다. CSS/JS는 `?v=3` 쿼리로 캐시를 무효화한다.
+로컬에서는 [홈](http://127.0.0.1:8000/)과 [일정·기록](http://127.0.0.1:8000/schedule)을 열어
+설정한 DB의 경주와 주행심사 데이터를 조회한다. 일정에서 날짜·경마장을 고르면 해당 경주의
+출전표나 결과, 주행심사 판정과 기록을 열 수 있다. 운영 홈페이지의 주소와 화면별 검증 항목은
+[마필로그 홈페이지 현황](MAPILOG_SITE_AUDIT.md)을 본다.
 
 ## 11. 검증
 

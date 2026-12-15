@@ -80,6 +80,4 @@
 - 미리보기는 비케이비바체의 **2026-09-20까지** 동결 자료로 만든 별도 임시 SQLite DB다.
   최신 운영 DB 화면으로 해석하지 않는다. 실제 사이트 배포는 수행하지 않았다.
 
-![PC 평가표](assets/horse_evaluation_20261008/desktop.png)
-
-![모바일 평가표](assets/horse_evaluation_20261008/mobile.png)
+현행 마필 상세의 주소와 화면별 검증 항목은 [마필로그 홈페이지 현황](MAPILOG_SITE_AUDIT.md)을 참고한다.

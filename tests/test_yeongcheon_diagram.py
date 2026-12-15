@@ -1,3 +1,5 @@
+from math import dist
+
 import pytest
 
 from horse_racing.db.models import Horse, Race, Racecourse, RaceEntry, RaceResult, RaceSectionResult
@@ -39,6 +41,37 @@ def test_shared_closing_checkpoints_do_not_move_between_distances():
         locations = {(m["x"], m["y"]) for v in variants
                      for m in v["metric"]["markers"] if m["code"] == code}
         assert len(locations) == 1, code
+
+
+def test_extension_distances_share_the_backstretch_g6f_location():
+    variants = build_yeongcheon_diagram(1300)["variants"]
+    locations = {
+        (marker["x"], marker["y"])
+        for variant in variants
+        if variant["distance"] in (1300, 1400, 1600)
+        for marker in variant["metric"]["markers"]
+        if "G6F" in marker["aliases"]
+    }
+    assert len(locations) == 1
+
+
+def test_long_race_transfer_crosses_only_the_open_rail():
+    diagram = build_yeongcheon_diagram(1800)
+    rail = sample(diagram["rail"])
+    road_center = sample(diagram["bands"]["loop"])
+    connector = route_pieces(1800)[2][1]
+    assert connector.index(" L ") < connector.index(" Q ")
+    transfer = sample(connector)
+    # There is room for the route halo and the rail at their closest approach.
+    assert min(dist(a, b) for a in transfer for b in rail) > 15
+    assert max(min(dist(a, b) for b in road_center) for a in transfer) < 18.5
+    for variant in diagram["variants"]:
+        merge = variant["merge"]
+        if variant["distance"] < 1800:
+            assert merge is None
+        else:
+            assert (merge["x"], merge["y"]) == transfer[-1]
+            assert f"L {merge['x']:.2f} {merge['y']:.2f}" in variant["path"]
 
 
 def test_long_races_start_inside_and_finish_outside():

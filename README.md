@@ -26,7 +26,7 @@
 - SQLite/PostgreSQL, SQLAlchemy 2, Alembic, Supabase CLI
 - Polars, DuckDB, Parquet
 - LightGBM, CatBoost, scikit-learn
-- 향후 웹 계층: FastAPI + HTML/CSS/JavaScript
+- 웹: FastAPI, Jinja2, HTML/CSS/JavaScript
 
 ## 저장 구조
 
@@ -224,20 +224,22 @@ UV_CACHE_DIR=/private/tmp/horse-racing-uv-cache uv run horse-racing collect-sche
   --meets 1 2 3
 ```
 
-## 일정·결과 대시보드
+## 마필로그 홈페이지
 
-로컬 SQLite에 저장된 데이터를 날짜와 경마장별로 조회할 수 있습니다. 통합 달력은 공식
-경주와 주행심사를 서로 다른 점으로 표시합니다. 공식 경주의 출전·결과·배당·구간 화면과
-별도로, 주행심사도 참가마·판정·기록·구간·검사 사유를 전용 상세 페이지에서 확인합니다.
-`/data-status`에서는 원천별 행 수·최신 날짜·최근 수집 실행 상태를 한눈에 볼 수 있습니다.
+[마필로그](https://mapilog.xyz/)는 경주 일정·결과와 주행심사, 경주 예측과 분석글,
+마필·기수·조교사·마주 정보, 경주로와 거리별 기록, 경마 길라잡이를 제공하는 공개 홈페이지입니다.
+[운영 페이지 목록과 검증 체크리스트](docs/MAPILOG_SITE_AUDIT.md)에서 화면별 주소를 확인할 수 있습니다.
+
+로컬 조회와 개발은 다음 명령으로 시작합니다.
 
 ```bash
 UV_CACHE_DIR=/private/tmp/horse-racing-uv-cache uv sync --group web
 UV_CACHE_DIR=/private/tmp/horse-racing-uv-cache uv run --group web horse-racing serve-dashboard
 ```
 
-브라우저에서 `http://127.0.0.1:8000`을 열면 됩니다. 개발 중 파일 변경을 자동 반영하려면
-`serve-dashboard --reload`로 실행합니다.
+브라우저에서 [로컬 홈페이지](http://127.0.0.1:8000/) 또는 [일정·기록](http://127.0.0.1:8000/schedule)을 엽니다.
+개발 중 파일 변경을 자동 반영하려면 `serve-dashboard --reload`로 실행합니다. 수집 일정과
+로그 위치는 [로컬 운영 페이지 안내](operations/README.md)에서 확인할 수 있습니다.
 
 ## 일일 데이터 갱신
 
@@ -253,9 +255,3 @@ UV_CACHE_DIR=/private/tmp/horse-racing-uv-cache uv run horse-racing sync-daily
 ```
 
 자세한 운영법은 [DATA_AND_OPERATIONS](docs/DATA_AND_OPERATIONS.md)를 참고하세요.
-
-## 향후 웹 구조
-
-FastAPI가 JSON API와 HTML을 함께 제공합니다. HTML은 Jinja2 템플릿을 사용하고,
-브라우저 동작과 스타일은 `web/static/js`, `web/static/css`의 일반 JavaScript와 CSS로
-구성합니다.

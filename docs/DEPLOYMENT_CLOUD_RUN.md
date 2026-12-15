@@ -65,6 +65,26 @@ headers, credentials or configuration values.
 must target the protected `main` branch. Secret bindings and service-level
 settings persist when the trigger updates only the container image.
 
+## 웹 배포와 복구
+
+트래픽을 따로 전환하는 배포에서는 검토한 Git 커밋으로 빌드하고 이미지의 SHA-256
+다이제스트를 기록한다. 현재 트래픽과 실행 설정을 기록하고, 다이제스트를 지정해
+`--no-traffic`으로 새 리비전을 올린다. 리비전 `Ready` 상태, 이미지 다이제스트,
+이전 트래픽 비율과 기존 런타임 설정을 확인한 뒤 전환한다. 공개 도메인에서 상태 확인,
+홈, 일정, 경주·마필 상세, 배포 자산을 다시 점검한다.
+
+```sh
+gcloud run services describe mapilog --project=mapilog-509017 \
+  --region=asia-northeast1 --format='json(status.traffic)'
+```
+
+복구할 리비전이 `Ready`인지 확인한 뒤 해당 리비전으로 트래픽을 되돌린다. 복구 후
+트래픽 비율과 공개 도메인 응답을 다시 확인한다. 리비전 복구의 적용 범위는 웹 트래픽이다.
+배포별 경로, 시험 결과와 복구 대상은 [2026년 12월 15일 웹 배포 기록](MAPILOG_WEB_RELEASE_2026-12-15.md)에 있다.
+
+방문 통계는 수집·이용과 국외 이전을 모두 허용한 경우에 운영 도메인에서 활성화된다.
+태그와 외부 서비스 설정은 [개인정보와 방문 통계 운영 기록](MAPILOG_WEB_PRIVACY.md)을 참고한다.
+
 ## Article administration
 
 The operator screen is `/admin/articles`. It uses Google through Supabase Auth
@@ -120,10 +140,10 @@ and edits use the same validation and table as `publish-articles`.
 
 ## Feedback writes
 
-The floating feedback form posts JSON to `/api/feedback`; `/api/feedback/token`
-provides a signed one-hour CSRF token and an HttpOnly, SameSite=Lax anonymous
-cookie scoped to the feedback API (seven-day lifetime). Neither endpoint is
-cached. Email is optional. No feedback or email is exposed by a public read API.
+공개 페이지 푸터의 ‘의견 남기기’가 입력 창을 연다. 양식은 `/api/feedback`에 JSON을
+전송한다. `/api/feedback/token`은 유효 기간 1시간의 서명된 CSRF 토큰과 피드백 API
+경로에만 적용되는 7일짜리 익명 쿠키(HttpOnly, SameSite=Lax)를 발급한다. 두 경로는
+캐시를 사용하지 않는다. 이메일은 선택이며 의견과 이메일은 공개 조회 대상에서 제외된다.
 
 Production requires these **independent** Secret Manager bindings:
 
