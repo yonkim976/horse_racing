@@ -64,6 +64,7 @@ from horse_racing.web.distance_benchmarks import BENCHMARK_BANDS
 from horse_racing.web.distance_page import GRADE_LABELS, SEOUL_GRADE_LABELS, load_distance_page
 from horse_racing.web.editorial_access import configured_reader
 from horse_racing.web.editorial_catalog import EditorialCatalog, build_editorial_catalog
+from horse_racing.web.editorial_layouts import LAYOUT_TEMPLATES, layout_context
 from horse_racing.web.editorial_reader import EditorialReader
 from horse_racing.web.entities import (
     DEFAULT_PAGE_SIZE,
@@ -504,6 +505,20 @@ def create_app(
         document = reader.document(kind, slug, expected_revision=card.revision)
         if document is None:
             return None
+        if layout := document.get("layout"):
+            context = layout_context(document)
+            if kind == "guide":
+                context.update(guide_context(collection), next_guide=next_guide)
+            elif kind == "story":
+                context["stories"] = collection.stories
+            return templates.TemplateResponse(
+                request=request,
+                name=LAYOUT_TEMPLATES[layout],
+                context={
+                    **context, "document": document, "mobile_view": _is_mobile_request(request),
+                },
+                headers={"Cache-Control": "private, no-store", "X-Mapilog-Editorial": "published"},
+            )
         section = card.href.split("/", 2)[1]
         sources = document.get("sources", [])
         citation = card.video_url or (sources[0]["url"] if sources else None)

@@ -11,11 +11,11 @@
         <span><small>제{{ guide.number }}편{% if guide.topic %}　{{ guide.topic }}{% endif %}</small><strong>{{ guide.title }}</strong></span>
       </summary>
       <div class="mag-lesson">
-        {% if not guide.revision %}<small>2022년 6월 24일 · 부산 1경주</small>{% endif %}
+        {% if not guide.revision or guide.layout == "lesson" %}<small>2022년 6월 24일 · 부산 1경주</small>{% endif %}
         <p>{{ guide.text }}</p>
         <a href="/racing-guide/{{ guide.number }}">해설 읽기 →</a>
         {% if guide.video_id %}<a href="https://youtu.be/{{ guide.video_id }}" target="_blank" rel="noopener noreferrer">{{ guide.number }}편 영상 보기 ↗</a>{% endif %}
-        {% if not guide.revision %}<a href="/schedule?date=2022-06-24&amp;meet=3">당일 기록 보기 →</a>{% endif %}
+        {% if not guide.revision or guide.layout == "lesson" %}<a href="/schedule?date=2022-06-24&amp;meet=3">당일 기록 보기 →</a>{% endif %}
       </div>
     </details>
     {% endfor %}

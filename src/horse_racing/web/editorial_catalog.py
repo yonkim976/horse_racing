@@ -33,6 +33,7 @@ class EditorialCard:
     horse_name: str | None = None
     cover_path: str | None = None
     revision: int | None = None
+    layout: str | None = None
     number: int | None = None
     chapter: str | None = None
     topic: str | None = None
@@ -128,7 +129,9 @@ def _published_card(item: PublishedItem, existing: EditorialCard | None) -> Edit
     number = int(item.slug) if item.kind == "guide" else None
     same_horse = existing is not None and bool(item.horse_id) and item.horse_id == existing.horse_id
     same_video = existing is not None and bool(item.video_id) and item.video_id == existing.video_id
+    fields = item.presentation or {}
     return EditorialCard(
+        layout=item.layout,
         kind=item.kind,
         slug=item.slug,
         title=item.title,
@@ -142,10 +145,14 @@ def _published_card(item: PublishedItem, existing: EditorialCard | None) -> Edit
         ),
         revision=item.revision,
         number=number,
-        chapter=(existing.chapter if existing else _SECTIONS["guide"][1]) if number else None,
-        text=item.summary if number else None,
-        episode=existing.episode if existing and same_horse else None,
-        duration=existing.duration if existing and same_video else None,
+        chapter=fields.get("chapter", existing.chapter if existing else _SECTIONS["guide"][1])
+        if number else None,
+        topic=fields.get("topic"),
+        stat=fields.get("stat"),
+        chart=fields.get("chart"),
+        text=fields.get("text", item.summary) if number else None,
+        episode=fields.get("episode", existing.episode if existing and same_horse else None),
+        duration=fields.get("duration", existing.duration if existing and same_video else None),
     )
 
 

@@ -4,7 +4,7 @@
 
 {% macro records(caption, columns, rows) %}
 <table class="book-record">
-  <caption>{{ caption }}</caption>
+  {% if caption %}<caption>{{ caption }}</caption>{% endif %}
   <thead><tr>{% for label in columns %}<th scope="col">{{ label }}</th>{% endfor %}</tr></thead>
   <tbody>
     {% for row in rows %}
@@ -24,10 +24,24 @@
       <p>{{ guide.teaser }}</p>
       {% if guide.video_id %}{{ video_link(guide) }}{% endif %}
     </header>
+    {% if document %}
+    {% include "racing_guide/_lesson_blocks.html" %}
+    {% else %}
     {% include "racing_guide/_lesson_" ~ guide.number ~ ".html" %}
+    {% endif %}
     <footer>
       <p>글　마필로그</p>
-      {% if guide.number == 1 %}
+      {% if document %}
+        {% if document.reference %}
+        <p>자료　{{ document.reference.citation }}</p>
+        {% for link in document.reference.links %}
+        <a href="{{ link.path }}">{{ link.label }} <span aria-hidden="true">→</span></a>
+        {% endfor %}
+        {% endif %}
+        {% for source in document.sources %}
+        <a href="{{ source.url }}" target="_blank" rel="noopener noreferrer">{{ source.label }} <span aria-hidden="true">↗</span></a>
+        {% endfor %}
+      {% elif guide.number == 1 %}
       <p>자료　한국마사회 경주마 현황 · 2026년 12월 8일 집계</p>
       <a href="/horses">현역마 목록 보기 <span aria-hidden="true">→</span></a>
       {% elif record_path %}

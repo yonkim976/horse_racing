@@ -1,0 +1,53 @@
+{% for block in document.blocks %}
+{% if block.type == 'heading' %}
+<h2>{{ block.text }}</h2>
+{% elif block.type == 'paragraph' %}
+<p>{{ block.text }}</p>
+{% elif block.type == 'finish' %}
+<figure class="story-finish">
+  <figcaption>{{ block.caption }}</figcaption>
+  <ol role="list">
+    {% for point in block.points %}
+    <li><strong>{{ point.rank }}위</strong>{{ point.point }}</li>
+    {% endfor %}
+  </ol>
+</figure>
+{% elif block.type == 'milestones' %}
+<section class="story-results" aria-labelledby="milestones">
+  <h2 id="milestones">{{ block.title }}</h2>
+  {% for race in block.races %}
+  <a href="/races/{{ race.race_id }}?view=full">
+    <time datetime="{{ race.date }}">{{ race.date|replace('-', '.') }}</time>
+    <strong>{{ race.label }}</strong><b>{{ race.place }}착</b><span>{{ race.result }}</span><span aria-hidden="true">›</span>
+  </a>
+  {% endfor %}
+  <a class="story-link" href="/horses/{{ story.horse_id }}?tab=records">{{ block.records_label }} <span aria-hidden="true">→</span></a>
+</section>
+{% elif block.type == 'related' %}
+<section class="story-related" aria-labelledby="further">
+  <h2 id="further">{{ block.title }}</h2>
+  {% for link in block.links %}
+  {% if link.kind == 'article' %}
+  <a href="/articles/{{ link.slug }}">{{ link.label }} <span aria-hidden="true">→</span></a>
+  {% elif link.kind == 'external' %}
+  <a href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.label }} <span aria-hidden="true">↗</span><span class="mag-sr"> (새 탭)</span></a>
+  {% endif %}
+  {% endfor %}
+</section>
+{% elif block.type == 'credits' %}
+<footer>
+  <p>글　{{ block.author }}</p>
+  <p>자료　{{ block.race_source }} · <a href="#milestones">{{ block.milestones_label }}</a><br>
+  <a href="{{ story.video_url }}" target="_blank" rel="noopener noreferrer">{{ block.video_label }} <span class="mag-sr">(새 탭)</span></a></p>
+  <p>{{ block.disclosure }}</p>
+</footer>
+{% endif %}
+{% endfor %}
+{% if document.sources %}
+<section class="story-related" aria-labelledby="documentary-sources">
+  <h2 id="documentary-sources">자료 출처</h2>
+  {% for source in document.sources %}
+  <a href="{{ source.url }}" target="_blank" rel="noopener noreferrer">{{ source.label }} <span aria-hidden="true">↗</span><span class="mag-sr"> (새 탭)</span></a>
+  {% endfor %}
+</section>
+{% endif %}

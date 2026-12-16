@@ -1,0 +1,16 @@
+{% for block in document.blocks %}
+  {% if block.type == 'heading' %}
+  <h2>{{ block.text }}</h2>
+  {% elif block.type == 'paragraph' %}
+  <p>{{ block.text }}</p>
+  {% elif block.type == 'rich_paragraph' %}
+  <p>{% for segment in block.segments %}{% if segment.strong %}<strong>{{ segment.text }}</strong>{% else %}{{ segment.text }}{% endif %}{% endfor %}</p>
+  {% elif block.type == 'lesson_text' %}
+  <p>{{ document.text }}</p>
+  {% elif block.type == 'table' %}
+  {{ records(block.caption, block.headers, block.rows) }}
+  {% elif block.type == 'quiz' %}
+  <details><summary>{{ block.question }}</summary>
+  <p>{{ block.answer }}</p></details>
+  {% endif %}
+{% endfor %}

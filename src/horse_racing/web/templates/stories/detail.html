@@ -10,7 +10,11 @@
   {{ story_cover(story, 'detail', true) }}
   <div class="story-layout">
     <div class="story-text">
+      {% if document is defined and document and document.layout == 'documentary' %}
+      {% include 'stories/_documentary.html' %}
+      {% else %}
       {% include 'stories/_' ~ story.slug ~ '.html' %}
+      {% endif %}
     </div>
     <nav class="story-chapters" id="chapters" tabindex="-1" aria-labelledby="chapter-title">
       <h2 id="chapter-title">장면별로 보기</h2>

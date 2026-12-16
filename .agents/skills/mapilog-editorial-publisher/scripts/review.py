@@ -1,10 +1,12 @@
 """Prepare a local review copy or match a saved revision to an approved copy."""
 
 import argparse
+import base64
 import hashlib
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 from bs4 import BeautifulSoup
@@ -13,6 +15,7 @@ from jinja2 import ChoiceLoader, DictLoader, Environment, FileSystemLoader
 from horse_racing.content_document import MAX_CONTENT_BYTES, validate_content_json
 from horse_racing.content_preview import render_preview
 from horse_racing.web.editorial_catalog import EditorialCard, build_editorial_catalog
+from horse_racing.web.editorial_layouts import LAYOUT_TEMPLATES, layout_context
 from horse_racing.web.racing_data import load_data_stories
 from horse_racing.web.seo import EditorialPage
 
@@ -35,13 +38,22 @@ def sample_markers(doc: dict) -> list[str]:
         markers.append("video.video_id")
     if doc.get("horse", {}).get("horse_id") == "0000000":
         markers.append("horse.horse_id")
-    for key in ("blocks", "sources"):
-        for i, item in enumerate(doc[key]):
+
+    def visit(item, path):
+        if isinstance(item, list):
+            for index, child in enumerate(item):
+                visit(child, f"{path}[{index}]")
+        elif isinstance(item, dict):
             host = (urlsplit(item.get("url", "")).hostname or "").rstrip(".")
             if host.endswith(".invalid") or host in {"example.org", "example.net", "example.com"}:
-                markers.append(f"{key}[{i}].url")
+                markers.append(f"{path}.url")
             if item.get("race_id") == 2147483647 or item.get("horse_id") == "0000000":
-                markers.append(f"{key}[{i}].id")
+                markers.append(f"{path}.id")
+            for key, child in item.items():
+                visit(child, f"{path}.{key}")
+
+    for key in ("blocks", "sources"):
+        visit(doc[key], key)
     return markers
 
 
@@ -50,17 +62,43 @@ def article_preview(doc: dict, card: EditorialCard, existing: str | None) -> str
     web = Path("src/horse_racing/web")
     shell = Path(__file__).with_name("review-shell.html").read_text(encoding="utf-8")
     loader = ChoiceLoader([DictLoader({"base.html": shell}), FileSystemLoader(web / "templates")])
-    template = Environment(loader=loader, autoescape=True).get_template("editorial/detail.html")
+    layout = doc.get("layout")
+    env = Environment(loader=loader, autoescape=True)
+    template = env.get_template(LAYOUT_TEMPLATES.get(layout, "editorial/detail.html"))
+    classes, css = {
+        "lesson": ("guidebook", "racing-guide"),
+        "documentary": ("horse-stories", "horse-stories"),
+        "section-chart": ("racing-data-view", "racing-data"),
+        None: ("editorial-detail-view", "editorial-detail"),
+    }[layout]
+    context = (
+        layout_context(doc)
+        if layout
+        else {
+            "editorial": EditorialPage(
+                card.title, card.summary, card.label, card.href.rsplit("/", 1)[0]
+            )
+        }
+    )
     html = template.render(
+        **context,
         document=doc,
         mobile_view=False,
         next_guide=None,
+        guides=build_editorial_catalog((), data_stories={}).guides,
         published_date=None,
         existing=existing,
-        editorial=EditorialPage(card.title, card.summary, card.label, card.href.rsplit("/", 1)[0]),
-        detail_css=(web / "static/css/editorial-detail.css").read_text(encoding="utf-8"),
+        body_class=classes,
+        url_for=lambda name: SimpleNamespace(path={"racing_data_index": "/racing-data"}[name]),
+        detail_css=(web / f"static/css/{css}.css").read_text(encoding="utf-8"),
     )
     page = BeautifulSoup(html, "html.parser")
+    for image in page.select("img"):
+        if image.get("src") == "/static/images/stories/gangpungma.jpg":
+            data = (web / "static/images/stories/gangpungma.jpg").read_bytes()
+            image["src"] = "data:image/jpeg;base64," + base64.b64encode(data).decode("ascii")
+        else:
+            image.decompose()
     for link in page.select("a[href]"):
         if not link["href"].startswith("#"):
             del link["href"]

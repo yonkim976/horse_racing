@@ -42,7 +42,7 @@
             {% if feature.video_id %}
             <a href="https://youtu.be/{{ feature.video_id }}" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">▷</span> 영상 보기<span class="mag-sr"> (새 탭에서 열기)</span></a>
             {% endif %}
-            <a href="/racing-guide/{{ feature.number }}">{{ "길라잡이 읽기" if feature.revision else "기록 해설 읽기" }} <span aria-hidden="true">→</span></a>
+            <a href="/racing-guide/{{ feature.number }}">{{ "길라잡이 읽기" if feature.revision and not feature.layout else "기록 해설 읽기" }} <span aria-hidden="true">→</span></a>
           </div>
         </div>
       </article>

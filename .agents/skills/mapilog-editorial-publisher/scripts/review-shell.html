@@ -4,10 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>{{ document.title }} · 마필로그 원고 검토</title>
 <style>
 :root {
+  --ml-ink: #17241d; --ml-muted: #5d7066; --ml-line: #dee6e1; --ml-paper: #fff;
+  --ml-green: #047857; --inset: 16px; --border-strong: #c1cec6; --control-selected-background: #e2eee7;
   --surface-1: #fff; --surface-3: #f0f5f1; --border: rgb(21 45 33 / 11%);
   --ink: #17241d; --muted: #5d7066; --accent-strong: #047857; --radius-lg: 18px;
   --control-primary-background: #166448; --control-primary-hover: #11563c;
@@ -21,12 +23,12 @@ body {
 .review strong { color: var(--accent-strong); margin-right: 12px; }
 .review p { margin: .35em 0 0; overflow-wrap: anywhere; }
 table { width: 100%; border-collapse: collapse; }
-a { text-decoration: none; }
+a { color: inherit; text-decoration: none; }
 .mag-sr { display: none; }
 {{ detail_css | safe }}
 </style>
 </head>
-<body class="editorial-detail-view">
+<body class="{{ body_class }}">
 <header class="review">
   <strong>마필로그 · 본문 미리보기</strong>로컬 검토용 · 외부 링크 비활성
   {% if existing %}<p>같은 주소에 기본 글 ‘{{ existing }}’이 있습니다. 발행하면 이 원고로 표시됩니다.</p>{% endif %}

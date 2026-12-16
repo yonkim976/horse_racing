@@ -24,19 +24,16 @@ from sqlalchemy import (
     cast,
     func,
     literal_column,
+    or_,
     select,
 )
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from horse_racing.content_document import (
-    MAX_CONTENT_BYTES,
-    Caption,
-    HorseId,
-    Label,
-    validate_content_json,
-)
+from horse_racing.content_document import MAX_CONTENT_BYTES, validate_content_json
+from horse_racing.content_fields import Caption, HorseId, Label
 from horse_racing.content_store import editorial_heads, editorial_revisions
+from horse_racing.web.editorial_layouts import card_fields
 from horse_racing.web.security import BoundedEventSampler, BoundedTTLCache, SyncLockRegistry
 
 _LOGGER = logging.getLogger(__name__)
@@ -69,10 +66,12 @@ class PublishedItem:
     revision: int
     title: str
     summary: str
-    published_date: str  # Creation date of the currently published revision in Korea.
+    published_date: str  # Original issue date for migrated notes, otherwise revision date in Korea.
     video_id: str | None
     horse_name: str | None
     horse_id: str | None
+    layout: str | None = None
+    presentation: dict | None = None
 
 
 def _bounded_json_field(field, max_chars: int, name: str):
@@ -84,12 +83,27 @@ def _bounded_json_field(field, max_chars: int, name: str):
     ).label(name)
 
 
+# Only the seven migrated keys have rich card fields. Fetch them in the same
+# snapshot, without loading the body of every other article or running N+1 reads.
+_migrated = or_(
+    and_(_heads.kind == "guide", _heads.slug.in_(("1", "2", "3", "4", "5"))),
+    and_(_heads.kind == "story", _heads.slug == "gangpungma"),
+    and_(_heads.kind == "note", _heads.slug == "seoul-1200m-section-times"),
+)
 _CATALOG = (
     select(
         _heads.kind,
         _heads.slug,
         _heads.published_revision,
         _revisions.created_at,
+        _bounded_json_field(_document["layout"], 20, "layout"),
+        case(
+            (and_(
+                _migrated,
+                _document["layout"].as_string().is_not(None),
+                func.length(cast(_document, Text)) <= MAX_CONTENT_BYTES * 3,
+            ), _document),
+        ).label("edition"),
         _bounded_json_field(_document["kind"], 5, "document_kind"),
         _bounded_json_field(_document["slug"], 120, "document_slug"),
         _bounded_json_field(_document["title"], 120, "title"),
@@ -156,6 +170,15 @@ def _catalog_item(row: Row) -> PublishedItem | None:
     except ValueError:
         return None
 
+    fields = None
+    original_date = None
+    if row.layout is not None:
+        try:
+            doc = validate_content_json(_json_bytes(row.edition))
+            fields = card_fields(doc)
+            original_date = doc.get("date")
+        except (KeyError, TypeError, ValueError, RecursionError):
+            return None
     created_at = row.created_at
     if created_at.tzinfo is None:
         # SQLite stores the same UTC timestamp without its offset.
@@ -166,7 +189,9 @@ def _catalog_item(row: Row) -> PublishedItem | None:
         revision=row.published_revision,
         title=title,
         summary=summary,
-        published_date=created_at.astimezone(_SEOUL).date().isoformat(),
+        layout=row.layout,
+        presentation=fields,
+        published_date=original_date or created_at.astimezone(_SEOUL).date().isoformat(),
         video_id=video_id,
         horse_name=horse_name,
         horse_id=horse_id,
