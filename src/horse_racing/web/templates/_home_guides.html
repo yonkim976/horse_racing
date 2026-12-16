@@ -7,15 +7,15 @@
     {% for guide in guides %}
     <details name="racing-lesson" id="lesson-{{ guide.number }}">
       <summary>
-        <span class="mag-thumb"><img src="{{ url_for('static', path='/images/home/guide-' ~ guide.number ~ '.jpg') }}" width="1280" height="720" alt="" loading="lazy"></span>
-        <span><small>제{{ guide.number }}편　{{ guide.topic }}</small><strong>{{ guide.title }}</strong></span>
+        <span class="mag-thumb"><img src="{{ url_for('static', path=guide.cover_path.removeprefix('/static') if guide.cover_path else '/images/home/hero.webp') }}" width="1280" height="720" alt="" loading="lazy"></span>
+        <span><small>제{{ guide.number }}편{% if guide.topic %}　{{ guide.topic }}{% endif %}</small><strong>{{ guide.title }}</strong></span>
       </summary>
       <div class="mag-lesson">
-        <small>2022년 6월 24일 · 부산 1경주</small>
+        {% if not guide.revision %}<small>2022년 6월 24일 · 부산 1경주</small>{% endif %}
         <p>{{ guide.text }}</p>
         <a href="/racing-guide/{{ guide.number }}">해설 읽기 →</a>
         {% if guide.video_id %}<a href="https://youtu.be/{{ guide.video_id }}" target="_blank" rel="noopener noreferrer">{{ guide.number }}편 영상 보기 ↗</a>{% endif %}
-        <a href="/schedule?date=2022-06-24&amp;meet=3">당일 기록 보기 →</a>
+        {% if not guide.revision %}<a href="/schedule?date=2022-06-24&amp;meet=3">당일 기록 보기 →</a>{% endif %}
       </div>
     </details>
     {% endfor %}
@@ -50,7 +50,7 @@
     {% endfor %}
     {{ video('CIOuNpIzCME', '2026.12.13', '서울 1~5경주 예상 분석') }}
     {{ video('gfykA0bELxE', '2026.12.06', '그랑프리 복기 · 강풍마의 역전') }}
-    {% for guide in intro_guides|reverse %}
+    {% for guide in intro_guides|reverse if guide.video_id %}
       {{ video(guide.video_id, '길라잡이 ' ~ guide.number ~ '편', guide.title) }}
     {% endfor %}
   </div>

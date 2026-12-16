@@ -101,7 +101,7 @@ li{padding:.25rem 0}
 </style></head><body><header><h1>마필로그 원고 미리보기</h1>
 <p>콘텐츠 내용을 확인하는 로컬 검토 화면</p></header>
 <main><p class="notice">이 화면은 원고 확인용입니다.
-운영 페이지 디자인은 별도의 3단계에서 진행합니다.
+실제 화면은 로컬 홈페이지에서 발행본으로 확인할 수 있습니다.
 링크 주소는 안전을 위해 텍스트로 표시합니다.</p>
 <section class="document" aria-label="원고 내용">"""
         + _render(document)

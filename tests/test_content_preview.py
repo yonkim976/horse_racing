@@ -16,7 +16,7 @@ def test_preview_renders_nested_content_as_inert_text():
     assert "<a " not in html
     assert "첫 줄\n둘째 줄" in html
     assert "영상 챕터" in html and "00:30" in html
-    assert "운영 페이지 디자인은 별도의 3단계" in html
+    assert "로컬 홈페이지에서 발행본으로 확인" in html
     assert '<html lang="ko">' in html
     assert "<iframe" not in html and "<img" not in html
 

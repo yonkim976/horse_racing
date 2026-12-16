@@ -31,7 +31,7 @@
       <h2 id="book-watch-title">마필로그 유튜브</h2>
       {% for item in guides if item.video_id %}
       <a href="https://youtu.be/{{ item.video_id }}" target="_blank" rel="noopener noreferrer">
-        <span>제{{ item.number }}편</span><strong>{{ item.topic }}</strong><span aria-hidden="true">↗</span><span class="mag-sr"> (YouTube 새 탭)</span>
+        <span>제{{ item.number }}편</span><strong>{{ item.topic or item.title }}</strong><span aria-hidden="true">↗</span><span class="mag-sr"> (YouTube 새 탭)</span>
       </a>
       {% endfor %}
     </section>

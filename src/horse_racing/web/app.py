@@ -62,6 +62,9 @@ from horse_racing.web.dashboard import (
 from horse_racing.web.database import get_web_session_factory
 from horse_racing.web.distance_benchmarks import BENCHMARK_BANDS
 from horse_racing.web.distance_page import GRADE_LABELS, SEOUL_GRADE_LABELS, load_distance_page
+from horse_racing.web.editorial_access import configured_reader
+from horse_racing.web.editorial_catalog import EditorialCatalog, build_editorial_catalog
+from horse_racing.web.editorial_reader import EditorialReader
 from horse_racing.web.entities import (
     DEFAULT_PAGE_SIZE,
     ENTITY_KINDS,
@@ -74,7 +77,6 @@ from horse_racing.web.formatting import now_seoul_ms, today_seoul
 from horse_racing.web.history_guard import HistoryGuard
 from horse_racing.web.home_media import (
     GUIDES,
-    INTRO_GUIDES,
     RACING_GUIDES,
     home_features,
     race_video_chapters,
@@ -465,6 +467,8 @@ def _permanent_redirect(url: str) -> RedirectResponse:
 
 def create_app(
     session_factory: Callable[[], Session] | None = None,
+    *,
+    editorial_reader: EditorialReader | None = None,
 ) -> FastAPI:
     if session_factory is None:
         session_factory = get_web_session_factory()
@@ -480,11 +484,50 @@ def create_app(
     templates.env.globals["article_prose_parts"] = article_prose_parts
     templates.env.globals["article_record_points"] = article_record_points
     data_stories = load_data_stories()
-    # These published notes are bundled with the app. No DB scan on crawler requests.
-    primary_sitemap = xml_document([
+    reader = editorial_reader
+    if reader is None:
+        reader = configured_reader(session_factory)
+    bundled = build_editorial_catalog((), data_stories=data_stories)
+
+    def catalog(*, detail: tuple[str, str] | None = None) -> EditorialCatalog:
+        items = reader.catalog(detail=detail) if reader is not None else ()
+        return build_editorial_catalog(items, data_stories=data_stories) if items else bundled
+
+    def editorial_detail(
+        request: Request, collection: EditorialCatalog, kind: str, slug: str, next_guide=None,
+    ) -> HTMLResponse | None:
+        card = next(
+            (c for c in collection.published if c.kind == kind and c.slug == slug), None,
+        )
+        if reader is None or card is None:
+            return None
+        document = reader.document(kind, slug, expected_revision=card.revision)
+        if document is None:
+            return None
+        section = card.href.split("/", 2)[1]
+        sources = document.get("sources", [])
+        citation = card.video_url or (sources[0]["url"] if sources else None)
+        return templates.TemplateResponse(
+            request=request,
+            name="editorial/detail.html",
+            context={
+                "active_nav": "notes" if kind == "note" else section,
+                "mobile_view": _is_mobile_request(request),
+                "document": document,
+                "published_date": card.published_date,
+                "next_guide": next_guide,
+                "editorial": EditorialPage(
+                    document["title"], document["summary"], card.label, "/" + section,
+                    modified=card.published_date, citation=citation,
+                ),
+            },
+            headers={"Cache-Control": "private, no-store"},
+        )
+
+    primary_paths = (
         *_SITEMAP_PATHS, "/racing-data", *(f"/racing-data/{slug}" for slug in data_stories),
-    ])
-    featured_data_story = next(iter(data_stories.items()), None)
+    )
+    primary_sitemap = xml_document(list(primary_paths))
     app.mount("/static", StaticFiles(directory=WEB_ROOT / "static"), name="static")
     app.include_router(create_feedback_router(client_key=_client_rate_key))
     app.include_router(create_article_admin_router(templates, session_factory))
@@ -1080,6 +1123,10 @@ def create_app(
                 headers = dict(response.headers)
                 cache_value = (response.status_code, headers, body, deadline)
                 ttl = getattr(request.state, "response_cache_ttl", response_cache_ttl(path))
+                if reader is not None and (
+                    path in {"/", "/articles"} or path.startswith("/horses/")
+                ):
+                    ttl = min(ttl, 20.0)
                 now = monotonic()
                 if deadline is not None:
                     ttl = min(ttl, deadline - now)
@@ -1125,9 +1172,13 @@ def create_app(
             }
             return denied
 
+        editorial_read = reader is not None and (
+            path == "/sitemap.xml"
+            or path.strip("/").split("/", 1)[0] in {"stories", "racing-guide", "racing-data"}
+        )
         database_backed = (
             request.method in {"GET", "HEAD"}
-            and request_policy.is_database_backed(path)
+            and (editorial_read or request_policy.is_database_backed(path))
         ) or path == "/health/ready"
         asset_request = path.startswith("/static/") or path in {
             "/favicon.ico", "/sitemap.xml",
@@ -1253,7 +1304,10 @@ def create_app(
 
     @app.get("/sitemap.xml", include_in_schema=False)
     def sitemap_xml() -> Response:
-        return sitemap_response(primary_sitemap)
+        if reader is None:
+            return sitemap_response(primary_sitemap)
+        paths = dict.fromkeys([*primary_paths, *(item.href for item in catalog().published)])
+        return sitemap_response(xml_document(list(paths)), max_age=20)
 
     def sitemap_response(body: bytes, *, max_age: int = 3600) -> Response:
         return Response(
@@ -1311,39 +1365,45 @@ def create_app(
             context={"info_page": "guide", "mobile_view": _is_mobile_request(request)},
         )
 
-    racing_guide_context = {
-        "active_nav": "racing-guide",
-        "guides": RACING_GUIDES,
-        "featured_data_story": featured_data_story,
-    }
+    def guide_context(collection: EditorialCatalog) -> dict:
+        return {
+            "active_nav": "racing-guide",
+            "guides": collection.guides,
+            "featured_data_story": collection.featured_data_story,
+        }
 
     @app.get("/racing-guide", response_class=HTMLResponse)
     def racing_guide_index(request: Request) -> HTMLResponse:
         return templates.TemplateResponse(
             request=request,
             name="racing_guide/index.html",
-            context={**racing_guide_context, "mobile_view": _is_mobile_request(request)},
+            context={**guide_context(catalog()), "mobile_view": _is_mobile_request(request)},
         )
 
     @app.get("/racing-guide/{number}", response_class=HTMLResponse)
     def racing_guide_lesson(request: Request, number: str) -> HTMLResponse:
+        collection = catalog(detail=("guide", number))
         guide_index = next(
-            (index for index, guide in enumerate(RACING_GUIDES) if str(guide.number) == number),
+            (index for index, guide in enumerate(collection.guides) if guide.slug == number),
             None,
         )
         if guide_index is None:
             raise HTTPException(status_code=404, detail="경마 길라잡이 글을 찾을 수 없습니다.")
-        guide = RACING_GUIDES[guide_index]
+        next_guide = next(iter(collection.guides[guide_index + 1:]), None)
+        response = editorial_detail(request, collection, "guide", number, next_guide)
+        if response is not None:
+            return response
+        guide = next((g for g in RACING_GUIDES if str(g.number) == number), None)
+        if guide is None:
+            raise HTTPException(status_code=404, detail="경마 길라잡이 글을 찾을 수 없습니다.")
         # The four published lessons use the same Busan debut. Keep the reference
         # static so a guide view never opens a race or calendar DB session.
         record_path = "/races/26962" if guide.number in (2, 3, 4, 5) else None
-        next_index = guide_index + 1
-        next_guide = RACING_GUIDES[next_index] if next_index < len(RACING_GUIDES) else None
         return templates.TemplateResponse(
             request=request,
             name="racing_guide/lesson.html",
             context={
-                **racing_guide_context,
+                **guide_context(collection),
                 "mobile_view": _is_mobile_request(request),
                 "guide": guide,
                 "record_path": record_path,
@@ -1355,18 +1415,23 @@ def create_app(
             },
         )
 
-    horse_stories_context = {"active_nav": "stories", "stories": HORSE_STORIES}
-
     @app.get("/stories", response_class=HTMLResponse)
     def horse_stories_index(request: Request) -> HTMLResponse:
         return templates.TemplateResponse(
             request=request,
             name="stories/index.html",
-            context={**horse_stories_context, "mobile_view": _is_mobile_request(request)},
+            context={
+                "active_nav": "stories", "stories": catalog().stories,
+                "mobile_view": _is_mobile_request(request),
+            },
         )
 
     @app.get("/stories/{slug}", response_class=HTMLResponse)
     def horse_story_detail(request: Request, slug: str) -> HTMLResponse:
+        collection = catalog(detail=("story", slug))
+        response = editorial_detail(request, collection, "story", slug)
+        if response is not None:
+            return response
         story = next((item for item in HORSE_STORIES if item.slug == slug), None)
         if story is None:
             raise HTTPException(status_code=404, detail="마필 이야기를 찾을 수 없습니다.")
@@ -1374,7 +1439,7 @@ def create_app(
             request=request,
             name="stories/detail.html",
             context={
-                **horse_stories_context,
+                "active_nav": "stories", "stories": collection.stories,
                 "editorial": EditorialPage(
                     story.title, story.summary, "마필 이야기", "/stories",
                     citation=story.video_url,
@@ -1430,7 +1495,7 @@ def create_app(
                 "by_day": by_day,
                 "lead": lead,
                 "initial_day": initial_day,
-                "data_stories": data_stories,
+                "data_stories": catalog().data_stories,
                 "venues": sorted({item["venue"] for item in articles}),
                 "weekend": weekend,
                 "article_days": sorted(article_dates.union(weekend_dates), reverse=True),
@@ -1484,11 +1549,16 @@ def create_app(
         return templates.TemplateResponse(
             request=request,
             name="racing_data/index.html",
-            context={"mobile_view": _is_mobile_request(request), "data_stories": data_stories},
+            context={
+                "mobile_view": _is_mobile_request(request), "data_stories": catalog().data_stories,
+            },
         )
 
     @app.get("/racing-data/{slug}", response_class=HTMLResponse)
     def racing_data_story(request: Request, slug: str) -> HTMLResponse:
+        response = editorial_detail(request, catalog(detail=("note", slug)), "note", slug)
+        if response is not None:
+            return response
         story = data_stories.get(slug)
         if story is None:
             raise HTTPException(status_code=404, detail="데이터 해설 글을 찾을 수 없습니다.")
@@ -1611,6 +1681,16 @@ def create_app(
         results = [] if show_previews else cached(
             ("home-results", today), load_results, ttl=60.0,
         )
+        collection = catalog()
+        # Keep the three original rotating lesson slots, with newest episodes first.
+        lessons = tuple(reversed(collection.guides[-3:]))
+        rotation = {original.number: current for original, current in zip(
+            GUIDES, lessons, strict=True,
+        )}
+        features = [
+            item if isinstance(item, str) else rotation[item.number]
+            for item in home_features(today, include_note=bool(collection.notes))
+        ]
         return templates.TemplateResponse(
             request=request,
             name="home_dashboard.html",
@@ -1619,17 +1699,17 @@ def create_app(
                 "mobile_view": _is_mobile_request(request),
                 "home": data,
                 "show_previews": show_previews,
-                "guides": GUIDES,
-                "intro_guides": INTRO_GUIDES,
-                "features": home_features(today, include_note=bool(data_stories)),
+                "guides": lessons,
+                "intro_guides": collection.guides[:2],
+                "features": features,
                 "today": today,
                 "results": results,
                 "chapters": race_video_chapters(data.race_date if data else None),
                 "entry_update_at": entry_update_at,
                 "next_change_ms": next_change_ms,
                 "recent_race": cached(("home-recent-race", today), load_recent_race, ttl=300.0),
-                "featured_data_story": featured_data_story,
-                "featured_story": HORSE_STORIES[0] if HORSE_STORIES else None,
+                "featured_data_story": collection.featured_data_story,
+                "featured_story": next(iter(collection.stories), None),
             },
         )
 
@@ -2335,7 +2415,7 @@ def create_app(
         horse_story = None
         if kind_slug == "horses":
             horse_story = next(
-                (story for story in HORSE_STORIES if story.horse_id == data.official_id), None,
+                (story for story in catalog().stories if story.horse_id == data.official_id), None,
             )
         return templates.TemplateResponse(
             request=request,

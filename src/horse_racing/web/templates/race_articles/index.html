@@ -98,7 +98,7 @@
     {% for slug, story in data_stories.items() %}
     <a class="edition-note" href="{{ url_for('racing_data_story', slug=slug).path }}">
       <div>
-        <strong>마필로그 노트 · {{ story.topic }}</strong>
+        <strong>마필로그 노트{% if story.topic %} · {{ story.topic }}{% endif %}</strong>
         <h2>{{ story.title }}</h2>
         <p>{{ story.description }}</p>
         <span>기획 분석 읽기 →</span>

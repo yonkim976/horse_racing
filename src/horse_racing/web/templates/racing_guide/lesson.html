@@ -39,7 +39,7 @@
     </footer>
     {% if next_guide %}
     <a class="book-next" href="/racing-guide/{{ next_guide.number }}">
-      <small>다음 편 · {{ next_guide.topic }}</small>
+      <small>다음 편{% if next_guide.topic %} · {{ next_guide.topic }}{% endif %}</small>
       <strong>{{ next_guide.title }}</strong><span aria-hidden="true">→</span>
     </a>
     {% else %}
@@ -53,7 +53,7 @@
       <h2><a href="/racing-guide">경마 길라잡이 <span aria-hidden="true">›</span></a></h2>
       {% for item in guides %}
       <a href="/racing-guide/{{ item.number }}"{% if guide.number == item.number %} aria-current="page"{% endif %}>
-        <span>제{{ item.number }}편</span><strong>{{ item.topic }}</strong>
+        <span>제{{ item.number }}편</span><strong>{{ item.topic or item.title }}</strong>
       </a>
       {% endfor %}
     </nav>

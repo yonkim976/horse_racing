@@ -23,7 +23,7 @@
       <article class="mag-cover mag-note-cover">
         <img src="{{ url_for('static', path='/images/home/hero.webp') }}" width="1672" height="941" alt=""{% if loop.first %} fetchpriority="high"{% else %} fetchpriority="low"{% endif %}>
         <div class="mag-copy">
-          <div class="mag-tag">마필로그 노트　/　{{ note.topic }}</div>
+          <div class="mag-tag">마필로그 노트{% if note.topic %}　/　{{ note.topic }}{% endif %}</div>
           <h2>{{ note.title }}</h2>
           <p>{{ note.description }}</p>
           <div class="mag-actions">
@@ -33,16 +33,16 @@
       </article>
       {% else %}
       <article class="mag-cover mag-guide-cover">
-        <img src="{{ url_for('static', path='/images/home/guide-' ~ feature.number ~ '.jpg') }}" width="1280" height="720" alt=""{% if loop.first %} fetchpriority="high"{% endif %}>
+        <img src="{{ url_for('static', path=feature.cover_path.removeprefix('/static') if feature.cover_path else '/images/home/hero.webp') }}" width="1280" height="720" alt=""{% if loop.first %} fetchpriority="high"{% endif %}>
         <div class="mag-copy">
-          <div class="mag-tag">경마 길라잡이 {{ feature.number }}편　/　{{ feature.topic }}</div>
+          <div class="mag-tag">경마 길라잡이 {{ feature.number }}편{% if feature.topic %}　/　{{ feature.topic }}{% endif %}</div>
           <h2>{{ feature.title }}</h2>
           <p>{{ feature.teaser }}</p>
           <div class="mag-actions">
             {% if feature.video_id %}
             <a href="https://youtu.be/{{ feature.video_id }}" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">▷</span> 영상 보기<span class="mag-sr"> (새 탭에서 열기)</span></a>
             {% endif %}
-            <a href="/racing-guide/{{ feature.number }}">기록 해설 읽기 <span aria-hidden="true">→</span></a>
+            <a href="/racing-guide/{{ feature.number }}">{{ "길라잡이 읽기" if feature.revision else "기록 해설 읽기" }} <span aria-hidden="true">→</span></a>
           </div>
         </div>
       </article>
