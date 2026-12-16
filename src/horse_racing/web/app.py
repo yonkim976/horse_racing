@@ -252,6 +252,22 @@ class _CachedAnalysis:
     expires_at: float
 
 
+@dataclass(frozen=True, slots=True)
+class _AnalysisKey:
+    race_id: int | None
+    race_date: date | None
+    today: date | None
+    history_limit: int = 12
+    start: date | None = None
+    end: date | None = None
+    meet: int | None = None
+    distance: int | None = None
+    grade: str = ""
+
+
+_PageCacheKey = tuple[object, ...] | _AnalysisKey
+
+
 def _enabled_environment_flag(name: str) -> bool:
     value = os.getenv(name, "0").strip()
     if value not in {"0", "1"}:
@@ -384,6 +400,43 @@ def _mobile_race_analysis(request: Request) -> bool:
     return _is_mobile_request(request) and params.get("view") != "full" and not params.get("tab")
 
 
+def _history_analysis_key(request: Request, today: date) -> _AnalysisKey | None:
+    path = request.url.path
+    if path.startswith("/races/"):
+        return _AnalysisKey(int(path.rsplit("/", 1)[-1].lstrip("0")), None, today)
+    params = request.query_params
+
+    def integer(name: str) -> int | None:
+        raw = params.get(name)
+        if raw is None:
+            return None
+        if not (raw.isascii() and raw.isdecimal()):
+            raise ValueError
+        return int(raw)
+
+    def iso_date(name: str) -> date | None:
+        raw = params.get(name)
+        if raw is None:
+            return None
+        day = date.fromisoformat(raw)
+        if day.isoformat() != raw:
+            raise ValueError
+        return day
+
+    # FastAPI still validates and resolves the route. Alternate encodings
+    # use the ordinary guarded path unless the cache key is unambiguous.
+    try:
+        race_date = iso_date("date")
+        return _AnalysisKey(
+            integer("race_id"), race_date, today if race_date is None else None,
+            60 if integer("history_limit") == 60 else 12,
+            iso_date("start"), iso_date("end"), integer("meet"), integer("distance"),
+            params.get("grade", ""),
+        )
+    except ValueError:
+        return None
+
+
 def _legacy_mobile_target(
     request: Request,
     path: str,
@@ -473,13 +526,13 @@ def create_app(
 
     # Read-only public surface: bounded per-client protection and short-lived caches.
     request_limiter = BoundedRequestLimiter(max_clients=4096, idle_ttl=120.0)
-    page_cache: BoundedTTLCache[tuple[object, ...], object] = BoundedTTLCache(
+    page_cache: BoundedTTLCache[_PageCacheKey, object] = BoundedTTLCache(
         max_entries=192,
         max_bytes=12 * 1024 * 1024,
         max_entry_bytes=2 * 1024 * 1024,
         size_of=lambda value: bounded_size(value, limit=2 * 1024 * 1024),
     )
-    historical_analysis_cache: BoundedTTLCache[tuple[object, ...], object] = BoundedTTLCache(
+    historical_analysis_cache: BoundedTTLCache[_PageCacheKey, object] = BoundedTTLCache(
         max_entries=64,
         max_bytes=4 * 1024 * 1024,
         max_entry_bytes=2 * 1024 * 1024,
@@ -488,7 +541,7 @@ def create_app(
     historical_analysis_ttl = historical_analysis_data_ttl(
         os.getenv("MAPILOG_HISTORICAL_ANALYSIS_DATA_TTL_SECONDS"),
     )
-    cache_key_locks: SyncLockRegistry[tuple[object, ...]] = SyncLockRegistry()
+    cache_key_locks: SyncLockRegistry[_PageCacheKey] = SyncLockRegistry()
     calendar_cache: BoundedTTLCache[str, CalendarIndex] = BoundedTTLCache(
         max_entries=1,
         max_bytes=4 * 1024 * 1024,
@@ -511,7 +564,7 @@ def create_app(
         "MAPILOG_DISABLE_HISTORY_LIMIT"
     ))
     history_locks: AsyncLockRegistry[str] = AsyncLockRegistry(
-        stripes=128, max_waiters=128, wait_timeout=2.0,
+        stripes=128, max_waiters=128, wait_timeout=HistoryGuard.VARIANT_WAIT_SECONDS,
     )
     response_locks: AsyncLockRegistry[str] = AsyncLockRegistry()
     request_policy = RequestPolicy()
@@ -564,7 +617,7 @@ def create_app(
         loader: Callable[[], T],
         ttl: float = 20.0,
         *,
-        cache: BoundedTTLCache[tuple[object, ...], object] | None = None,
+        cache: BoundedTTLCache[_PageCacheKey, object] | None = None,
     ) -> T:
         target = page_cache if cache is None else cache
         now = monotonic()
@@ -578,6 +631,18 @@ def create_app(
             value = loader()
             target.set(key, value, ttl=ttl)
             return value
+
+    def cached_analysis(key: _AnalysisKey, *, today: date) -> _CachedAnalysis | None:
+        now = monotonic()
+        if (
+            key.race_date is not None and is_historical_race_date(key.race_date, today=today)
+            or key.race_date is None and key.race_id is not None
+        ):
+            historical = historical_analysis_cache.get(key, now=now)
+            if isinstance(historical, _CachedAnalysis):
+                return historical
+        live = page_cache.get(key, now=now)
+        return live if isinstance(live, _CachedAnalysis) else None
 
     def calendar_index_data() -> CalendarIndex:
         index = calendar_cache.get("dates")
@@ -853,14 +918,20 @@ def create_app(
         )
         cacheable = cacheable and request_cache_safe
         historical = False
+        history_key = None
         if request.method in {"GET", "HEAD"}:
+            history_params = None
             if path in {"/analysis", "/api/analysis/export.csv"}:
-                historical = history_guard.needs_limit(request.query_params, today=today_seoul())
+                history_params = request.query_params
             elif re.fullmatch(r"/races/[0-9]+", path) and _mobile_race_analysis(request):
                 # The compact mobile card also calls the full analysis loader.
-                historical = history_guard.needs_limit(
-                    {"race_id": path.rsplit("/", 1)[-1]}, today=today_seoul(),
-                )
+                history_params = {"race_id": path.rsplit("/", 1)[-1]}
+            if history_params is not None:
+                today = today_seoul()
+                historical = history_guard.needs_limit(history_params, today=today)
+                if historical and history_guard.enabled:
+                    history_key = _history_analysis_key(request, today)
+                    request.state.analysis_request_day = today
         response_cache = history_responses if historical else public_responses
         locks = history_locks if historical and history_guard.enabled else response_locks
 
@@ -1106,15 +1177,39 @@ def create_app(
             finally:
                 active_request_gate.leave()
 
-        async def serve_miss() -> Response:
-            if not historical:
-                return await admitted_response()
-            async with history_guard.admit() as denial:
+        def rejected_history(denial: Response) -> Response:
+            if path == "/analysis":
+                request_policy.release_rejected_analysis(_client_rate_key(request))
+            return denial
+
+        def cold_history_read() -> bool:
+            if history_key is None or not cacheable:
+                return True
+            analysis = cached_analysis(history_key, today=request.state.analysis_request_day)
+            if analysis is None:
+                return True
+            # Pass the same entry on to the route. A concurrent cache eviction
+            # after admission cannot turn this warm render into a cold DB read.
+            request.state.warm_analysis = (history_key, analysis)
+            return False
+
+        async def admitted_history() -> Response:
+            async with history_guard.admit(charge=cold_history_read) as denial:
                 if denial is not None:
-                    if path == "/analysis":
-                        request_policy.release_rejected_analysis(_client_rate_key(request))
-                    return denial
+                    return rejected_history(denial)
                 return await admitted_response()
+
+        async def serve_miss() -> Response:
+            if not historical or not history_guard.enabled:
+                return await admitted_response()
+            if history_key is None:
+                return await admitted_history()
+            # The HTML cache varies by layout and tab. Serialize the underlying
+            # analysis query here before reserving any DB or response slots.
+            async with history_guard.order_variants(history_key) as denial:
+                if denial is not None:
+                    return rejected_history(denial)
+                return await admitted_history()
 
         if cacheable:
             try:
@@ -1124,9 +1219,7 @@ def create_app(
                     return finish(await serve_miss())
             except AsyncLockCapacityExceeded:
                 if historical and history_guard.enabled:
-                    if path == "/analysis":
-                        request_policy.release_rejected_analysis(_client_rate_key(request))
-                    return finish(history_guard.denial("history_lock"))
+                    return finish(rejected_history(history_guard.denial("history_lock")))
                 return finish(concurrency_denial(
                     reason="singleflight_capacity_or_timeout",
                     count=locks.outstanding_count,
@@ -1750,6 +1843,7 @@ def create_app(
         )
 
     def _analysis_data(
+        request: Request,
         *,
         race_id: int | None,
         start: date | None,
@@ -1768,9 +1862,9 @@ def create_app(
         # The loader supports two history depths and does not use the legacy
         # horse, jockey or search query parameters accepted by the endpoints.
         history_limit = 60 if history_limit == 60 else 12
-        today = today_seoul()
-        key = (
-            "analysis", race_id, race_date, today if race_date is None else None,
+        today = getattr(request.state, "analysis_request_day", None) or today_seoul()
+        key = _AnalysisKey(
+            race_id, race_date, today if race_date is None else None,
             history_limit, start, end, meet, distance, grade,
         )
         explicit_historical_date = (
@@ -1778,20 +1872,14 @@ def create_app(
         )
         by_race_id = race_date is None and race_id is not None
 
-        def lookup() -> _CachedAnalysis | None:
-            now = monotonic()
-            if explicit_historical_date or by_race_id:
-                historical = historical_analysis_cache.get(key, now=now)
-                if isinstance(historical, _CachedAnalysis):
-                    return historical
-            live = page_cache.get(key, now=now)
-            return live if isinstance(live, _CachedAnalysis) else None
-
-        result = lookup()
+        warm = getattr(request.state, "warm_analysis", None)
+        if warm is not None and warm[0] == key:
+            return warm[1]
+        result = cached_analysis(key, today=today)
         if result is not None:
             return result
         with cache_key_locks.hold(key):
-            result = lookup()
+            result = cached_analysis(key, today=today)
             if result is not None:
                 return result
             loaded_at = monotonic()
@@ -1839,6 +1927,7 @@ def create_app(
         link_race_article: bool = False,
     ) -> HTMLResponse:
         analysis = _analysis_data(
+            request,
             race_id=race_id,
             race_date=race_date,
             history_limit=history_limit,
@@ -2036,6 +2125,7 @@ def create_app(
 
     @app.get("/api/analysis/export.csv")
     def analysis_export(
+        request: Request,
         race_date: Annotated[date | None, Query(alias="date")] = None,
         history_limit: Annotated[int, Query(ge=1, le=60)] = 12,
         race_id: Annotated[int | None, Query(ge=1)] = None,
@@ -2049,6 +2139,7 @@ def create_app(
         q: Annotated[str, Query(max_length=50)] = "",
     ) -> PlainTextResponse:
         page = _analysis_data(
+            request,
             race_id=race_id,
             race_date=race_date,
             history_limit=history_limit,

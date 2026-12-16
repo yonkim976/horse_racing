@@ -6,6 +6,9 @@ for example:
 
     python /path/to/repo/scripts/verify_shared_ip_load.py --scratch /tmp/load-check
 
+Add --simulate-cloudflare to exercise the authenticated origin with a local
+shared cache for public static assets. Use a fresh scratch directory per run.
+
 This creates only a SQLite database under the requested scratch directory. It
 does not call production data sources or network services.
 """
@@ -17,13 +20,17 @@ import asyncio
 import importlib
 import json
 import re
+import secrets
+import sys
 import threading
 import time
 from collections import Counter, defaultdict
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stdout
+from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 from urllib.parse import urlsplit
 
 import httpx
@@ -44,8 +51,93 @@ from horse_racing.db.models import (
 from horse_racing.web.database import create_web_session_factory
 
 _PEER_IP = "198.51.100.80"
+_CLOUDFLARE_VISITOR_IP = "192.0.2.30"
 _DESKTOP_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) Chrome/128 Safari/537.36"
 _MOBILE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148"
+
+
+@dataclass
+class _StaticCacheEntry:
+    headers: httpx.Headers
+    content: bytes
+    expires_at: float
+
+
+class _CloudflareTransport(httpx.ASGITransport):
+    """Simulate one edge cache and forward local misses to the real ASGI app."""
+
+    def __init__(self, *, app: Any, origin_token: str) -> None:
+        super().__init__(app=app, client=(_PEER_IP, 48000))
+        self.origin_token = origin_token
+        self.assets: dict[tuple[httpx.URL, str], _StaticCacheEntry] = {}
+        self.asset_locks: dict[tuple[httpx.URL, str], asyncio.Lock] = {}
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        if (
+            request.method != "GET"
+            or not request.url.path.startswith("/static/")
+            or "authorization" in request.headers
+            or "range" in request.headers
+        ):
+            return await self._forward(request)
+
+        key = (request.url, request.headers.get("accept-encoding", ""))
+        async with self.asset_locks.setdefault(key, asyncio.Lock()):
+            asset = self.assets.get(key)
+            if asset and asset.expires_at > time.monotonic():
+                etag = request.headers.get("if-none-match")
+                modified_at = request.headers.get("if-modified-since")
+                if etag:
+                    unchanged = etag == asset.headers.get("etag")
+                else:
+                    unchanged = (
+                        modified_at is not None
+                        and modified_at == asset.headers.get("last-modified")
+                    )
+                return httpx.Response(
+                    304 if unchanged else 200,
+                    headers=asset.headers,
+                    content=b"" if unchanged else asset.content,
+                    extensions={"simulated_static_cache_hit": True},
+                )
+
+            response = await self._forward(request)
+            directives = {}
+            for directive in response.headers.get("cache-control", "").lower().split(","):
+                name, _, value = directive.partition("=")
+                directives[name.strip()] = value.strip().strip('"')
+            vary = {
+                header.strip().lower() for header in response.headers.get("vary", "").split(",")
+            }
+            max_age = directives.get("max-age", "")
+            if (
+                response.status_code == 200
+                and "public" in directives
+                and {"private", "no-store", "no-cache"}.isdisjoint(directives)
+                and "set-cookie" not in response.headers
+                and vary <= {"", "accept-encoding"}
+                and max_age.isdecimal()
+                and int(max_age) > 0
+            ):
+                content = await response.aread()
+                headers = httpx.Headers({
+                    name: value for name, value in response.headers.items()
+                    if name not in {"content-encoding", "content-length"}
+                })
+                self.assets[key] = _StaticCacheEntry(
+                    headers, content, time.monotonic() + int(max_age)
+                )
+            return response
+
+    async def _forward(self, request: httpx.Request) -> httpx.Response:
+        headers = httpx.Headers(request.headers)
+        headers["X-Mapilog-Origin-Token"] = self.origin_token
+        headers["CF-Connecting-IP"] = _CLOUDFLARE_VISITOR_IP
+        origin_request = httpx.Request(
+            request.method, request.url, headers=headers, stream=request.stream,
+            extensions=request.extensions,
+        )
+        return await super().handle_async_request(origin_request)
 
 
 class _SessionTracker:
@@ -168,11 +260,13 @@ def _seed_database(path: Path) -> tuple[sessionmaker[Session], Any, list[int]]:
     web_factory = create_web_session_factory(f"sqlite:///{path}")
     return web_factory, web_factory.kw["bind"], race_ids
 
+
 async def run_shared_ip_load(
     scratch: str | Path,
     *,
     client_count: int = 100,
     simulated_latency_seconds: float = 0.004,
+    simulate_cloudflare: bool = False,
 ) -> dict[str, Any]:
     """Return measured status, latency, loader, and queue metrics."""
     scratch_path = Path(scratch).resolve()
@@ -189,10 +283,21 @@ async def run_shared_ip_load(
             with select_lock:
                 select_count += 1
 
+    origin_token = secrets.token_urlsafe(32) if simulate_cloudflare else ""
+    origin_enabled = "1" if simulate_cloudflare else "0"
+    origin_environment = {
+        "MAPILOG_ORIGIN_TOKEN": origin_token,
+        "MAPILOG_REQUIRE_ORIGIN_TOKEN": origin_enabled,
+        "MAPILOG_ORIGIN_HTTPS": origin_enabled,
+        "MAPILOG_CLIENT_IP_HEADER": "cf-connecting-ip",
+    }
     app_module = importlib.import_module("horse_racing.web.app")
+    tracker = _SessionTracker(factory, simulated_latency_seconds=simulated_latency_seconds)
+    with patch.dict("os.environ", origin_environment):
+        app = app_module.create_app(session_factory=tracker)
     loader_names = (
         "load_calendar_index",
-        "load_dashboard",
+        "load_home_data",
         "load_race_page",
         "load_race_analysis_page",
     )
@@ -207,15 +312,16 @@ async def run_shared_ip_load(
 
         setattr(app_module, name, counted_loader)
 
-    tracker = _SessionTracker(factory, simulated_latency_seconds=simulated_latency_seconds)
-    app = app_module.create_app(session_factory=tracker)
-    transport = httpx.ASGITransport(app=app, client=(_PEER_IP, 48000))
+    transport = (
+        _CloudflareTransport(app=app, origin_token=origin_token)
+        if simulate_cloudflare else httpx.ASGITransport(app=app, client=(_PEER_IP, 48000))
+    )
     route_latencies: dict[str, list[float]] = defaultdict(list)
     route_statuses: dict[str, Counter[str]] = defaultdict(Counter)
+    origin_route_requests: Counter[str] = Counter()
     journey_latencies: dict[str, list[float]] = {"cold": [], "warm": []}
     phase_asset_count: Counter[str] = Counter()
     journey_completed: Counter[str] = Counter()
-    request_total = 0
     home_assets: dict[str, list[str]] = {}
     asset_validators: dict[str, dict[str, str]] = {}
 
@@ -226,13 +332,13 @@ async def run_shared_ip_load(
         *,
         headers: dict[str, str],
     ) -> httpx.Response:
-        nonlocal request_total
         started = time.perf_counter()
         response = await client.get(path, headers=headers)
         duration_ms = (time.perf_counter() - started) * 1000
         route_latencies[route_label].append(duration_ms)
         route_statuses[route_label][str(response.status_code)] += 1
-        request_total += 1
+        if not response.extensions.get("simulated_static_cache_hit"):
+            origin_route_requests[route_label] += 1
         return response
 
     try:
@@ -339,7 +445,7 @@ async def run_shared_ip_load(
                 )
                 assert warmed.status_code == 200
             warmup_dashboard_loads = (
-                loader_counts["load_dashboard"] - before_warmup.get("load_dashboard", 0)
+                loader_counts["load_home_data"] - before_warmup.get("load_home_data", 0)
             )
             warm_baseline_loaders = dict(loader_counts)
             warm_baseline_selects = select_count
@@ -356,6 +462,13 @@ async def run_shared_ip_load(
                 for phase in journey_statuses:
                     if route.startswith(f"{phase}:"):
                         journey_statuses[phase].update(statuses)
+
+            functional_probe_gap_seconds = 0.0
+            if not simulate_cloudflare:
+                # Refill enough of the shared IP quota for the functional
+                # probes after recording the direct load measurements.
+                functional_probe_gap_seconds = 1.0
+                await asyncio.sleep(functional_probe_gap_seconds)
 
             # Confirm the layout query issues a private preference cookie and
             # keeps the browser-specific response out of shared HTTP caches.
@@ -375,7 +488,7 @@ async def run_shared_ip_load(
 
             # Extra cookies and Authorization remain cache bypasses, while
             # the known layout-only cookie may share the private local variant.
-            before = loader_counts["load_dashboard"]
+            before = loader_counts["load_home_data"]
             await get(
                 client,
                 "unknown_cookie_probe",
@@ -388,7 +501,7 @@ async def run_shared_ip_load(
                 "/",
                 headers={"user-agent": _DESKTOP_UA, "authorization": "Bearer local-test"},
             )
-            cache_bypass_dashboard_loads = loader_counts["load_dashboard"] - before
+            cache_bypass_dashboard_loads = loader_counts["load_home_data"] - before
             assert cache_bypass_dashboard_loads == 2
 
             # Browser revalidation must work with the same versioned asset URL.
@@ -414,6 +527,7 @@ async def run_shared_ip_load(
     finally:
         for name, loader in original_loaders.items():
             setattr(app_module, name, loader)
+        engine.dispose()
 
     total_statuses: Counter[str] = Counter()
     for statuses in route_statuses.values():
@@ -422,10 +536,17 @@ async def run_shared_ip_load(
     statuses_with_errors = {
         status: count for status, count in total_statuses.items() if int(status) >= 400
     }
+    route_request_counts = {
+        route: sum(statuses.values()) for route, statuses in sorted(route_statuses.items())
+    }
+    request_total = sum(total_statuses.values())
     return {
         "client_count": client_count,
         "peer_ip_count": 1,
         "shared_peer_ip": _PEER_IP,
+        "shared_visitor_ip": _CLOUDFLARE_VISITOR_IP if simulate_cloudflare else _PEER_IP,
+        "functional_probe_gap_seconds": functional_probe_gap_seconds,
+        "simulate_cloudflare": simulate_cloudflare,
         "journey_phases": {
             phase: {
                 "request_count": sum(statuses.values()),
@@ -444,11 +565,18 @@ async def run_shared_ip_load(
             for phase, statuses in journey_statuses.items()
         },
         "all_requests_including_probes": request_total,
+        "origin_requests_including_probes": sum(origin_route_requests.values()),
+        "simulated_static_cache_hits": request_total - sum(origin_route_requests.values()),
         "warm_phase_gap_seconds": 10.1,
         "warmup_home_requests": 2,
         "warmup_dashboard_loader_calls": warmup_dashboard_loads,
-        "route_request_counts": {
-            route: sum(statuses.values()) for route, statuses in sorted(route_statuses.items())
+        "route_request_counts": route_request_counts,
+        "origin_route_request_counts": {
+            route: origin_route_requests[route] for route in route_request_counts
+        },
+        "route_status_counts": {
+            route: dict(sorted(statuses.items()))
+            for route, statuses in sorted(route_statuses.items())
         },
         "status_counts": dict(sorted(total_statuses.items())),
         "error_status_counts": statuses_with_errors,
@@ -486,7 +614,8 @@ async def run_shared_ip_load(
         },
         "scope_note": (
             "Offline ASGI/SQLite capacity check only. It does not prove Cloud Run request "
-            "queue behavior, PostgreSQL latency, or Supabase connection capacity."
+            "queue behavior, PostgreSQL latency, Supabase connection capacity, or actual "
+            "Cloudflare cache behavior."
         ),
     }
 
@@ -496,16 +625,23 @@ def main() -> None:
     parser.add_argument("--scratch", required=True, help="local writable scratch directory")
     parser.add_argument("--clients", type=int, default=100)
     parser.add_argument("--simulated-session-latency-ms", type=float, default=4.0)
+    parser.add_argument(
+        "--simulate-cloudflare",
+        action="store_true",
+        help="locally cache public static assets and send authenticated origin headers",
+    )
     args = parser.parse_args()
     if not 100 <= args.clients <= 250:
         parser.error("--clients must be between 100 and 250")
-    result = asyncio.run(
-        run_shared_ip_load(
-            args.scratch,
-            client_count=args.clients,
-            simulated_latency_seconds=args.simulated_session_latency_ms / 1000,
+    with redirect_stdout(sys.stderr):
+        result = asyncio.run(
+            run_shared_ip_load(
+                args.scratch,
+                client_count=args.clients,
+                simulated_latency_seconds=args.simulated_session_latency_ms / 1000,
+                simulate_cloudflare=args.simulate_cloudflare,
+            )
         )
-    )
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 

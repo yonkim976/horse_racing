@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Callable, Hashable, Mapping
 from contextlib import asynccontextmanager
 from datetime import date
 from math import ceil
 from threading import Lock
 from time import monotonic
+from weakref import WeakValueDictionary
 
 from starlette.responses import PlainTextResponse, Response
 
@@ -19,16 +20,25 @@ from horse_racing.web.security import BoundedAsyncGate, BoundedTTLCache
 class HistoryGuard:
     """Reserve two of the three DB slots for work outside historical analysis.
 
-    Only a miss enters this gate. A small burst allows ordinary tab changes.
-    Each accepted miss costs one token, regardless of IP or user-agent.
+    A small burst allows ordinary tab changes. Each cold data load costs one
+    token, regardless of IP or user-agent. Historical rendering still uses
+    the same DB slot when it can reuse the analysis data.
     """
 
     BURST = 12
     REFILL_SECONDS = 2.0
+    MAX_PENDING_READS = 11
+    READ_WAIT_SECONDS = 3.0
+    MAX_PENDING_VARIANTS = 128
+    VARIANT_WAIT_SECONDS = 8.0
 
     def __init__(self, *, enabled: bool = True) -> None:
         self.enabled = enabled
-        self._slots = BoundedAsyncGate(limit=1, max_waiters=3, wait_timeout=1.0)
+        self._slots = BoundedAsyncGate(
+            limit=1, max_waiters=self.MAX_PENDING_READS, wait_timeout=self.READ_WAIT_SECONDS,
+        )
+        self._variants = BoundedAsyncGate(limit=self.MAX_PENDING_VARIANTS, max_waiters=0)
+        self._data_locks: WeakValueDictionary[Hashable, BoundedAsyncGate] = WeakValueDictionary()
         self._lock = Lock()
         self._updated = monotonic()
         self._tokens = float(self.BURST)
@@ -80,7 +90,36 @@ class HistoryGuard:
         return response
 
     @asynccontextmanager
-    async def admit(self) -> AsyncIterator[Response | None]:
+    async def order_variants(self, key: Hashable) -> AsyncIterator[Response | None]:
+        """Allow only one variant of each data query into the historical queue."""
+        if not await self._variants.acquire():
+            yield self.denial("history_lock")
+            return
+        try:
+            # Active requests keep a strong reference. The registry drops an
+            # exact key when the last holder or waiter finishes with its gate.
+            gate = self._data_locks.get(key)
+            if gate is None:
+                gate = BoundedAsyncGate(
+                    limit=1,
+                    max_waiters=self.MAX_PENDING_VARIANTS - 1,
+                    wait_timeout=self.VARIANT_WAIT_SECONDS,
+                )
+                self._data_locks[key] = gate
+            if not await gate.acquire():
+                yield self.denial("history_lock")
+                return
+            try:
+                yield None
+            finally:
+                await asyncio.shield(gate.release())
+        finally:
+            await asyncio.shield(self._variants.release())
+
+    @asynccontextmanager
+    async def admit(
+        self, *, charge: Callable[[], bool] | None = None,
+    ) -> AsyncIterator[Response | None]:
         if not self.enabled:
             yield None
             return
@@ -88,7 +127,7 @@ class HistoryGuard:
             yield self.denial("history_concurrency")
             return
         try:
-            retry = self._take_token()
+            retry = self._take_token() if charge is None or charge() else 0
             yield self.denial("history_rate", retry) if retry else None
         finally:
             await asyncio.shield(self._slots.release())

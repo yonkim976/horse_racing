@@ -21,15 +21,23 @@
 {% endcall %}
 {% call section(3) %}
   <p>마필로그는 웹 서버 운영과 의견 저장, 운영자 인증, 선택한 방문 통계 처리를 아래 업체에 맡깁니다. 업체가 있는 국가와 실제 정보가 저장되는 위치는 다를 수 있습니다.</p>
-  <p class="info-tip"><strong>의견이 전달되는 경로</strong><br>이용자 기기 → 일본 도쿄의 웹 서버 → 대한민국 서울의 데이터베이스</p>
+  <p class="info-tip"><strong>의견이 전달되는 경로</strong><br>이용자 기기 → (Cloudflare 프록시를 경유하는 경우 Cloudflare) → 일본 도쿄의 웹 서버 → 대한민국 서울의 데이터베이스</p>
   <nav class="info-links" aria-label="외부 서비스별 처리 안내">
-    <a href="#cloud">웹 서버와 로그</a><a href="#supabase">의견과 인증</a><a href="#analytics">방문 통계</a><a href="#external">이메일과 인증</a>
+    <a href="#cloudflare">접속 전달과 보안</a><a href="#cloud">웹 서버와 로그</a><a href="#supabase">의견과 인증</a><a href="#analytics">방문 통계</a><a href="#external">이메일과 인증</a>
   </nav>
   <h3>웹 서비스와 데이터 처리 위탁</h3>
+  <div class="info-provider" id="cloudflare">
+    <h4>Cloudflare <span>접속 전달 · 정적 파일 제공 · 보안</span></h4>
+    <p>Cloudflare 프록시를 경유하는 경우 페이지 요청은 먼저 Cloudflare에 도달합니다. IP 주소, 요청 주소와 시각, 브라우저 정보 등이 처리될 수 있으며, 의견 제출 시 내용과 선택 이메일·첨부한 조회 조건, 운영자 로그인 시 인증과 세션 정보도 해당 요청에 포함되면 경유합니다. 의견 데이터베이스에 IP 주소를 저장하지 않는 것과 접속 과정에서 IP 주소를 처리하는 것은 다릅니다.</p>
+    <p>Cloudflare는 요청 전달, 공개 정적 파일 제공과 비정상 요청 차단에 사용됩니다. 원본 서버에 전달되는 요청에는 방문자 IP 주소가 전달될 수 있습니다. 캐시에서 응답하거나 보안 규칙으로 차단된 요청은 원본 서버에 도달하지 않을 수 있습니다.</p>
+    <p><strong>국외 처리와 보관</strong> Cloudflare의 공개 방침은 미국과 유럽경제지역을 중심으로 정보를 보관하고 다른 국가에서 처리하거나 접근할 수 있다고 안내합니다. 마필로그의 실제 처리·보관·지원 접근 국가, 수령 법인, 재위탁 범위와 데이터별 보유 기간은 확인 중입니다. Cloudflare의 보유 기간은 데이터 유형과 목적 등에 따라 다르며 아래 Google Cloud 기록 기간과 같다고 볼 수 없습니다.</p>
+    <p><strong>법적 근거와 선택</strong> 해당 처리와 국외 이전의 법적 근거 및 거부 절차는 확인 중입니다. 방문 통계의 선택과는 별개로, 프록시를 경유하는 사이트에 접속하면 요청 전달과 보안 처리가 시작됩니다. ‘필수만 허용’을 선택해도 이 처리는 중단되지 않습니다. 문의와 권리 요청은 <a href="#rights">개인정보 보호책임자</a>에게 보내 주세요.</p>
+    <div class="info-sources"><a href="https://www.cloudflare.com/privacypolicy/" rel="noreferrer">Cloudflare 개인정보처리방침 ↗</a><a href="https://developers.cloudflare.com/dns/proxy-status/" rel="noreferrer">프록시 동작 ↗</a><a href="https://www.cloudflare.com/gdpr/subprocessors/cloudflare-services/" rel="noreferrer">재위탁 업체 ↗</a></div>
+  </div>
   <div class="info-provider" id="cloud">
     <h4>Google Cloud <span>웹 서버 · 접속 기록</span></h4>
     <p><strong>업체와 업무</strong> 한국 청구지에 적용되는 표준계약상 판매 법인은 Google Cloud Korea LLC입니다. Google Asia Pacific Pte. Ltd.(싱가포르)와 관계사가 약정에 따라 서비스를 제공합니다.</p>
-    <p><strong>전송과 보관</strong> 페이지 조회나 의견 제출 시 IP 주소, 요청 주소, 브라우저 정보와 제출한 내용이 HTTPS로 일본 도쿄의 Cloud Run 서버에 전달됩니다. Cloud Logging의 일반 기록은 30일, 필수 감사 기록은 400일 보관합니다. 두 저장소는 모두 <strong>글로벌 위치 설정</strong>으로, 로그 보관 국가는 한 국가로 지정되어 있지 않습니다.</p>
+    <p><strong>전송과 보관</strong> 페이지 조회나 의견 제출 시 원본 서버에 도달하는 요청의 IP 주소, 요청 주소, 브라우저 정보와 제출한 내용이 HTTPS로 일본 도쿄의 Cloud Run 서버에 전달됩니다. Cloudflare 프록시를 경유하는 경우 먼저 Cloudflare를 거칩니다. Cloud Logging의 일반 기록은 30일, 필수 감사 기록은 400일 보관합니다. 두 저장소는 모두 <strong>글로벌 위치 설정</strong>으로, 로그 보관 국가는 한 국가로 지정되어 있지 않습니다.</p>
     <p><strong>재위탁</strong> Google은 일본 데이터센터 운영에 Asa G.K.와 Google Cloud Japan G.K.를, 서비스 유지보수와 기술 지원에 Google Cloud Japan G.K.와 Google Japan G.K. 등을 명시합니다. 개별 요청을 처리한 업체는 달라질 수 있습니다.</p>
     <p><strong>거부 시 영향</strong> 도쿄 서버로의 전송을 원하지 않으면 사이트 접속을 중단해 주세요. 서버 연결을 차단하면 경주 정보 조회와 의견 접수가 제한됩니다.</p>
     <div class="info-sources"><a href="https://support.google.com/cloud/contact/dpo" rel="noreferrer">Google Cloud 문의 ↗</a><a href="https://cloud.google.com/terms/google-entity" rel="noreferrer">계약 법인 ↗</a><a href="https://cloud.google.com/terms/subprocessors" rel="noreferrer">재위탁 업체와 업무 ↗</a></div>
@@ -60,7 +68,7 @@
   <p class="info-tip"><strong>국외 이전에 관한 안내</strong> 방문 통계 동의는 통계 분석에만 적용됩니다. 웹 서버와 의견 접수에 필요한 국외 처리위탁·보관에 대해서는 개인정보 보호법 제28조의8 제1항 제3호의 계약 체결·이행 요건을 충족하는지 확인 중입니다. 이메일과 외부 인증의 처리 국가와 이전 근거도 별도로 확인 중입니다. <a href="#rights">이전 관련 문의와 권리 행사</a></p>
 {% endcall %}
 {% call section(4) %}
-  <p>화면에 쓰이는 글꼴은 마필로그 서버에서 직접 제공합니다. 글꼴을 불러올 때 외부 글꼴 서비스로 접속 정보를 보내지 않습니다.</p>
+  <p>화면에 쓰이는 글꼴은 마필로그에서 제공합니다. 별도의 외부 글꼴 서비스를 불러오지는 않으며, Cloudflare 프록시를 경유하는 경우 글꼴 요청도 Cloudflare를 거칠 수 있습니다.</p>
   <p>브라우저의 개인정보 보호 설정에서 쿠키를 차단하거나 삭제할 수 있습니다. 사이트 데이터를 삭제하면 현재 브라우저에 저장된 관심 목록과 메모도 지워집니다.</p>
   <dl class="info-list">
     <div><dt>화면 방식</dt><dd>모바일·데스크톱 선택은 최대 1년 기억합니다. ‘자동’을 선택하면 쿠키를 지웁니다. 차단하면 기기에 맞는 기본 화면으로 열립니다.</dd></div>

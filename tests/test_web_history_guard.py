@@ -95,7 +95,7 @@ def test_cancelled_history_waiter_does_not_leak_capacity():
 
         async with guard.admit() as first:
             assert first is None
-            waiting = [asyncio.create_task(load()) for _ in range(3)]
+            waiting = [asyncio.create_task(load()) for _ in range(HistoryGuard.MAX_PENDING_READS)]
             await asyncio.sleep(0)
             refused = await load()
             assert refused.status_code == 429
@@ -103,8 +103,99 @@ def test_cancelled_history_waiter_does_not_leak_capacity():
             waiting[0].cancel()
             with pytest.raises(asyncio.CancelledError):
                 await waiting[0]
-        assert await asyncio.gather(*waiting[1:]) == [None, None]
+        assert await asyncio.gather(*waiting[1:]) == [None] * (HistoryGuard.MAX_PENDING_READS - 1)
         assert await load() is None
+
+    asyncio.run(exercise())
+
+
+def test_history_waits_are_bounded_and_reusable_after_timeout(monkeypatch):
+    monkeypatch.setattr(HistoryGuard, "MAX_PENDING_VARIANTS", 2)
+    monkeypatch.setattr(HistoryGuard, "VARIANT_WAIT_SECONDS", 0.03)
+    monkeypatch.setattr(HistoryGuard, "READ_WAIT_SECONDS", 0.03)
+
+    async def exercise():
+        guard = HistoryGuard()
+
+        async def alternate():
+            async with guard.order_variants("shared") as result:
+                return result
+
+        async with guard.order_variants("shared") as first:
+            assert first is None
+            cancelled = asyncio.create_task(alternate())
+            await asyncio.sleep(0)
+            cancelled.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await cancelled
+            timeout = await alternate()
+            assert timeout.policy_diagnostics["reason"] == "history_lock"
+            async with guard.order_variants("independent") as other:
+                assert other is None
+        assert await alternate() is None
+
+        async with guard.admit() as first:
+            assert first is None
+            async with guard.admit() as timeout:
+                assert timeout.policy_diagnostics["reason"] == "history_concurrency"
+        async with guard.admit() as next_read:
+            assert next_read is None
+
+    asyncio.run(exercise())
+
+
+def test_history_variants_use_one_data_load_and_keep_distinct_read_budget(tmp_path, monkeypatch):
+    import importlib
+
+    import httpx
+    from test_dashboard import seeded_session
+
+    module = importlib.import_module("horse_racing.web.app")
+    monkeypatch.setattr(module, "today_seoul", lambda: TODAY)
+    monkeypatch.setattr(history_guard, "monotonic", lambda: 100.0)
+    monkeypatch.setattr(HistoryGuard, "BURST", 1)
+    monkeypatch.setenv("MAPILOG_DISABLE_HISTORY_LIMIT", "0")
+    original = module.load_race_analysis_page
+    loads = []
+
+    def load(*args, **kwargs):
+        loads.append(kwargs["race_id"])
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(module, "load_race_analysis_page", load)
+    factory = seeded_session(tmp_path)
+
+    async def exercise():
+        transport = httpx.ASGITransport(app=module.create_app(factory))
+        async with httpx.AsyncClient(
+            transport=transport, base_url="https://test.invalid",
+        ) as client:
+            field, records, fragment, compact = await asyncio.gather(
+                client.get("/analysis?race_id=1&tab=field"),
+                client.get("/analysis?race_id=1&tab=records&history_limit=10"),
+                client.get("/analysis?race_id=1&tab=pace", headers={
+                    "X-Analysis-Fragment": "workspace",
+                }),
+                client.get("/races/1", headers={"User-Agent": "Mozilla/5.0 iPhone"}),
+            )
+            for response in (field, records, fragment, compact):
+                assert response.status_code == 200
+            assert 'data-analysis-tab-current="field"' in field.text
+            assert 'data-analysis-tab-current="records"' in records.text
+            assert fragment.headers["x-analysis-fragment"] == "workspace"
+            assert loads == [1]
+            for path in (
+                "/analysis?race_id=2", "/analysis?race_id=1&history_limit=60",
+                "/analysis?race_id=1&q=private", "/api/analysis/export.csv?race_id=1",
+            ):
+                denied = await client.get(path)
+                assert denied.status_code == 429
+                assert denied.headers["cache-control"] == "no-store"
+                assert denied.headers["retry-after"] == "2"
+            assert (await client.get("/analysis?race_id=1&tab=field")).headers[
+                "x-mapilog-cache"
+            ] == "HIT"
+            assert loads == [1]
 
     asyncio.run(exercise())
 

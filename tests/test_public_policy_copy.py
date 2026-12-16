@@ -63,7 +63,9 @@ def test_public_policy_copy_does_not_show_internal_draft_or_unavailable_features
         policy = client.get("/privacy").text
     footer = (TEMPLATES / "_site_footer.html").read_text(encoding="utf-8")
 
-    assert '<time datetime="2026-12-14">2026년 12월 14일</time>' in policy
+    assert '<time datetime="2026-12-16">2026년 12월 16일</time>' in policy
+    assert "Cloudflare 프록시를 경유하는 경우" in policy
+    assert "‘필수만 허용’을 선택해도 이 처리는 중단되지 않습니다" in policy
     assert "게시 전 검토본" not in policy
     assert "실제 게시일이나 운영 반영일이 아닙니다" not in policy
     assert "자동 삭제 기능은 구현되어 있지 않습니다" not in policy
@@ -131,7 +133,9 @@ def test_final_public_pages_render_without_database_access(monkeypatch) -> None:
         page = BeautifulSoup(response.text, "html.parser")
         assert page.select_one("body.mapilog-page .mag-header")
         assert page.select_one("main#mag-main .public-info")
-        assert not re.search(r"BETA|베타|시험 운영|시범 운영|디자인 시안|검토용|초안", page.get_text())
+        assert not re.search(
+            r"BETA|베타|시험 운영|시범 운영|디자인 시안|검토용|초안", page.get_text()
+        )
         footer = page.select_one("footer.site-footer")
         assert [link["href"] for link in footer.select("nav a")] == ["/guide", "/privacy"]
         for control in ("feedback", "stats"):
@@ -193,7 +197,7 @@ def test_web_fonts_are_served_locally_with_licenses_and_versioned_caching() -> N
             for host in ("fonts.googleapis.com", "fonts.gstatic.com", "cdn.jsdelivr.net"):
                 assert host not in response.text and host not in policy
             page = BeautifulSoup(response.text, "html.parser")
-            assert "글꼴은 마필로그 서버에서 직접 제공합니다" in page.get_text()
+            assert "글꼴은 마필로그에서 제공합니다" in page.get_text()
             sheets = page.select('link[rel="stylesheet"][href*="/static/fonts/"]')
             assert len(sheets) == 2
             for sheet in sheets:
