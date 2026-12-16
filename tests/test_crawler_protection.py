@@ -7,7 +7,7 @@ from fastapi.responses import PlainTextResponse
 from fastapi.testclient import TestClient
 
 from horse_racing.web.app import create_app
-from horse_racing.web.crawler_policy import scanner_probe_reason
+from horse_racing.web.crawler_policy import BLOCKED_BULK_CRAWLERS, scanner_probe_reason
 
 
 def forbidden_database():
@@ -69,7 +69,10 @@ class CrawlerProtectionTests(unittest.TestCase):
                         response = client.request(method, path)
                     self.assertEqual(response.status_code, 404)
                     self.assertEqual(response.content, b"")
-                    self.assertEqual(response.headers["cache-control"], "no-store")
+                    # The admin middleware keeps its stricter policy even for rejected probes.
+                    expected = "private, no-store" if path.startswith("/admin/") else "no-store"
+                    self.assertEqual(response.headers["cache-control"], expected)
+                    self.assertEqual(response.headers["x-robots-tag"], "noindex, nofollow")
                     self.assertEqual(calls, [])
 
     def test_search_agent_does_not_bypass_probe_guard(self):
@@ -79,6 +82,36 @@ class CrawlerProtectionTests(unittest.TestCase):
                 response = client.get("/.git/config", headers={"User-Agent": ua})
             self.assertEqual(response.status_code, 404)
             self.assertEqual(calls, [])
+
+    def test_bulk_policy_covers_editorial_pages_sitemap_and_expensive_routes(self):
+        with TestClient(create_app(session_factory=forbidden_database)) as client:
+            robots = client.get("/robots.txt")
+            policy = RobotFileParser()
+            policy.parse(robots.text.splitlines())
+            self.assertIn("GPTBot", BLOCKED_BULK_CRAWLERS)
+            self.assertIn("Claude-SearchBot", BLOCKED_BULK_CRAWLERS)
+            self.assertIn("SerpstatBot", BLOCKED_BULK_CRAWLERS)
+            for agent in BLOCKED_BULK_CRAWLERS:
+                headers = {"User-Agent": f"Mozilla/5.0 (compatible; {agent}/1.0)"}
+                self.assertFalse(policy.can_fetch(agent, "https://mapilog.xyz/racing-guide/1"))
+                for path in ("/racing-guide/1", "/sitemap.xml", "/analysis", "/races/1"):
+                    with self.subTest(agent=agent, path=path):
+                        denied = client.get(path, headers=headers)
+                        self.assertEqual(denied.status_code, 403)
+                        self.assertEqual(denied.content, b"")
+                        self.assertIn("no-store", denied.headers["cache-control"])
+                        self.assertEqual(denied.headers["x-robots-tag"], "noindex, nofollow")
+
+    def test_search_crawlers_can_read_notes_without_database(self):
+        paths = ("/sitemap.xml", "/racing-data", "/racing-guide/3", "/stories/gangpungma")
+        for agent in ("Googlebot", "Yeti", "bingbot", "OAI-SearchBot"):
+            with self.subTest(agent=agent), TestClient(create_app(forbidden_database)) as client:
+                headers = {"User-Agent": agent + "/1.0"}
+                policy = RobotFileParser()
+                policy.parse(client.get("/robots.txt", headers=headers).text.splitlines())
+                for path in paths:
+                    self.assertTrue(policy.can_fetch(agent, "https://mapilog.xyz" + path))
+                    self.assertEqual(client.get(path, headers=headers).status_code, 200)
 
     def test_public_files_and_ordinary_queries_are_not_scanner_paths(self):
         paths = ("/robots.txt", "/sitemap.xml", "/sitemap-index.xml", "/sitemap-races.xml",

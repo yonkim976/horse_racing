@@ -175,3 +175,89 @@ def test_jsonld_escapes_names_and_privacy_stays_noindex(factory):
         assert '<script>alert("name")</script>' not in response.text
         privacy = client.get("/privacy?utm_source=example")
         assert 'content="noindex,follow"' in privacy.text
+
+
+def _no_database():
+    raise AssertionError("Static editorial pages and the primary sitemap must not query the DB")
+
+
+def _graph_by_type(soup):
+    scripts = soup.select('script[type="application/ld+json"]')
+    assert len(scripts) == 1
+    graph = json.loads(scripts[0].string)["@graph"]
+    assert len({node["@id"] for node in graph}) == len(graph)
+    return {node["@type"]: node for node in graph}
+
+
+@pytest.mark.parametrize("layout", ["desktop", "mobile"])
+def test_editorial_markup_uses_visible_content_and_only_known_dates(layout):
+    from horse_racing.web.home_media import RACING_GUIDES
+    from horse_racing.web.horse_stories import HORSE_STORIES
+    from horse_racing.web.racing_data import load_data_stories
+
+    notes = load_data_stories()
+    paths = [
+        *(f"/racing-guide/{guide.number}" for guide in RACING_GUIDES),
+        *(story.href for story in HORSE_STORIES),
+        *(f"/racing-data/{slug}" for slug in notes),
+    ]
+    with TestClient(create_app(_no_database)) as client:
+        urls = locations(client.get("/sitemap.xml").content)
+        assert len(urls) == len(set(urls))
+        assert "https://mapilog.xyz/racing-data" in urls
+        for path in paths:
+            canonical = "https://mapilog.xyz" + path
+            assert canonical in urls
+            response = client.get(path, params={"layout": layout, "utm_source": "test"})
+            assert response.status_code == 200
+            doc = BeautifulSoup(response.text, "html.parser")
+            assert doc.html["data-layout"] == layout
+            assert doc.select_one('meta[name="robots"]')["content"] == "index,follow"
+            assert doc.select_one('link[rel="canonical"]')["href"] == canonical
+            assert doc.select_one('meta[property="og:type"]')["content"] == "article"
+            nodes = _graph_by_type(doc)
+            article = nodes["Article"]
+            assert article["url"] == canonical
+            assert article["headline"] == doc.select_one("article h1").get_text(strip=True)
+            assert article["author"]["name"] == "마필로그"
+            assert article["publisher"]["@id"] == nodes["Organization"]["@id"]
+            assert article["mainEntityOfPage"]["@id"] == nodes["WebPage"]["@id"]
+            assert nodes["WebPage"]["mainEntity"]["@id"] == article["@id"]
+            trail = nodes["BreadcrumbList"]
+            assert nodes["WebPage"]["breadcrumb"]["@id"] == trail["@id"]
+            assert [x["item"] for x in trail["itemListElement"]] == [
+                "https://mapilog.xyz/", canonical.rsplit("/", 1)[0], canonical,
+            ]
+            if path.startswith("/racing-data/"):
+                assert article["datePublished"] == doc.select_one("article time")["datetime"]
+                assert article["citation"] == doc.select_one(".racing-data-sources a")["href"]
+                assert "image" not in article  # No brand favicon as the story illustration.
+            else:
+                assert "datePublished" not in article
+                assert article["image"] == doc.select_one('meta[property="og:image"]')["content"]
+            assert "dateModified" not in article
+            if "citation" in article:
+                href = article["citation"].removeprefix("https://mapilog.xyz")
+                assert doc.select_one("article").find("a", href=href)
+
+
+def test_homepage_publisher_matches_visible_channel(factory):
+    with TestClient(create_app(factory)) as client:
+        doc = BeautifulSoup(client.get("/").text, "html.parser")
+    nodes = _graph_by_type(doc)
+    assert "Article" not in nodes
+    assert nodes["WebSite"]["publisher"]["@id"] == nodes["Organization"]["@id"]
+    assert nodes["Organization"]["sameAs"] == [doc.select_one("#mapilog-tv .mag-between a")["href"]]
+    assert "경마 일정" in doc.title.get_text()
+    assert nodes["WebPage"]["description"] == doc.select_one('meta[name="description"]')["content"]
+
+
+@pytest.mark.parametrize("path", ["/racing-data", "/stories", "/racing-guide", "/privacy"])
+def test_non_article_pages_do_not_claim_editorial_metadata(path):
+    with TestClient(create_app(_no_database)) as client:
+        doc = BeautifulSoup(client.get(path).text, "html.parser")
+        assert "Article" not in _graph_by_type(doc)
+        assert doc.select_one('meta[property="og:type"]')["content"] == "website"
+        missing = client.get(path + "/missing-page")
+        assert missing.status_code == 404
+        assert "application/ld+json" not in missing.text

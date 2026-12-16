@@ -1,6 +1,6 @@
 {% extends "racing_guide/base.html" %}
 {% block title %}{{ guide.title }} | 경마 길라잡이 {{ guide.number }}편 · 마필로그{% endblock %}
-{% block meta_description %}{{ guide.teaser }}{% endblock %}
+{% block meta_description %}{{ guide.text }}{% endblock %}
 
 {% macro records(caption, columns, rows) %}
 <table class="book-record">
@@ -26,12 +26,14 @@
     </header>
     {% include "racing_guide/_lesson_" ~ guide.number ~ ".html" %}
     <footer>
+      <p>글　마필로그</p>
       {% if guide.number == 1 %}
       <p>자료　한국마사회 경주마 현황 · 2026년 12월 8일 집계</p>
       <a href="/horses">현역마 목록 보기 <span aria-hidden="true">→</span></a>
-      {% else %}
+      {% elif record_path %}
       <p>자료　한국마사회 부산경남 제1경주 출마표 및 성적표 · 2022년 6월 24일</p>
-      <a href="/schedule?date=2022-06-24&amp;meet=3">부산 1경주 기록 보기 <span aria-hidden="true">→</span></a>
+      <a href="{{ record_path }}">부산 1경주 결과와 구간 기록 보기 <span aria-hidden="true">→</span></a>
+      <a href="/schedule?date=2022-06-24&amp;meet=3">당일 전체 일정 보기 <span aria-hidden="true">→</span></a>
       {% if guide.number == 2 %}<a href="/horses/0045340">글로벌히트 정보 보기 <span aria-hidden="true">→</span></a>{% endif %}
       {% endif %}
     </footer>

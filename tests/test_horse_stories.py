@@ -63,6 +63,11 @@ def test_gangpungma_chapters_link_to_video_timestamps_and_race_sources(client):
     assert all(link["target"] == "_blank" and "noopener" in link["rel"] for link in chapters)
     assert main.find("a", href="/articles/2026-12-06-seoul-9r")
     assert main.find("a", href="/races/55612?view=full")
+    footer = main.select_one(".story-text footer")
+    assert "글 마필로그" in " ".join(footer.get_text(" ", strip=True).split())
+    assert footer.find("a", href="#milestones")
+    source_video = footer.find("a", href=VIDEO_URL)
+    assert source_video["target"] == "_blank" and "noopener" in source_video["rel"]
 
 
 @pytest.mark.parametrize("path", [INDEX_PATH, STORY_PATH])

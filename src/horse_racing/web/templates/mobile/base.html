@@ -7,8 +7,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="naver-site-verification" content="a71202c329d9767a2c3589e8637e278720be227f">
     <meta name="description" content="{% block meta_description %}한국 경마 일정과 결과, 출전마 기록과 예측 확률을 확인하는 마필로그 Mapilog{% endblock %}">
-    {% with seo_title = self.title()|striptags %}{% include "_seo_head.html" %}{% endwith %}
-    <meta property="og:type" content="website">
+    {% with seo_title = self.title()|striptags, seo_description = self.meta_description()|striptags %}{% include "_seo_head.html" %}{% endwith %}
     <meta property="og:locale" content="ko_KR">
     <meta property="og:site_name" content="마필로그 Mapilog">
     <meta property="og:title" content="{{ self.title()|striptags }}">

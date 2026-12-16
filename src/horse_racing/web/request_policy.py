@@ -324,10 +324,23 @@ class RequestPolicy:
         self._requests: OrderedDict[
             tuple[str, str], _DualRateBucket | deque[float]
         ] = OrderedDict()
+        self._next_expiry = float("-inf")
 
     @staticmethod
     def is_database_backed(path: str) -> bool:
         return _category(path) is not None
+
+    def release_rejected_analysis(self, client_key: str) -> None:
+        """A history miss shed before rendering should not crowd out today's shared NAT.
+
+        The general client, expensive-read and crawler limits still count the
+        attempt. Only the pre-reserved /analysis route token is returned.
+        """
+        with self._lock:
+            bucket = self._requests.get((client_key, "analysis"))
+            if isinstance(bucket, _DualRateBucket):
+                bucket.burst_tokens = min(bucket.burst_limit, bucket.burst_tokens + 1)
+                bucket.window_tokens = min(bucket.window_limit, bucket.window_tokens + 1)
 
     def check_request(
         self, request: Request, *, client_key: str, now: float | None = None
@@ -344,15 +357,19 @@ class RequestPolicy:
         with self._lock:
             # Drop only quota state that has not been touched for a whole
             # window; saturation still fails closed for new clients.
-            expired = [
-                key for key, bucket in self._requests.items()
-                if (
-                    current - (bucket[-1] if isinstance(bucket, deque) else bucket.last_seen)
-                    >= _WINDOW
-                )
-            ]
-            for key in expired:
-                self._requests.pop(key, None)
+            # A rotating-IP burst should not scan every active client on every
+            # request. Touching a bucket can only postpone its expiry.
+            if current >= self._next_expiry:
+                self._next_expiry = current + _WINDOW
+                expired = []
+                for key, bucket in self._requests.items():
+                    last = bucket[-1] if isinstance(bucket, deque) else bucket.last_seen
+                    if current - last >= _WINDOW:
+                        expired.append(key)
+                    else:
+                        self._next_expiry = min(self._next_expiry, last + _WINDOW)
+                for key in expired:
+                    self._requests.pop(key, None)
             keys = [(client_key, group) for group in categories]
             missing = sum(key not in self._requests for key in keys)
             if len(self._requests) + missing > _MAX_CLIENT_BUCKETS:

@@ -4,12 +4,13 @@ import asyncio
 import ipaddress
 import sys
 from collections import OrderedDict, deque
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import asynccontextmanager, contextmanager
-from dataclasses import dataclass, fields, is_dataclass
+from dataclasses import dataclass, field, fields, is_dataclass
 from math import ceil
 from threading import RLock
 from time import monotonic
+from typing import Literal
 
 
 @dataclass
@@ -446,6 +447,7 @@ class BoundedRequestLimiter:
         self.idle_ttl = idle_ttl
         self._times: OrderedDict[tuple[str, str], _DualRateBucket] = OrderedDict()
         self._crawler_times: dict[tuple[str, str], deque[float]] = {}
+        self._next_expiry = float("-inf")
         self._lock = RLock()
 
     def allow(
@@ -568,18 +570,53 @@ class BoundedRequestLimiter:
             return len(self._times)
 
     def _prune(self, now: float) -> None:
-        expired = [
-            key for key, bucket in self._times.items()
-            if now - bucket.last_seen >= self.idle_ttl
-        ]
+        if now < self._next_expiry:
+            return
+        self._next_expiry = now + self.idle_ttl
+        expired = []
+        for key, bucket in self._times.items():
+            if now - bucket.last_seen >= self.idle_ttl:
+                expired.append(key)
+            else:
+                self._next_expiry = min(self._next_expiry, bucket.last_seen + self.idle_ttl)
         for key in expired:
             self._times.pop(key, None)
             self._crawler_times.pop(key, None)
 
 
-def parse_trusted_proxy_cidrs(
-    value: str | None,
-) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]:
+type _IPAddress = ipaddress.IPv4Address | ipaddress.IPv6Address
+type _ProxyNetworks = tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]
+type _IdentitySource = Literal["peer", "trusted_forwarded_for", "authenticated_origin", "unknown"]
+type _CandidateStatus = Literal[
+    "missing", "duplicate", "invalid", "no_client", "valid", "valid_untrusted",
+]
+
+
+@dataclass(frozen=True, slots=True)
+class ClientIdentity:
+    rate_key: str = field(repr=False)
+    source: _IdentitySource
+    family: int | None
+    peer_matches: bool | None
+    origin_status: _CandidateStatus
+    origin_matches: bool | None
+    xff_status: _CandidateStatus
+    xff_matches: bool | None
+
+    def diagnostics(self) -> dict[str, str | int | bool | None]:
+        """Return fixed-cardinality logging fields with no IPs or header values."""
+        return {
+            "client_ip_source": self.source,
+            "client_ip_family": self.family,
+            "client_ip_peer_matches": self.peer_matches,
+            "client_ip_origin_status": self.origin_status,
+            "client_ip_origin_matches": self.origin_matches,
+            "client_ip_xff_status": self.xff_status,
+            "client_ip_xff_matches": self.xff_matches,
+        }
+
+
+def parse_trusted_proxy_cidrs(value: str | None) -> _ProxyNetworks:
     """Parse explicit proxy CIDRs. Empty configuration trusts no proxy headers."""
     if not value or not value.strip():
         return ()
@@ -595,56 +632,132 @@ def parse_trusted_proxy_cidrs(
     return tuple(networks)
 
 
-def _is_trusted(address: ipaddress.IPv4Address | ipaddress.IPv6Address, networks) -> bool:
+def _is_trusted(address: _IPAddress, networks: _ProxyNetworks) -> bool:
     return any(address.version == network.version and address in network for network in networks)
+
+
+def _parse_ip(value: str) -> _IPAddress | None:
+    value = value.strip(" \t")
+    # Zone identifiers are local interface names and must not create rate keys.
+    if len(value) > 45 or "%" in value:
+        return None
+    try:
+        return ipaddress.ip_address(value)
+    except ValueError:
+        return None
+
+
+def _canonical_ip(address: _IPAddress | None) -> _IPAddress | None:
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        return address.ipv4_mapped
+    return address
+
+
+def _single_ip_candidate(values: Sequence[str]) -> tuple[_IPAddress | None, _CandidateStatus]:
+    if not values:
+        return None, "missing"
+    if len(values) != 1:
+        return None, "duplicate"
+    if len(values[0]) > 128:
+        return None, "invalid"
+    address = _parse_ip(values[0])
+    return (address, "valid") if address is not None else (None, "invalid")
+
+
+def _forwarded_for_candidate(
+    values: Sequence[str],
+    networks: _ProxyNetworks,
+) -> tuple[_IPAddress | None, _CandidateStatus]:
+    if not values:
+        return None, "missing"
+    if len(values) != 1:
+        return None, "duplicate"
+    if len(values[0]) > 2048:
+        return None, "invalid"
+    parts = values[0].split(",", maxsplit=32)
+    if len(parts) > 32:
+        return None, "invalid"
+    chain = []
+    for part in parts:
+        address = _parse_ip(part)
+        if address is None:
+            return None, "invalid"
+        chain.append(address)
+    # The nearest address outside configured proxy ranges bounds the trust chain.
+    for hop in reversed(chain):
+        if not _is_trusted(hop, networks):
+            return hop, "valid"
+    return None, "no_client"
+
+
+def resolve_client_identity(
+    peer: str | None,
+    forwarded_for_values: Sequence[str],
+    trusted_proxy_cidrs: _ProxyNetworks,
+    *,
+    origin_ip_values: Sequence[str] = (),
+    origin_authenticated: bool = False,
+) -> ClientIdentity:
+    """Select a rate key and summarize candidates without disclosing their values.
+
+    Set origin_authenticated only after checking the origin credential and only
+    pass values of the configured header that the authenticated ingress injects.
+    The caller must reject authenticated origin requests with an invalid client
+    header by requiring the authenticated_origin source.
+    """
+    peer_ip = _parse_ip(peer or "")
+    peer_trusted = peer_ip is not None and _is_trusted(peer_ip, trusted_proxy_cidrs)
+    origin_ip, origin_status = _single_ip_candidate(origin_ip_values)
+    xff_ip, xff_status = _forwarded_for_candidate(forwarded_for_values, trusted_proxy_cidrs)
+
+    peer_ip = _canonical_ip(peer_ip)
+    origin_ip = _canonical_ip(origin_ip)
+    xff_ip = _canonical_ip(xff_ip)
+    selected = peer_ip
+    source: _IdentitySource = "peer" if peer_ip is not None else "unknown"
+    if xff_ip is not None:
+        if peer_trusted:
+            selected, source = xff_ip, "trusted_forwarded_for"
+        else:
+            xff_status = "valid_untrusted"
+    if origin_ip is not None:
+        if origin_authenticated:
+            selected, source = origin_ip, "authenticated_origin"
+        else:
+            origin_status = "valid_untrusted"
+
+    return ClientIdentity(
+        rate_key=str(selected) if selected is not None else (peer or "unknown"),
+        source=source,
+        family=selected.version if selected is not None else None,
+        peer_matches=selected == peer_ip if selected is not None and peer_ip is not None else None,
+        origin_status=origin_status,
+        origin_matches=(
+            selected == origin_ip if selected is not None and origin_ip is not None else None
+        ),
+        xff_status=xff_status,
+        xff_matches=selected == xff_ip if selected is not None and xff_ip is not None else None,
+    )
 
 
 def resolve_client_ip(
     peer: str | None,
     forwarded_for: str | None,
-    trusted_proxy_cidrs: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...],
+    trusted_proxy_cidrs: _ProxyNetworks,
 ) -> str:
     """Resolve a client only through a validated chain of explicitly trusted peers."""
-    fallback = peer or "unknown"
-    try:
-        peer_ip = ipaddress.ip_address(peer or "")
-    except ValueError:
-        return fallback
-    if not forwarded_for or not _is_trusted(peer_ip, trusted_proxy_cidrs):
-        return str(peer_ip)
-    # Bound parsing work and reject the entire header if any hop is malformed.
-    if len(forwarded_for) > 2048:
-        return str(peer_ip)
-    try:
-        chain = [ipaddress.ip_address(part.strip()) for part in forwarded_for.split(",")]
-    except ValueError:
-        return str(peer_ip)
-    if not chain or len(chain) > 32:
-        return str(peer_ip)
-    candidate = chain[-1]
-    # XFF is client, proxy1, ..., proxyN. Walk from the nearest hop outward;
-    # stop at the first address not in our explicit trusted-proxy set.
-    for hop in reversed(chain):
-        if _is_trusted(hop, trusted_proxy_cidrs):
-            continue
-        candidate = hop
-        break
-    else:
-        candidate = chain[0]
-    return str(candidate)
+    values = (forwarded_for,) if forwarded_for is not None else ()
+    return resolve_client_identity(peer, values, trusted_proxy_cidrs).rate_key
 
 
 def trusted_forwarded_scheme(
     peer: str | None,
     forwarded_proto: str | None,
-    trusted_proxy_cidrs: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...],
+    trusted_proxy_cidrs: _ProxyNetworks,
 ) -> str | None:
     """Return a validated forwarded scheme only when the direct peer is trusted."""
-    try:
-        peer_ip = ipaddress.ip_address(peer or "")
-    except ValueError:
-        return None
-    if not _is_trusted(peer_ip, trusted_proxy_cidrs):
+    peer_ip = _parse_ip(peer or "")
+    if peer_ip is None or not _is_trusted(peer_ip, trusted_proxy_cidrs):
         return None
     if forwarded_proto and forwarded_proto.strip().lower() in {"http", "https"}:
         return forwarded_proto.strip().lower()

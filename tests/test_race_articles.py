@@ -1,6 +1,6 @@
 import json
 import re
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from time import monotonic
 from xml.etree import ElementTree
@@ -216,8 +216,8 @@ def test_article_publication_metadata_on_desktop_mobile_and_sitemap(article_data
     with writer.begin() as session:
         publish_articles(session, articles)
         row = session.get(RaceArticle, slug)
-        row.published_at = datetime(2026, 12, 1, 19, 27, tzinfo=timezone.utc)
-        row.updated_at = datetime(2026, 12, 2, 20, 37, tzinfo=timezone.utc)
+        row.published_at = datetime(2026, 12, 1, 19, 27, tzinfo=UTC)
+        row.updated_at = datetime(2026, 12, 2, 20, 37, tzinfo=UTC)
 
     path = f"/articles/{slug}"
     canonical = f"https://mapilog.xyz{path}"
@@ -237,11 +237,19 @@ def test_article_publication_metadata_on_desktop_mobile_and_sitemap(article_data
                 "작성 마필로그 발행 2026.12.02 04:27 수정 2026.12.03 05:37"
             )
             assert [tag["datetime"] for tag in byline.select("time")] == [published, modified]
-            graph = json.loads(detail.select_one('script[type="application/ld+json"]').string)["@graph"]
+            script = detail.select_one('script[type="application/ld+json"]')
+            graph = json.loads(script.string)["@graph"]
             article = next(node for node in graph if node["@type"] == "Article")
             assert article["mainEntityOfPage"]["@id"] == canonical + "#webpage"
             assert article["headline"] == headline
             assert article["author"]["name"] == "마필로그"
+            publisher = next(node for node in graph if node["@type"] == "Organization")
+            assert article["publisher"]["@id"] == publisher["@id"]
+            trail = next(node for node in graph if node["@type"] == "BreadcrumbList")
+            assert trail["itemListElement"][-1]["item"] == canonical
+            for field, value in (("published", published), ("modified", modified)):
+                tag = detail.select_one(f'meta[property="article:{field}_time"]')
+                assert tag["content"] == value
             assert article["datePublished"] == published
             assert article["dateModified"] == modified
 
@@ -257,7 +265,8 @@ def test_article_preoff_status_follows_same_article_revision(article_database, m
     article = load_article_files([_SEED_DIR / f"{slug}.json"])[slug]
     article["summary"].insert(0, {
         "lead": "사전 분석",
-        "text": "출발 25분 전인 10:10에 그때까지 확인된 주로·마체중·출전 변경을 이 글에 반영할 예정입니다.",
+        "text": ("출발 25분 전인 10:10에 그때까지 확인된 주로·마체중·출전 변경을 "
+                 "이 글에 반영할 예정입니다."),
     })
     now = monotonic()
     monkeypatch.setattr("horse_racing.web.security.monotonic", lambda: now)
@@ -275,7 +284,10 @@ def test_article_preoff_status_follows_same_article_revision(article_database, m
         message = "10:11 한국마사회 공개 자료 확인. 다습 주로, 함수율 11% · 마체중 10/10두 확인."
         article["summary"][0] = {"lead": "출발 전 업데이트", "text": message}
         article["variables"] = [
-            {"lead": "기수·부담중량 변경", "text": "5 캔들스스타의 부담중량은 53kg으로 변경됐습니다."},
+            {
+                "lead": "기수·부담중량 변경",
+                "text": "5 캔들스스타의 부담중량은 53kg으로 변경됐습니다.",
+            },
         ]
         with writer.begin() as session:
             publish_articles(session, {slug: article}, replace=True)
@@ -464,7 +476,9 @@ def test_article_separates_total_training_and_jockey_sessions(article_database):
     previous = detail.select_one("#horse-9 summary [data-runner-previous-changes]")
     assert previous.get_text(strip=True) == "직전 대비 · 부중 54.5kg → 55kg"
     notice = detail.select_one("#horse-9 summary [data-runner-notices]")
-    assert notice.get_text(strip=True) == "당일 공지 · 기수 변경 조재로 → 루이스 · 부중 변경 55.5kg → 55kg"
+    assert notice.get_text(strip=True) == (
+        "당일 공지 · 기수 변경 조재로 → 루이스 · 부중 변경 55.5kg → 55kg"
+    )
     assert detail.select_one("#horse-10 [data-runner-previous-changes]")["hidden"] == ""
     assert "마체중 472kg (-4)" in mobile.select_one("#horse-9 summary").get_text(" ", strip=True)
 

@@ -49,6 +49,15 @@ def test_guide_index_and_lessons_use_shared_shell_and_link_to_each_other(client,
         assert lesson.find("a", href="/racing-guide")
         assert lesson.article.select_one("table caption")
         assert lesson.article.select_one("details summary")
+        footer = lesson.article.find("footer")
+        assert "글 마필로그" in " ".join(footer.get_text(" ", strip=True).split())
+        if guide.number == 1:
+            assert "2026년 12월 8일 집계" in footer.get_text(" ", strip=True)
+            assert footer.find("a", href="/horses")
+        else:
+            assert "2022년 6월 24일" in footer.get_text(" ", strip=True)
+            assert footer.find("a", href="/races/26962")
+            assert footer.find("a", href="/schedule?date=2022-06-24&meet=3")
         assert detail.select_one('.mag-nav a[aria-current="location"]')["href"] == "/racing-guide"
         assert lesson.select_one('nav a[aria-current="page"]')["href"] == path
         image = detail.select_one('meta[property="og:image"]')["content"]

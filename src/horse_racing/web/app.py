@@ -3,13 +3,12 @@ from __future__ import annotations
 import asyncio
 import csv
 import hmac
-import ipaddress
 import json
 import os
 import random
 import re
 from collections.abc import Callable
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from datetime import date, timedelta
 from io import StringIO
 from pathlib import Path
@@ -40,6 +39,9 @@ from starlette.middleware.gzip import GZipMiddleware
 
 from horse_racing.web.article_admin import create_article_admin_router
 from horse_racing.web.cache_policy import (
+    LIVE_RESPONSE_TTL,
+    historical_analysis_data_ttl,
+    is_historical_race_date,
     race_response_cache_ttl,
     response_cache_ttl,
 )
@@ -69,6 +71,7 @@ from horse_racing.web.entities import (
 )
 from horse_racing.web.feedback import create_feedback_router
 from horse_racing.web.formatting import now_seoul_ms, today_seoul
+from horse_racing.web.history_guard import HistoryGuard
 from horse_racing.web.home_media import (
     GUIDES,
     INTRO_GUIDES,
@@ -89,7 +92,7 @@ from horse_racing.web.horse_stories import HORSE_STORIES
 from horse_racing.web.insights import load_forecast_page
 from horse_racing.web.people_stats import load_people_stats
 from horse_racing.web.predictions import load_prediction_ledger
-from horse_racing.web.race_analysis import load_race_analysis_page
+from horse_racing.web.race_analysis import RaceAnalysisPage, load_race_analysis_page
 from horse_racing.web.race_articles import (
     article_preoff_status,
     article_prose_parts,
@@ -120,10 +123,17 @@ from horse_racing.web.security import (
     SyncLockRegistry,
     bounded_size,
     parse_trusted_proxy_cidrs,
-    resolve_client_ip,
+    resolve_client_identity,
     trusted_forwarded_scheme,
 )
-from horse_racing.web.seo import article_structured_data, is_presentation_parameter, search_metadata
+from horse_racing.web.seo import (
+    PUBLIC_SITE_ORIGIN,
+    YOUTUBE_CHANNEL,
+    EditorialPage,
+    is_presentation_parameter,
+    search_metadata,
+    structured_data,
+)
 from horse_racing.web.sitemaps import (
     DETAIL_MODELS,
     MAX_PARTITION,
@@ -137,7 +147,6 @@ from horse_racing.web.trial_page import load_running_trial_page
 
 WEB_ROOT = Path(__file__).parent
 T = TypeVar("T")
-_PUBLIC_SITE_ORIGIN = "https://mapilog.xyz"
 _PUBLIC_CONTACT_EMAIL_RE = re.compile(
     r"(?i)^[A-Z0-9](?:[A-Z0-9._%+-]{0,62}[A-Z0-9])?@"
     r"(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?\.)+[A-Z]{2,63}$"
@@ -237,6 +246,12 @@ _ORIGIN_TOKEN_HEADER = "x-mapilog-origin-token"
 _ORIGIN_CLIENT_IP_HEADERS = frozenset({"cf-connecting-ip", "x-mapilog-client-ip"})
 
 
+@dataclass(frozen=True, slots=True)
+class _CachedAnalysis:
+    page: RaceAnalysisPage
+    expires_at: float
+
+
 def _enabled_environment_flag(name: str) -> bool:
     value = os.getenv(name, "0").strip()
     if value not in {"0", "1"}:
@@ -296,14 +311,7 @@ def _response_bytes(response: Response) -> int | None:
 
 
 def _client_rate_key(request: Request) -> str:
-    verified_client_ip = getattr(request.state, "verified_client_ip", None)
-    if verified_client_ip is not None:
-        return verified_client_ip
-    return resolve_client_ip(
-        request.client.host if request.client else None,
-        request.headers.get("x-forwarded-for"),
-        _TRUSTED_PROXY_CIDRS,
-    )
+    return request.state.client_identity.rate_key
 
 
 def _layout_aware_request(request: Request) -> bool:
@@ -371,6 +379,11 @@ def _is_mobile_request(request: Request) -> bool:
     return bool(_MOBILE_UA.search(request.headers.get("user-agent", "")))
 
 
+def _mobile_race_analysis(request: Request) -> bool:
+    params = request.query_params
+    return _is_mobile_request(request) and params.get("view") != "full" and not params.get("tab")
+
+
 def _legacy_mobile_target(
     request: Request,
     path: str,
@@ -408,10 +421,16 @@ def create_app(
     )
     templates = Jinja2Templates(directory=WEB_ROOT / "templates")
     templates.env.globals["search_metadata"] = search_metadata
+    templates.env.globals["structured_data"] = structured_data
+    templates.env.globals["youtube_channel"] = YOUTUBE_CHANNEL
     templates.env.globals["article_preoff_status"] = article_preoff_status
     templates.env.globals["article_prose_parts"] = article_prose_parts
     templates.env.globals["article_record_points"] = article_record_points
     data_stories = load_data_stories()
+    # These published notes are bundled with the app. No DB scan on crawler requests.
+    primary_sitemap = xml_document([
+        *_SITEMAP_PATHS, "/racing-data", *(f"/racing-data/{slug}" for slug in data_stories),
+    ])
     featured_data_story = next(iter(data_stories.items()), None)
     app.mount("/static", StaticFiles(directory=WEB_ROOT / "static"), name="static")
     app.include_router(create_feedback_router(client_key=_client_rate_key))
@@ -455,10 +474,19 @@ def create_app(
     # Read-only public surface: bounded per-client protection and short-lived caches.
     request_limiter = BoundedRequestLimiter(max_clients=4096, idle_ttl=120.0)
     page_cache: BoundedTTLCache[tuple[object, ...], object] = BoundedTTLCache(
-        max_entries=256,
-        max_bytes=16 * 1024 * 1024,
+        max_entries=192,
+        max_bytes=12 * 1024 * 1024,
         max_entry_bytes=2 * 1024 * 1024,
         size_of=lambda value: bounded_size(value, limit=2 * 1024 * 1024),
+    )
+    historical_analysis_cache: BoundedTTLCache[tuple[object, ...], object] = BoundedTTLCache(
+        max_entries=64,
+        max_bytes=4 * 1024 * 1024,
+        max_entry_bytes=2 * 1024 * 1024,
+        size_of=lambda value: bounded_size(value, limit=2 * 1024 * 1024),
+    )
+    historical_analysis_ttl = historical_analysis_data_ttl(
+        os.getenv("MAPILOG_HISTORICAL_ANALYSIS_DATA_TTL_SECONDS"),
     )
     cache_key_locks: SyncLockRegistry[tuple[object, ...]] = SyncLockRegistry()
     calendar_cache: BoundedTTLCache[str, CalendarIndex] = BoundedTTLCache(
@@ -467,11 +495,23 @@ def create_app(
         max_entry_bytes=4 * 1024 * 1024,
         size_of=lambda value: bounded_size(value, limit=4 * 1024 * 1024),
     )
-    response_cache: BoundedTTLCache[str, tuple[int, dict[str, str], bytes]] = BoundedTTLCache(
-        max_entries=512,
-        max_bytes=32 * 1024 * 1024,
-        max_entry_bytes=_MAX_RESPONSE_CACHE_ENTRY_BYTES,
-        size_of=lambda value: len(value[2]),
+
+    def html_cache(entries: int, mib: int):
+        return BoundedTTLCache[str, tuple[int, dict[str, str], bytes, float | None]](
+            max_entries=entries, max_bytes=mib * 1024 * 1024,
+            max_entry_bytes=_MAX_RESPONSE_CACHE_ENTRY_BYTES,
+            size_of=lambda value: len(value[2]),
+        )
+
+    # Keep the existing combined 32 MiB / 512-entry ceiling. Avoid both
+    # eviction and lock contention between a historical sweep and live pages.
+    public_responses = html_cache(384, 24)
+    history_responses = html_cache(128, 8)
+    history_guard = HistoryGuard(enabled=not _enabled_environment_flag(
+        "MAPILOG_DISABLE_HISTORY_LIMIT"
+    ))
+    history_locks: AsyncLockRegistry[str] = AsyncLockRegistry(
+        stripes=128, max_waiters=128, wait_timeout=2.0,
     )
     response_locks: AsyncLockRegistry[str] = AsyncLockRegistry()
     request_policy = RequestPolicy()
@@ -498,6 +538,7 @@ def create_app(
     # response buffering bounded while allowing a normal 100-client burst.
     response_admission = BoundedAsyncGate(limit=16, max_waiters=2048)
     denial_sampler = BoundedEventSampler(max_keys=32, events_per_window=10)
+    observe_client_ip = _enabled_environment_flag("MAPILOG_CLIENT_IP_DIAGNOSTICS")
     origin_token = os.getenv("MAPILOG_ORIGIN_TOKEN", "")
     if origin_token and len(origin_token) < 32:
         raise ValueError("MAPILOG_ORIGIN_TOKEN must be at least 32 characters")
@@ -518,17 +559,24 @@ def create_app(
     if origin_https and not origin_token:
         raise ValueError("MAPILOG_ORIGIN_HTTPS=1 requires MAPILOG_ORIGIN_TOKEN")
 
-    def cached(key: tuple[object, ...], loader: Callable[[], T], ttl: float = 20.0) -> T:
+    def cached(
+        key: tuple[object, ...],
+        loader: Callable[[], T],
+        ttl: float = 20.0,
+        *,
+        cache: BoundedTTLCache[tuple[object, ...], object] | None = None,
+    ) -> T:
+        target = page_cache if cache is None else cache
         now = monotonic()
-        cached_value = page_cache.get(key, now=now)
+        cached_value = target.get(key, now=now)
         if cached_value is not None:
             return cached_value  # type: ignore[return-value]
         with cache_key_locks.hold(key):
-            cached_value = page_cache.get(key, now=monotonic())
+            cached_value = target.get(key, now=monotonic())
             if cached_value is not None:
                 return cached_value  # type: ignore[return-value]
             value = loader()
-            page_cache.set(key, value, ttl=ttl)
+            target.set(key, value, ttl=ttl)
             return value
 
     def calendar_index_data() -> CalendarIndex:
@@ -547,6 +595,11 @@ def create_app(
     @app.middleware("http")
     async def public_safety(request: Request, call_next):  # type: ignore[no-untyped-def]
         started_at = monotonic()
+
+        def identity_diagnostics() -> dict:
+            if not observe_client_ip or not hasattr(request.state, "client_identity"):
+                return {}
+            return request.state.client_identity.diagnostics()
 
         def finish(response: Response) -> Response:
             if request.url.path == "/admin" or request.url.path.startswith("/admin/"):
@@ -603,6 +656,7 @@ def create_app(
                 }
                 event = {
                     "event": "request_policy_denied",
+                    **identity_diagnostics(),
                     "severity": "WARNING",
                     "status_code": status,
                     "category": policy.get("category"),
@@ -624,6 +678,7 @@ def create_app(
             elif status < 400 and random.random() < 0.01:
                 event = {
                     "event": "request_sample",
+                    **identity_diagnostics(),
                     "severity": "INFO",
                     "status_code": status,
                     "path": _diagnostic_path(request.scope.get("path", "")),
@@ -644,17 +699,13 @@ def create_app(
                 token_values[0].encode("utf-8"), origin_token.encode("utf-8")
             )
         )
-        if origin_token and token_matches:
-            try:
-                client_ip_values = request.headers.getlist(origin_client_ip_header)
-                if len(client_ip_values) != 1:
-                    raise ValueError("expected exactly one client IP")
-                request.state.verified_client_ip = str(
-                    ipaddress.ip_address(client_ip_values[0].strip())
-                )
-            except ValueError:
-                token_matches = False
-        if not token_matches:
+        peer = request.client.host if request.client else None
+        identity = resolve_client_identity(
+            peer, request.headers.getlist("x-forwarded-for"), _TRUSTED_PROXY_CIDRS,
+            origin_ip_values=request.headers.getlist(origin_client_ip_header),
+            origin_authenticated=bool(origin_token and token_matches),
+        )
+        if not token_matches or (origin_token and identity.source != "authenticated_origin"):
             denied = Response(status_code=403, headers={"Cache-Control": "no-store"})
             denied.policy_diagnostics = {  # type: ignore[attr-defined]
                 "category": "origin_guard",
@@ -663,6 +714,7 @@ def create_app(
                 "limit": None,
             }
             return finish(denied)
+        request.state.client_identity = identity
         user_agent = request.headers.get("user-agent", "")
         blocked_reason = "bulk_harvester" if is_bulk_crawler(user_agent) else None
         if path != "/robots.txt" and blocked_reason is not None:
@@ -704,7 +756,6 @@ def create_app(
             # client IP have both been validated above. The LB frontend is TLS.
             request.scope["scheme"] = "https"
         else:
-            peer = request.client.host if request.client else None
             trusted_scheme = trusted_forwarded_scheme(
                 peer, request.headers.get("x-forwarded-proto"), _TRUSTED_PROXY_CIDRS
             )
@@ -801,14 +852,41 @@ def create_app(
             )
         )
         cacheable = cacheable and request_cache_safe
-        if cacheable:
-            cached_response = response_cache.get(response_key)
-            if cached_response is not None:
-                return finish(Response(
-                    content=cached_response[2],
-                    status_code=cached_response[0],
-                    headers={**cached_response[1], "X-Mapilog-Cache": "HIT"},
-                ))
+        historical = False
+        if request.method in {"GET", "HEAD"}:
+            if path in {"/analysis", "/api/analysis/export.csv"}:
+                historical = history_guard.needs_limit(request.query_params, today=today_seoul())
+            elif re.fullmatch(r"/races/[0-9]+", path) and _mobile_race_analysis(request):
+                # The compact mobile card also calls the full analysis loader.
+                historical = history_guard.needs_limit(
+                    {"race_id": path.rsplit("/", 1)[-1]}, today=today_seoul(),
+                )
+        response_cache = history_responses if historical else public_responses
+        locks = history_locks if historical and history_guard.enabled else response_locks
+
+        def analysis_cache_header(deadline: float | None) -> str:
+            seconds = 20 if deadline is None else min(20, max(0, int(deadline - monotonic())))
+            return f"private, max-age={seconds}"
+
+        def hit() -> Response | None:
+            value = response_cache.get(response_key)
+            if value is None and historical and (
+                path.startswith("/races/") or "date" not in request.query_params
+            ):
+                # Another request may have resolved this ID while we waited.
+                value = public_responses.get(response_key)
+            if value is None:
+                return None
+            status, headers, body, deadline = value
+            result = Response(
+                content=body, status_code=status, headers={**headers, "X-Mapilog-Cache": "HIT"},
+            )
+            if deadline is not None and path == "/analysis":
+                result.headers["Cache-Control"] = analysis_cache_header(deadline)
+            return result
+
+        if cacheable and (existing := hit()) is not None:
+            return finish(existing)
 
         async def build_response():  # type: ignore[no-untyped-def]
             try:
@@ -862,8 +940,9 @@ def create_app(
                 ):
                     vary.append("X-Analysis-Fragment")
                 response.headers["Vary"] = ", ".join(vary)
+            deadline = getattr(request.state, "response_cache_expires_at", None)
             if response.status_code == 200 and path in {"/analysis", "/m/analysis"}:
-                response.headers["Cache-Control"] = "private, max-age=20"
+                response.headers["Cache-Control"] = analysis_cache_header(deadline)
             response.headers["Content-Security-Policy"] = (
                 "default-src 'self'; script-src 'self' 'unsafe-inline' "
                 "https://www.googletagmanager.com; "
@@ -928,9 +1007,20 @@ def create_app(
                 and "set-cookie" not in response.headers
             ):
                 headers = dict(response.headers)
-                cache_value = (response.status_code, headers, body)
+                cache_value = (response.status_code, headers, body, deadline)
                 ttl = getattr(request.state, "response_cache_ttl", response_cache_ttl(path))
-                response_cache.set(response_key, cache_value, ttl=ttl)
+                now = monotonic()
+                if deadline is not None:
+                    ttl = min(ttl, deadline - now)
+                if ttl > 0:
+                    # A cold ID-only link may have resolved to a live race.
+                    target = response_cache
+                    actual_day = getattr(request.state, "analysis_race_date", None)
+                    if historical and actual_day and not is_historical_race_date(
+                        actual_day, today=today_seoul(),
+                    ):
+                        target = public_responses
+                    target.set(response_key, cache_value, ttl=ttl, now=now)
                 headers["X-Mapilog-Cache"] = "MISS"
                 response = Response(content=body, status_code=response.status_code, headers=headers)
             else:
@@ -1016,24 +1106,33 @@ def create_app(
             finally:
                 active_request_gate.leave()
 
+        async def serve_miss() -> Response:
+            if not historical:
+                return await admitted_response()
+            async with history_guard.admit() as denial:
+                if denial is not None:
+                    if path == "/analysis":
+                        request_policy.release_rejected_analysis(_client_rate_key(request))
+                    return denial
+                return await admitted_response()
+
         if cacheable:
             try:
-                async with response_locks.hold(response_key):
-                    cached_response = response_cache.get(response_key)
-                    if cached_response is not None:
-                        return finish(Response(
-                            content=cached_response[2],
-                            status_code=cached_response[0],
-                            headers={**cached_response[1], "X-Mapilog-Cache": "HIT"},
-                        ))
-                    return finish(await admitted_response())
+                async with locks.hold(response_key):
+                    if (existing := hit()) is not None:
+                        return finish(existing)
+                    return finish(await serve_miss())
             except AsyncLockCapacityExceeded:
+                if historical and history_guard.enabled:
+                    if path == "/analysis":
+                        request_policy.release_rejected_analysis(_client_rate_key(request))
+                    return finish(history_guard.denial("history_lock"))
                 return finish(concurrency_denial(
                     reason="singleflight_capacity_or_timeout",
-                    count=response_locks.outstanding_count,
-                    limit=response_locks.max_waiters,
+                    count=locks.outstanding_count,
+                    limit=locks.max_waiters,
                 ))
-        return finish(await admitted_response())
+        return finish(await serve_miss())
 
     @app.get("/health")
     def health() -> dict[str, str]:
@@ -1054,14 +1153,14 @@ def create_app(
             "".join(f"User-agent: {name}\nDisallow: /\n\n" for name in BLOCKED_BULK_CRAWLERS)
             + "User-agent: Claude-User\nAllow: /\n\n"
             "User-agent: *\nAllow: /\n\n"
-            f"Sitemap: {_PUBLIC_SITE_ORIGIN}/sitemap.xml\n"
-            f"Sitemap: {_PUBLIC_SITE_ORIGIN}/sitemap-index.xml\n",
+            f"Sitemap: {PUBLIC_SITE_ORIGIN}/sitemap.xml\n"
+            f"Sitemap: {PUBLIC_SITE_ORIGIN}/sitemap-index.xml\n",
             headers={"Cache-Control": "public, max-age=3600"},
         )
 
     @app.get("/sitemap.xml", include_in_schema=False)
     def sitemap_xml() -> Response:
-        return sitemap_response(xml_document(list(_SITEMAP_PATHS)))
+        return sitemap_response(primary_sitemap)
 
     def sitemap_response(body: bytes, *, max_age: int = 3600) -> Response:
         return Response(
@@ -1141,6 +1240,10 @@ def create_app(
         )
         if guide_index is None:
             raise HTTPException(status_code=404, detail="경마 길라잡이 글을 찾을 수 없습니다.")
+        guide = RACING_GUIDES[guide_index]
+        # The four published lessons use the same Busan debut. Keep the reference
+        # static so a guide view never opens a race or calendar DB session.
+        record_path = "/races/26962" if guide.number in (2, 3, 4, 5) else None
         next_index = guide_index + 1
         next_guide = RACING_GUIDES[next_index] if next_index < len(RACING_GUIDES) else None
         return templates.TemplateResponse(
@@ -1149,7 +1252,12 @@ def create_app(
             context={
                 **racing_guide_context,
                 "mobile_view": _is_mobile_request(request),
-                "guide": RACING_GUIDES[guide_index],
+                "guide": guide,
+                "record_path": record_path,
+                "editorial": EditorialPage(
+                    guide.title, guide.text, "경마 길라잡이", "/racing-guide",
+                    citation=PUBLIC_SITE_ORIGIN + record_path if record_path else None,
+                ),
                 "next_guide": next_guide,
             },
         )
@@ -1174,6 +1282,10 @@ def create_app(
             name="stories/detail.html",
             context={
                 **horse_stories_context,
+                "editorial": EditorialPage(
+                    story.title, story.summary, "마필 이야기", "/stories",
+                    citation=story.video_url,
+                ),
                 "mobile_view": _is_mobile_request(request),
                 "story": story,
             },
@@ -1252,8 +1364,11 @@ def create_app(
                 "mobile_view": _is_mobile_request(request),
                 "article": article,
                 "connections": connections,
-                "article_schema": article_structured_data(
-                    article, search_metadata(request)["canonical"],
+                "editorial": EditorialPage(
+                    article["title"], article["description"], "분석글", "/articles",
+                    author=article["author"],
+                    published=article["published_at"].isoformat(timespec="seconds"),
+                    modified=article["updated_at"].isoformat(timespec="seconds"),
                 ),
             },
             headers={"Cache-Control": "private, no-cache"},
@@ -1287,7 +1402,14 @@ def create_app(
         return templates.TemplateResponse(
             request=request,
             name="racing_data/detail.html",
-            context={"mobile_view": _is_mobile_request(request), "story": story},
+            context={
+                "mobile_view": _is_mobile_request(request),
+                "story": story,
+                "editorial": EditorialPage(
+                    story["title"], story["description"], "마필로그 노트", "/racing-data",
+                    published=story["date"], citation=(story.get("source") or {}).get("url"),
+                ),
+            },
         )
 
     @app.get("/privacy", response_class=HTMLResponse)
@@ -1328,6 +1450,10 @@ def create_app(
                 calendar_index=calendar_index,
                 home_path=request.url.path,
             )
+        if data.selected_date is not None:
+            today = today_seoul()
+            for row in data.races:
+                history_guard.remember(row.id, data.selected_date, today=today)
         if (
             selected_meet is not None and data.selected_meet is None
             and race_id is None and trial_id is None
@@ -1468,9 +1594,7 @@ def create_app(
         if race_id > _MAX_INTERNAL_ID:
             raise HTTPException(status_code=404, detail="경주를 찾을 수 없습니다.")
         mobile = _is_mobile_request(request)
-        params = request.query_params
-        full_view = params.get("view") == "full" or bool(params.get("tab"))
-        if mobile and not full_view:
+        if _mobile_race_analysis(request):
             return _render_analysis(
                 request,
                 layout="mobile/base.html",
@@ -1483,9 +1607,6 @@ def create_app(
                 meet=None,
                 distance=None,
                 grade="",
-                horse=[],
-                jockey_id=None,
-                q="",
                 link_race_article=True,
             )
         with session_factory() as session:
@@ -1496,8 +1617,10 @@ def create_app(
                 session, race_date=date.fromisoformat(page.date_iso),
                 meet_code=page.meet_code, race_number=page.race_number,
             )
+        today = today_seoul()
+        history_guard.remember(race_id, date.fromisoformat(page.date_iso), today=today)
         request.state.response_cache_ttl = race_response_cache_ttl(
-            page.date_iso, page.status, today=today_seoul(),
+            page.date_iso, page.status, today=today,
         )
         return templates.TemplateResponse(
             request=request,
@@ -1634,20 +1757,46 @@ def create_app(
         meet: int | None,
         distance: int | None,
         grade: str,
-        horse: list[int],
-        jockey_id: int | None,
-        q: str,
         race_date: date | None = None,
         history_limit: int = 12,
-    ):
+    ) -> _CachedAnalysis:
         if start and end and start > end:
             raise HTTPException(status_code=422, detail="시작일은 종료일보다 늦을 수 없습니다.")
         if race_id is not None and race_id > _MAX_INTERNAL_ID:
             raise HTTPException(status_code=404, detail="지정한 경주를 찾을 수 없습니다.")
 
-        def load():
+        # The loader supports two history depths and does not use the legacy
+        # horse, jockey or search query parameters accepted by the endpoints.
+        history_limit = 60 if history_limit == 60 else 12
+        today = today_seoul()
+        key = (
+            "analysis", race_id, race_date, today if race_date is None else None,
+            history_limit, start, end, meet, distance, grade,
+        )
+        explicit_historical_date = (
+            race_date is not None and is_historical_race_date(race_date, today=today)
+        )
+        by_race_id = race_date is None and race_id is not None
+
+        def lookup() -> _CachedAnalysis | None:
+            now = monotonic()
+            if explicit_historical_date or by_race_id:
+                historical = historical_analysis_cache.get(key, now=now)
+                if isinstance(historical, _CachedAnalysis):
+                    return historical
+            live = page_cache.get(key, now=now)
+            return live if isinstance(live, _CachedAnalysis) else None
+
+        result = lookup()
+        if result is not None:
+            return result
+        with cache_key_locks.hold(key):
+            result = lookup()
+            if result is not None:
+                return result
+            loaded_at = monotonic()
             with session_factory() as session:
-                return load_race_analysis_page(
+                page = load_race_analysis_page(
                     session,
                     race_id=race_id,
                     race_date=race_date,
@@ -1658,24 +1807,21 @@ def create_app(
                     distance=distance,
                     grade=grade,
                 )
-
-        return cached(
-            (
-                "analysis",
-                race_id,
-                race_date,
-                history_limit,
-                start,
-                end,
-                meet,
-                distance,
-                grade,
-                tuple(horse),
-                jockey_id,
-                q,
-            ),
-            load,
-        )
+            selected = page.selected_race
+            use_historical_cache = explicit_historical_date or (
+                by_race_id and selected is not None
+                and is_historical_race_date(date.fromisoformat(selected.date), today=today)
+            )
+            ttl = LIVE_RESPONSE_TTL
+            if (
+                use_historical_cache and selected is not None and selected.status == "completed"
+                and all(race.status in {"completed", "cancelled"} for race in page.races)
+            ):
+                ttl = historical_analysis_ttl
+            result = _CachedAnalysis(page, loaded_at + ttl)
+            cache = historical_analysis_cache if use_historical_cache else page_cache
+            cache.set(key, result, ttl=ttl, now=loaded_at)
+            return result
 
     def _render_analysis(
         request: Request,
@@ -1690,12 +1836,9 @@ def create_app(
         meet: int | None,
         distance: int | None,
         grade: str,
-        horse: list[int],
-        jockey_id: int | None,
-        q: str,
         link_race_article: bool = False,
     ) -> HTMLResponse:
-        page = _analysis_data(
+        analysis = _analysis_data(
             race_id=race_id,
             race_date=race_date,
             history_limit=history_limit,
@@ -1704,18 +1847,19 @@ def create_app(
             meet=meet,
             distance=distance,
             grade=grade,
-            horse=horse,
-            jockey_id=jockey_id,
-            q=q,
         )
+        page = analysis.page
+        request.state.response_cache_expires_at = analysis.expires_at
+        request.state.response_cache_ttl = max(0, analysis.expires_at - monotonic())
         if race_id is not None and page.selected_race is None:
             raise HTTPException(status_code=404, detail="지정한 경주를 찾을 수 없습니다.")
+        today = today_seoul()
+        for card in page.races:
+            history_guard.remember(card.id, date.fromisoformat(card.date), today=today)
         article_href = None
         if page.selected_race is not None:
             selected = page.selected_race
-            request.state.response_cache_ttl = race_response_cache_ttl(
-                selected.date, selected.status, today=today_seoul(),
-            )
+            request.state.analysis_race_date = date.fromisoformat(selected.date)
             if link_race_article and race_id == selected.id:
                 with session_factory() as session:
                     article_href = load_race_article_href(
@@ -1746,17 +1890,23 @@ def create_app(
             template_name != "analysis.html" or analysis_tab == "forecast"
         ):
             selected = page.selected_race
+            selected_day = date.fromisoformat(selected.date)
 
             def load_forecast():
                 with session_factory() as session:
                     return load_forecast_page(
                         session,
-                        selected_date=date.fromisoformat(selected.date),
+                        selected_date=selected_day,
                         meet=selected.meet_code,
                         race_id=selected.id,
                     )
 
-            forecast = cached(("forecast-embed", selected.id), load_forecast)
+            forecast = cached(
+                ("forecast-embed", selected.id, selected_day, selected.meet_code),
+                load_forecast,
+                cache=(historical_analysis_cache
+                       if is_historical_race_date(selected_day, today=today_seoul()) else None),
+            )
         runner_payload = []
         for runner in page.runners:
             if template_name != "analysis.html":
@@ -1866,9 +2016,6 @@ def create_app(
             meet=meet,
             distance=distance,
             grade=grade,
-            horse=horse or [],
-            jockey_id=jockey_id,
-            q=q,
         )
 
     @app.get("/m/analysis", response_class=HTMLResponse)
@@ -1910,10 +2057,7 @@ def create_app(
             meet=meet,
             distance=distance,
             grade=grade,
-            horse=horse or [],
-            jockey_id=jockey_id,
-            q=q,
-        )
+        ).page
         if race_id is not None and page.selected_race is None:
             raise HTTPException(status_code=404, detail="지정한 경주를 찾을 수 없습니다.")
         output = StringIO()

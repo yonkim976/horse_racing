@@ -1,6 +1,7 @@
 {% set seo = search_metadata(request, private=privacy_noindex|default(false) or public_error_page|default(false)) %}
 <link rel="stylesheet" href="{{ url_for('static', path='/css/seo-summary.css') }}?v=1">
 <meta name="robots" content="{{ seo.robots }}">
+<meta property="og:type" content="{{ 'article' if editorial else 'website' }}">
 {% if not public_error_page|default(false) %}
 <link rel="canonical" href="{{ seo.canonical }}">
 <meta property="og:url" content="{{ seo.canonical }}">
@@ -10,15 +11,13 @@
 <meta property="og:image:height" content="{{ image_height }}">
 <meta property="og:image:alt" content="{{ image_alt }}">
 <meta name="twitter:image" content="https://mapilog.xyz/static/images/{{ image_path }}">
-<script type="application/ld+json">{{ {
-  '@context': 'https://schema.org',
-  '@graph': [
-    {'@type': 'WebSite', '@id': 'https://mapilog.xyz/#website',
-     'url': 'https://mapilog.xyz/', 'name': '마필로그', 'alternateName': 'Mapilog',
-     'inLanguage': 'ko'},
-    {'@type': 'WebPage', '@id': seo.canonical ~ '#webpage', 'url': seo.canonical,
-     'name': seo_title, 'inLanguage': 'ko',
-     'isPartOf': {'@id': 'https://mapilog.xyz/#website'}}
-  ] + ([article_schema] if article_schema is defined else [])
-}|tojson }}</script>
+{% if editorial %}
+<meta property="article:section" content="{{ editorial.section }}">
+{% if editorial.published %}<meta property="article:published_time" content="{{ editorial.published }}">{% endif %}
+{% if editorial.modified %}<meta property="article:modified_time" content="{{ editorial.modified }}">{% endif %}
+{% endif %}
+<script type="application/ld+json">{{ structured_data(
+  seo.canonical, seo_title, seo_description, editorial|default(none),
+  'https://mapilog.xyz/static/images/' ~ image_path if share_image is defined else none
+)|tojson }}</script>
 {% endif %}

@@ -58,14 +58,15 @@
     if (item) cacheBytes -= item.bytes;
     cache.delete(key);
   }
-  function remember(key, html) {
+  function remember(key, html, expires) {
+    if (expires <= performance.now()) return;
     const bytes = new TextEncoder().encode(html).byteLength;
     if (bytes > MAX_HTML_BYTES) return;
     forget(key);
     while (cache.size && (cache.size >= 6 || cacheBytes + bytes > MAX_HTML_BYTES)) {
       forget(cache.keys().next().value);
     }
-    cache.set(key, { html, bytes, expires: performance.now() + CACHE_TTL });
+    cache.set(key, { html, bytes, expires });
     cacheBytes += bytes;
   }
   function saveScroll() {
@@ -222,29 +223,42 @@
     pendingControl = control;
     control?.setAttribute("data-navigation-pending", "true");
     setBusy(true);
+    let retrySeconds = 0;
     try {
       const key = cacheKey(target);
       let item = cache.get(key);
       if (item && item.expires <= performance.now()) { forget(key); item = null; }
       let html = item?.html;
+      let expires = 0;
       if (!html) {
+        const started = performance.now();
         const response = await fetch(target.pathname + target.search, {
           credentials: "same-origin",
           redirect: "error",
           headers: { Accept: "text/html", "X-Analysis-Fragment": "workspace" },
           signal: aborter.signal,
         });
+        if (response.status === 429) {
+          retrySeconds = Math.min(60, Number(response.headers.get("Retry-After")) || 2);
+        }
         const responseUrl = targetUrl(response.url || target.href);
         if (!response.ok || !responseUrl || cacheKey(responseUrl) !== key
           || response.headers.get("X-Analysis-Fragment") !== "workspace"
           || !response.headers.get("Content-Type")?.includes("text/html")) {
           throw new Error("Workspace request failed");
         }
+        const policy = response.headers.get("Cache-Control") || "";
+        const maxAge = policy.match(/\bmax-age=(\d+)/i);
+        if (maxAge && !/\bno-store\b/i.test(policy)) {
+          const sent = Date.parse(response.headers.get("Date") || "");
+          const age = Number.isFinite(sent) ? Math.max(0, Date.now() - sent) : 0;
+          expires = started + Math.min(CACHE_TTL, Number(maxAge[1]) * 1000 - age);
+        }
         html = await readHtml(response, aborter.signal);
       }
       const incoming = parseWorkspace(html, target);
       if (aborter.signal.aborted || requestId !== sequence) return true;
-      if (!item) remember(key, html);
+      if (!item) remember(key, html, expires);
       const previous = root();
       previous.dispatchEvent(new CustomEvent("analysis:unmount"));
       preserveVenueBar(previous, incoming);
@@ -285,7 +299,9 @@
       if (requestId !== sequence || (aborter.signal.aborted && !timedOut)) return true;
       syncVenueSlider(root(), true);
       if (mode === "pop") history.replaceState(null, "", displayedUrl);
-      status.replaceChildren(document.createTextNode("화면을 불러오지 못했습니다. "));
+      status.replaceChildren(document.createTextNode(retrySeconds > 0
+        ? `조회가 많습니다. ${retrySeconds}초 후 다시 시도해 주세요. `
+        : "화면을 불러오지 못했습니다. "));
       const retry = document.createElement("button");
       retry.type = "button";
       retry.textContent = "다시 시도";
