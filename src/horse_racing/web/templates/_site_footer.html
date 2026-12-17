@@ -5,6 +5,7 @@
     <p>분석과 예측은 참고용이며 경주 결과를 보장하지 않습니다.</p>
   </div>
   <nav aria-label="서비스 안내">
+    {% if google_members %}<a href="/member/account">회원 로그인·설정</a>{% endif %}
     <a href="/guide">이용 안내</a>
     <a href="/privacy">개인정보처리방침</a>
     <button type="button" data-feedback-open aria-haspopup="dialog" aria-controls="feedback-dialog">의견 남기기</button>

@@ -249,3 +249,86 @@ def test_empty_edition_still_has_reading_and_video_links(article_connections_dat
     assert len(page.select(".race-articles-empty-day")) == 3
     assert page.select_one('.race-articles-empty-day a[href="/racing-guide"]')
     assert page.select_one('.race-articles-empty-day a[href^="https://youtu.be/"]')
+
+
+@pytest.mark.parametrize(
+    ("headers", "layout"),
+    [
+        ({"user-agent": "Mozilla/5.0"}, "desktop"),
+        ({"user-agent": "Mozilla/5.0 iPhone"}, "mobile"),
+        ({"X-Analysis-Fragment": "workspace"}, None),
+    ],
+    ids=["desktop", "mobile", "workspace-fragment"],
+)
+def test_prediction_article_menu_follows_selected_race(
+    article_connections_database, headers, layout,
+):
+    writer, reader = article_connections_database
+    published_slug = "prediction-menu-published"
+    unpublished_slug = "2026-12-13-seoul-2r"
+    tabs = ["forecast", "field", "records", "overview", "pace", "memo"]
+    seed = Path("src/horse_racing/web/data/race_articles/2026-11-27-busan-1r.json")
+    article = {
+        **load_article_files([seed])[seed.stem],
+        **_article(published_slug, "서울 1경주"),
+        "date_label": "12월 13일 일요일",
+    }
+    with writer.begin() as session:
+        seoul, jeju = _course(), _course(2, "jeju", "제주")
+        published_race = _race(seoul)
+        unpublished_race = _race(seoul, number=2)
+        other_venue = _race(jeju)
+        other_date = _race(seoul, day=_DAY + timedelta(days=1))
+        session.add_all([published_race, unpublished_race, other_venue, other_date])
+        publish_articles(session, {published_slug: article})
+        session.flush()
+        published_id, unpublished_id, other_venue_id, other_date_id = (
+            published_race.id, unpublished_race.id, other_venue.id, other_date.id,
+        )
+
+    with TestClient(create_app(session_factory=reader)) as client:
+        assert client.get(f"/articles/{published_slug}").status_code == 200
+        assert client.get(f"/articles/{unpublished_slug}").status_code == 404
+
+        for race_id, active_tab, expected_href in (
+            (published_id, "forecast", f"/articles/{published_slug}"),
+            (unpublished_id, "field", "/articles"),
+            (other_venue_id, "records", "/articles"),
+            (other_date_id, "overview", "/articles"),
+            (published_id, "memo", f"/articles/{published_slug}"),
+            (None, "forecast", "/articles"),
+        ):
+            params = {"tab": active_tab}
+            if race_id is None:
+                params["date"] = (_DAY + timedelta(days=2)).isoformat()
+            else:
+                params["race_id"] = str(race_id)
+            response = client.get("/analysis", params=params, headers=headers)
+            assert response.status_code == 200
+            document = BeautifulSoup(response.text, "html.parser")
+            if layout is None:
+                assert response.headers["X-Analysis-Fragment"] == "workspace"
+                assert document.html is None
+            else:
+                assert document.html["data-layout"] == layout
+
+            workspace = document.select_one("[data-race-workspace]")
+            assert workspace["data-race-id"] == (str(race_id) if race_id else "")
+            article_links = workspace.select("a.ra-article-link")
+            assert [link["href"] for link in article_links] == [expected_href]
+            article_link = article_links[0]
+            assert article_link.get_text(strip=True) == (
+                "분석글 목록" if expected_href == "/articles" else "분석글"
+            )
+            assert not article_link.has_attr("data-analysis-tab")
+            assert not article_link.has_attr("aria-current")
+
+            if race_id is None:
+                assert workspace.select_one(".ra-empty .ra-article-link") is article_link
+                assert not workspace.select("[data-analysis-tab]")
+            else:
+                nav = workspace.select_one(".ra-section-nav")
+                assert nav.select_one(".ra-article-link") is article_link
+                tab_links = nav.select("[data-analysis-tab]")
+                assert [link["data-analysis-tab"] for link in tab_links] == tabs
+                assert nav.select_one('[aria-current="page"]')["data-analysis-tab"] == active_tab

@@ -167,6 +167,7 @@ def test_analytics_needs_two_opt_ins_on_public_pages() -> None:
             page = BeautifulSoup(html, "html.parser")
             assert "googletagmanager.com/" not in html
             assert len(page.select('script[defer][data-container][data-measurement]')) == 1
+            assert not page.select("script[data-suppress-notice]")
             actions = page.select(".stats-notice button")
             assert [b.get_text(strip=True) for b in actions] == [
                 "필수만 허용", "설정하기", "전체 동의"

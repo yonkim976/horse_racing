@@ -17,7 +17,7 @@
     <meta name="twitter:description" content="{{ self.meta_description()|striptags }}">
     <meta name="theme-color" content="#f2f5f2">
     <title>{% block title %}마필로그 | Mapilog 경마 분석 및 예측{% endblock %}</title>
-    <script>
+    <script{% if request.state.member_nonce %} nonce="{{ request.state.member_nonce }}"{% endif %}>
       (function () {
         try {
           var theme = localStorage.getItem("hr-theme");

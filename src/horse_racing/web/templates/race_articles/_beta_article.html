@@ -1,0 +1,77 @@
+{% from "member/_clock.html" import beta_time %}
+{% set beta = article.beta %}
+{% set race = beta.race %}
+{% set list_url = '/articles#day-' ~ race.race_date %}
+{% set next_article = connections.next_article|default(none) %}
+<article class="race-articles race-article article-reading beta-article" aria-labelledby="race-article-title" data-beta-article="{{ article.slug }}">
+  <a class="race-article-back" href="{{ list_url }}"><span aria-hidden="true">←</span> 분석글 목록</a>
+  <header class="race-article-hero">
+    <p class="race-article-meta article-reading-issue">
+      <strong>{{ article.race }}</strong>
+      <time datetime="{{ race.race_date }}">{{ article.date_label or race.race_date|replace('-', '.') }}</time>
+    </p>
+    <h1 id="race-article-title">{{ beta.question }}</h1>
+    <div class="article-reading-race" role="group" aria-label="경주 정보">
+      {% if race.start_time %}<p><strong><time datetime="{{ race.race_date }}T{{ race.start_time }}:00+09:00">{{ race.start_time }}</time></strong> 발주 예정</p>{% endif %}
+      <p>{{ '{:,}'.format(race.distance_m) }}m</p>
+      <p>{{ race.grade|default('등급 미확인', true) }}</p>
+    </div>
+    <div class="beta-picks">
+      <h2 id="beta-picks-title">추천 5두 <small>마번순</small></h2>
+      <ul aria-labelledby="beta-picks-title" role="list">
+        {% for pick in beta.recommendations|sort(attribute='number') %}
+        <li><span class="silk-number silk-{{ pick.number }}" role="img" aria-label="{{ pick.number }}번">{{ pick.number }}</span><b>{{ pick.name }}</b></li>
+        {% endfor %}
+      </ul>
+    </div>
+  </header>
+
+  <div class="race-article-layout">
+    <nav class="race-article-toc" aria-label="글 목차">
+      <p class="article-reading-toc-title">목차</p>
+      <ul>
+        {% if beta.pace and beta.pace.stages %}<li><a href="#pace">{{ '실측 전개' if beta.pace.kind == 'measured' else '예상 전개' }}</a></li>{% endif %}
+        <li><a href="#key-point">핵심 승부처</a></li>
+        <li><a href="#member-analysis">심층 해설</a></li>
+        <li><a href="#analysis-method">분석 방법</a></li>
+      </ul>
+    </nav>
+
+    <div class="race-article-body">
+      {% if beta.pace and beta.pace.stages %}{% include "race_articles/_beta_pace.html" %}{% endif %}
+      <section class="race-article-section" id="key-point">
+        <h2>핵심 승부처</h2>
+        <p>{{ beta.key_point }}</p>
+        <div class="beta-condition">
+          <h3>예상이 달라질 때</h3>
+          <p>{{ beta.failure_condition }}</p>
+        </div>
+      </section>
+
+      <section class="race-article-section beta-member-panel" id="member-analysis" aria-labelledby="member-analysis-title" data-member-endpoint="/member/articles/{{ article.slug }}">
+        <h2 id="member-analysis-title" tabindex="-1">심층 해설</h2>
+        <p class="beta-member-status" role="status" data-member-status></p>
+        <div data-member-body></div>
+        <p data-member-fallback><a class="article-reading-action" href="/member/articles/{{ article.slug }}" data-beta-event="mapilog_deep_analysis_click" data-member-retry>심층 해설 확인</a></p>
+      </section>
+
+      <section class="race-article-section" id="analysis-method">
+        <h2>분석 방법</h2>
+        <p>{{ beta.methodology|default('자동화는 과거 경주 기록을 모아 통계 모델에 입력합니다. 통계 모델은 3착 안에 들 가능성 등을 추정하고, 전개 모의는 경주 흐름을 가정해 구간별 변화를 살핍니다. 출전 조건이나 실제 전개에 따라 결과는 달라질 수 있습니다.', true) }}</p>
+        <p class="race-article-note">자료 기준 {{ beta_time(beta.as_of) }}</p>
+      </section>
+
+      {% if connections.race_id %}
+      <nav class="article-reading-actions" aria-label="이 경주의 예측과 기록">
+        <a class="article-reading-action" href="/analysis?race_id={{ connections.race_id }}&amp;tab=forecast">출전마 예측 보기</a>
+        <a class="article-reading-action" href="/races/{{ connections.race_id }}?view=full">{{ '경주 결과 보기' if connections.completed else '출전표 보기' }}</a>
+      </nav>
+      {% endif %}
+      {% if next_article %}
+      <nav class="article-reading-actions beta-next-race" aria-label="다음 경주">
+        <a class="article-reading-action" href="{{ next_article.href }}" data-beta-event="mapilog_next_race_click">다음 경주 {{ next_article.race }} <span aria-hidden="true">›</span></a>
+      </nav>
+      {% endif %}
+    </div>
+  </div>
+</article>

@@ -1,6 +1,6 @@
 (() => {
   "use strict";
-  const { container, measurement } = document.currentScript.dataset;
+  const { container, measurement, suppressNotice } = document.currentScript.dataset;
   const key = "mapilog-analytics-v1";
   const lifetime = 180 * 86400000;
   const notice = document.querySelector(".stats-notice");
@@ -55,6 +55,32 @@
 
   let choiceOnPage = null;
 
+  const betaEvents = new Set([
+    "mapilog_referral_landing",
+    "mapilog_deep_analysis_click",
+    "mapilog_member_sign_up",
+    "mapilog_member_analysis_view",
+    "mapilog_next_race_click"
+  ]);
+
+  window.addEventListener("mapilog:beta-analytics", ({ detail }) => {
+    const choice = readChoice();
+    if (!loaded || !choice?.collection || !choice.transfer || !detail) return;
+    const { event, article_slug, source } = detail;
+    if (!betaEvents.has(event) || typeof article_slug !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}-busan-(?:[1-9]|10)r$/.test(article_slug)) return;
+    const entry = { event, article_slug };
+    if (event === "mapilog_referral_landing") {
+      if (source !== "youtube" && source !== "geombit") return;
+      entry.source = source;
+    }
+    window.dataLayer.push(entry);
+  });
+
+  function updateNotice() {
+    notice.hidden = suppressNotice !== undefined || !!choiceOnPage || dialog.open;
+  }
+
   function apply(choice) {
     choiceOnPage = choice;
     const allowed = choice?.collection && choice?.transfer;
@@ -63,7 +89,7 @@
       // Recheck long-lived tabs without overflowing the browser's timer limit.
       expiryTimer = setTimeout(sync, Math.min(86400000, choice.saved + lifetime - Date.now()));
     }
-    notice.hidden = !!choice || dialog.open;
+    updateNotice();
     if (status) {
       if (!choice) status.textContent = "선택 전 · 수집 안 함";
       else if (allowed) status.textContent = "방문 통계 허용";
@@ -114,7 +140,7 @@
     opener.addEventListener("click", openSettings);
   }
   dialog.addEventListener("change", () => { error.hidden = true; });
-  dialog.addEventListener("close", () => { notice.hidden = !!choiceOnPage; });
+  dialog.addEventListener("close", updateNotice);
   dialog.querySelector("[data-stats-close]").addEventListener("click", () => dialog.close());
   dialog.querySelector("[data-stats-save]").addEventListener("click", () => {
     save(collectionBox.checked, transferBox.checked);

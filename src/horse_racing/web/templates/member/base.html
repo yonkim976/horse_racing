@@ -1,0 +1,16 @@
+{% extends "race_articles/base.html" %}
+{% block body_class %}race-article-page{% endblock %}
+{% block article_head %}
+<meta name="referrer" content="same-origin">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/article-reading.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/member-beta.css') }}?v=5">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/member-reading.css') }}?v=3">
+<script src="{{ url_for('static', path='/js/member-session.js') }}?v=1" defer></script>
+{% endblock %}
+{% block meta_description %}{{ '마필로그 회원 베타 검토' if member_preview else '마필로그 무료 회원 서비스' }}{% endblock %}
+{% block content %}
+<article class="race-articles race-article article-reading beta-member-page" aria-labelledby="member-page-title">
+  {% if member_local %}<p class="beta-member-local">Google 로그인 개발 테스트입니다. 회원 정보와 로그인 세션은 임시 데이터베이스에 저장되며 서버를 재시작하면 삭제됩니다.</p>{% endif %}
+  {% block member_content %}{% endblock %}
+</article>
+{% endblock %}

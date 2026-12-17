@@ -19,7 +19,7 @@
     <title>{% block title %}마필로그 | Mapilog 경마 분석 및 예측{% endblock %}</title>
     <link rel="icon" href="{{ url_for('static', path='/images/brand/mapilog-favicon-final.svg') }}" type="image/svg+xml">
     <link rel="icon" href="{{ url_for('static', path='/images/brand/mapilog-favicon.png') }}" type="image/png" sizes="224x224">
-    <script>
+    <script{% if request.state.member_nonce %} nonce="{{ request.state.member_nonce }}"{% endif %}>
       (function () {
         try {
           var theme = localStorage.getItem("hr-theme");

@@ -4,13 +4,22 @@ Transaction guards are defense in depth, not a replacement for a SELECT-only
 database login. Never change global/role defaults here: collectors share the DB.
 """
 
+import re
 from functools import lru_cache
 
 from sqlalchemy import Connection, Engine, event
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from horse_racing.config import get_settings
 from horse_racing.db.engine import create_engine_for_url
+
+_WEB_READER_ROLE = re.compile(r"mapilog_web_reader(?:\.[a-z0-9]+)?")
+_WEB_READER_ERROR = (
+    "Membership requires HORSE_RACING_WEB_DATABASE_URL with a dedicated "
+    "mapilog_web_reader PostgreSQL role and sslmode=verify-full"
+)
 
 
 def _guard_postgres_transaction(connection: Connection) -> None:
@@ -40,7 +49,26 @@ def create_web_session_factory(database_url: str) -> sessionmaker[Session]:
     return sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
-@lru_cache(maxsize=1)
-def get_web_session_factory() -> sessionmaker[Session]:
+@lru_cache(maxsize=2)
+def get_web_session_factory(*, require_dedicated_reader: bool = False) -> sessionmaker[Session]:
     settings = get_settings()
-    return create_web_session_factory(settings.web_database_url or settings.database_url)
+    if not require_dedicated_reader:
+        return create_web_session_factory(settings.web_database_url or settings.database_url)
+
+    database_url = settings.web_database_url
+    if not database_url:
+        raise ValueError(_WEB_READER_ERROR)
+    try:
+        url = make_url(database_url)
+        if (
+            url.drivername != "postgresql+psycopg"
+            or not (url.host and url.password and url.database)
+            or not _WEB_READER_ROLE.fullmatch(url.username or "")
+            or set(url.query) - {"sslmode", "sslrootcert"}
+            or url.query.get("sslmode") != "verify-full"
+            or not isinstance(url.query.get("sslrootcert", ""), str)
+        ):
+            raise ValueError(_WEB_READER_ERROR)
+        return create_web_session_factory(database_url)
+    except (SQLAlchemyError, ValueError, TypeError):
+        raise ValueError(_WEB_READER_ERROR) from None

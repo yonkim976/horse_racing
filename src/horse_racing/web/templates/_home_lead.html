@@ -2,6 +2,17 @@
   {{ race.result_href }}{{ '?view=full' if mobile_view else '' }}
 {%- endmacro %}
 
+{% macro story_picks(picks, label) %}
+<div class="home-story-recommendations">
+  <span>{{ label }}</span>
+  <ul class="home-story-picks" aria-label="{{ label }}">
+    {% for number, name in picks.items() %}
+    <li><span class="silk-number silk-{{ number }}">{{ number }}</span>{{ name }}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endmacro %}
+
 {% macro schedule(home, today, entry_update_at) %}
 <div class="mag-rail">
   <strong>
@@ -67,6 +78,9 @@
       <span class="mag-clock">{% if race.start_time == '미정' %}출발 미정{% else %}{{ race.start_time }} 출발{% endif %}</span>
     </div>
     <p>{{ race.grade ~ '　·　' if race.grade else '' }}{{ race.distance }}{% if race.field_size %}　·　{{ race.field_size }}두{% endif %}</p>
+    {% if article and article.member_beta and article.recommendations %}
+    {{ story_picks(article.recommendations, '추천 5두 · 마번순') }}
+    {% endif %}
     <div class="mag-between mag-model"><strong>모델 예측</strong>{% if item.leaders %}<small>우승 확률순</small>{% endif %}</div>
     {% if item.leaders %}
     <ol class="mag-leaders">

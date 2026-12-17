@@ -7,6 +7,7 @@ import json
 import os
 import random
 import re
+import secrets
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import date, timedelta
@@ -32,7 +33,7 @@ from fastapi.responses import (
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import text
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.gzip import GZipMiddleware
@@ -93,6 +94,7 @@ from horse_racing.web.horse_directory import ORIGIN_LABELS
 from horse_racing.web.horse_stats import horse_workspace
 from horse_racing.web.horse_stories import HORSE_STORIES
 from horse_racing.web.insights import load_forecast_page
+from horse_racing.web.member_edition import MemberBeta, PublicEdition
 from horse_racing.web.people_stats import load_people_stats
 from horse_racing.web.predictions import load_prediction_ledger
 from horse_racing.web.race_analysis import RaceAnalysisPage, load_race_analysis_page
@@ -106,6 +108,7 @@ from horse_racing.web.race_articles import (
     load_published_article,
     load_published_article_runner_card,
     load_race_article_href,
+    load_race_article_slugs,
 )
 from horse_racing.web.race_page import load_race_page
 from horse_racing.web.racecourse import (
@@ -470,9 +473,11 @@ def create_app(
     session_factory: Callable[[], Session] | None = None,
     *,
     editorial_reader: EditorialReader | None = None,
+    member_beta: MemberBeta | None = None,
 ) -> FastAPI:
+    production_members = member_beta is None and _enabled_environment_flag("MAPILOG_MEMBER_ENABLED")
     if session_factory is None:
-        session_factory = get_web_session_factory()
+        session_factory = get_web_session_factory(require_dedicated_reader=production_members)
     app = FastAPI(
         title="한국 경마 데이터 보드",
         description="한국마사회 일정과 결과를 조회하는 로컬 대시보드",
@@ -546,6 +551,17 @@ def create_app(
     app.mount("/static", StaticFiles(directory=WEB_ROOT / "static"), name="static")
     app.include_router(create_feedback_router(client_key=_client_rate_key))
     app.include_router(create_article_admin_router(templates, session_factory))
+    if production_members:
+        from horse_racing.web.member_runtime import production_access
+
+        member_beta = production_access(_is_mobile_request)
+    member_origin = getattr(member_beta, "origin", "")
+    google_members = bool(member_origin and not getattr(member_beta, "preview", False))
+    templates.env.globals["google_members"] = google_members
+    templates.env.globals["member_local"] = member_origin == "http://127.0.0.1:8766"
+    beta_edition = PublicEdition(member_beta.public_articles() if member_beta is not None else [])
+    if member_beta is not None:
+        member_beta.install(app, templates)
 
     @app.exception_handler(404)
     async def public_not_found(request: Request, exc: StarletteHTTPException) -> Response:
@@ -584,6 +600,7 @@ def create_app(
 
     # Read-only public surface: bounded per-client protection and short-lived caches.
     request_limiter = BoundedRequestLimiter(max_clients=4096, idle_ttl=120.0)
+    login_limiter = BoundedRequestLimiter(max_clients=4096, idle_ttl=120.0)
     page_cache: BoundedTTLCache[_PageCacheKey, object] = BoundedTTLCache(
         max_entries=192,
         max_bytes=12 * 1024 * 1024,
@@ -717,6 +734,39 @@ def create_app(
 
     @app.middleware("http")
     async def public_safety(request: Request, call_next):  # type: ignore[no-untyped-def]
+        path = request.scope.get("path", "")
+        if path != "/member" and not path.startswith("/member/"):
+            return await apply_public_safety(request, call_next, path, private_member=False)
+
+        request.state.member_nonce = secrets.token_urlsafe(24)
+        try:
+            response = await apply_public_safety(request, call_next, path, private_member=True)
+        except Exception:
+            # Raw exceptions can carry credentials or manuscript data. Keep them out of server logs.
+            print(json.dumps({
+                "event": "member_request_failed", "severity": "ERROR", "status_code": 500,
+            }, separators=(",", ":")), flush=True)
+            response = PlainTextResponse(
+                "회원 요청을 처리할 수 없습니다. 잠시 후 다시 시도해 주세요.", status_code=500,
+            )
+        response.headers.update({
+            "Cache-Control": "private, no-store",
+            "X-Robots-Tag": "noindex, nofollow",
+            "Referrer-Policy": "no-referrer" if path == "/member/auth/callback" else "same-origin",
+            "X-Frame-Options": "DENY",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": (
+                "default-src 'self'; base-uri 'none'; object-src 'none'; "
+                "form-action 'self' https://accounts.google.com; frame-ancestors 'none'; "
+                "style-src 'self' 'unsafe-inline'; "
+                f"script-src 'self' 'nonce-{request.state.member_nonce}'"
+            ),
+        })
+        return response
+
+    async def apply_public_safety(  # type: ignore[no-untyped-def]
+        request: Request, call_next, path: str, *, private_member: bool,
+    ) -> Response:
         started_at = monotonic()
 
         def identity_diagnostics() -> dict:
@@ -814,7 +864,6 @@ def create_app(
                     print(json.dumps(event, separators=(",", ":")), flush=True)
             return response
 
-        path = request.scope.get("path", "")
         token_values = request.headers.getlist(_ORIGIN_TOKEN_HEADER)
         token_matches = not origin_token or (
             len(token_values) == 1
@@ -893,6 +942,17 @@ def create_app(
 
         # Import URL helpers only after applying a proxy scheme from a trusted peer.
         path = request.url.path
+        if private_member and google_members:
+            if (
+                request.headers.getlist("host") != [member_origin.split("://")[1]]
+                or request.scope["scheme"] != member_origin.split("://")[0]
+            ):
+                return finish(Response(status_code=400))
+            if path in {"/member/auth/google", "/member/auth/callback"} and not login_limiter.allow(
+                _client_rate_key(request), now=monotonic(), window_seconds=60, window_limit=60,
+                burst_seconds=5, burst_limit=16,
+            ):
+                return finish(Response(status_code=429, headers={"Retry-After": "60"}))
 
         if path != "/health":
             client = _client_rate_key(request)
@@ -1020,7 +1080,14 @@ def create_app(
         async def build_response():  # type: ignore[no-untyped-def]
             try:
                 response = await call_next(request)
-            except DBAPIError as exc:
+            except SQLAlchemyError as exc:
+                if private_member:
+                    return PlainTextResponse(
+                        "회원 정보를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.",
+                        status_code=503, headers={"Retry-After": "5"},
+                    )
+                if not isinstance(exc, DBAPIError):
+                    raise
                 sqlstate = getattr(exc.orig, "sqlstate", None)
                 if sqlstate not in {"57014", "55P03"}:
                     raise
@@ -1468,6 +1535,7 @@ def create_app(
     def race_articles(request: Request) -> HTMLResponse:
         with session_factory() as session:
             articles = load_article_summaries(session, include_picks=True)
+        articles = beta_edition.listing(articles)
         today = today_seoul()
         friday = today + timedelta(days=4 - today.weekday())
         weekdays = (
@@ -1524,6 +1592,25 @@ def create_app(
     def race_article(request: Request, slug: str) -> HTMLResponse:
         if not is_article_slug(slug):
             raise HTTPException(status_code=404, detail="분석글을 찾을 수 없습니다.")
+        if slug in beta_edition.documents:
+            article, connections = beta_edition.detail(slug)
+            return templates.TemplateResponse(
+                request=request,
+                name="race_articles/detail.html",
+                context={
+                    "active_nav": "articles",
+                    "mobile_view": _is_mobile_request(request),
+                    "article": article,
+                    "connections": connections,
+                    "beta_map": build_racecourse_map(
+                        meet_code=3, distance_m=article["beta"]["race"]["distance_m"],
+                    ),
+                    "editorial": EditorialPage(
+                        article["title"], article["description"], "분석글", "/articles",
+                    ),
+                },
+                headers={"Cache-Control": "private, no-cache", "X-Robots-Tag": "noindex"},
+            )
         with session_factory() as session:
             article = load_published_article(session, slug)
             if article is None:
@@ -1706,6 +1793,7 @@ def create_app(
             item if isinstance(item, str) else rotation[item.number]
             for item in home_features(today, include_note=bool(collection.notes))
         ]
+        data, beta_highlights = beta_edition.home(data)
         return templates.TemplateResponse(
             request=request,
             name="home_dashboard.html",
@@ -1713,6 +1801,7 @@ def create_app(
                 "active_nav": "home",
                 "mobile_view": _is_mobile_request(request),
                 "home": data,
+                "beta_highlights": beta_highlights,
                 "show_previews": show_previews,
                 "guides": lessons,
                 "intro_guides": collection.guides[:2],
@@ -1795,7 +1884,7 @@ def create_app(
                 meet=None,
                 distance=None,
                 grade="",
-                link_race_article=True,
+                race_detail_view=True,
             )
         with session_factory() as session:
             page = load_race_page(session, race_id=race_id)
@@ -2019,7 +2108,7 @@ def create_app(
         meet: int | None,
         distance: int | None,
         grade: str,
-        link_race_article: bool = False,
+        race_detail_view: bool = False,
     ) -> HTMLResponse:
         analysis = _analysis_data(
             request,
@@ -2041,15 +2130,28 @@ def create_app(
         for card in page.races:
             history_guard.remember(card.id, date.fromisoformat(card.date), today=today)
         article_href = None
-        if page.selected_race is not None:
-            selected = page.selected_race
-            request.state.analysis_race_date = date.fromisoformat(selected.date)
-            if link_race_article and race_id == selected.id:
-                with session_factory() as session:
-                    article_href = load_race_article_href(
-                        session, race_date=date.fromisoformat(selected.date),
-                        meet_code=selected.meet_code, race_number=selected.number,
+        if (selected := page.selected_race) is not None:
+            selected_day = date.fromisoformat(selected.date)
+            request.state.analysis_race_date = selected_day
+            if not race_detail_view or race_id == selected.id:
+                article_href = beta_edition.race_article_href(
+                    race_date=selected_day,
+                    meet_code=selected.meet_code,
+                    race_number=selected.number,
+                )
+                if article_href is None:
+                    def load_day_article_slugs():
+                        with session_factory() as session:
+                            return load_race_article_slugs(session, {selected_day})
+
+                    article_slugs = cached(
+                        ("race-article-slugs", selected_day), load_day_article_slugs,
+                        cache=(historical_analysis_cache
+                               if is_historical_race_date(selected_day, today=today) else None),
                     )
+                    identity = (selected_day, selected.meet_code, selected.number)
+                    if slug := article_slugs.get(identity):
+                        article_href = f"/articles/{slug}"
         calendar = None
         if template_name == "analysis.html":
             index = calendar_index_data()
@@ -2152,7 +2254,7 @@ def create_app(
             headers={"X-Analysis-Fragment": "workspace"} if fragment else None,
             context={
                 "layout": "_analysis_fragment_base.html" if fragment else layout,
-                "active_nav": "races" if link_race_article else "analysis",
+                "active_nav": "races" if race_detail_view else "analysis",
                 "analysis_tab": analysis_tab,
                 "analysis_workspace": template_name == "analysis.html",
                 "analysis_mobile": layout == "mobile/base.html",

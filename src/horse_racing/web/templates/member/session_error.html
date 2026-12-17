@@ -1,0 +1,15 @@
+{% extends "member/base.html" %}
+{% block title %}회원 세션 확인 | 마필로그{% endblock %}
+{% block member_content %}
+<header class="race-article-hero">
+  {% if member_race %}<p class="beta-page-context">{{ member_race }}</p>{% endif %}
+  <h1 id="member-page-title">회원 세션을 확인해 주세요</h1>
+  <p class="race-article-lede" role="alert">{{ error }}</p>
+</header>
+<div class="race-article-body beta-session-error">
+  <p>탈퇴를 요청하셨다면 다시 로그인해 회원 설정에서 확인해 주세요.</p>
+  <div class="article-reading-actions">
+    <a class="article-reading-action article-reading-action-primary" href="{{ return_url|default('/articles', true) }}">분석글로 돌아가기</a>
+  </div>
+</div>
+{% endblock %}

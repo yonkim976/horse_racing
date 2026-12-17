@@ -1,0 +1,66 @@
+{% from "member/_clock.html" import beta_time %}
+<div class="beta-member-content" data-member-state="{{ member_state }}"{% if member_signed_up %} data-member-sign-up{% endif %}>
+  {% if member_state == 'member' %}
+    {% set sections = member.sections %}
+    {% if member.preview_only %}<p class="race-article-note beta-member-preview">회원 베타 검토용 해설</p>{% endif %}
+    {% if sections.judgment %}<section class="beta-member-judgment"><h3>마필로그의 판단</h3><p>{{ sections.judgment }}</p></section>{% endif %}
+    {% if sections.pace_analysis %}<section><h3>구간별로 볼 장면</h3><p>{{ sections.pace_analysis }}</p></section>{% endif %}
+    {% if sections.comparison %}<section><h3>기록과 전개 모의 비교</h3><p>{{ sections.comparison }}</p></section>{% endif %}
+    {% if sections.variables %}<section><h3>판단이 달라지는 조건</h3><p>{{ sections.variables }}</p></section>{% endif %}
+    {% if sections.changes %}
+    <section>
+      <h3>당일 바뀐 점</h3>
+      <ul class="beta-combinations" role="list">
+        {% for change in sections.changes %}
+        <li>
+          <h4>{{ change.item }}</h4>
+          <dl class="beta-changes">
+            <dt>변경 전</dt><dd>{{ change.before }}</dd>
+            <dt>변경 후</dt><dd>{{ change.after }}</dd>
+            <dt>근거</dt><dd>{{ change.reason }}</dd>
+            <dt>확인 시각</dt><dd>{{ beta_time(change.checked_at) }}</dd>
+          </dl>
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+    {% if member.metrics %}
+    <details class="beta-metrics">
+      <summary>판단에 참고한 수치</summary>
+      <dl>
+        {% for metric in member.metrics %}
+        <div>
+          <dt>{{ metric.label }}</dt>
+          <dd class="beta-metric-value"><strong>{{ metric.value_pct }}%</strong></dd>
+          <dd class="beta-metric-meta">{{ '기록 기반 추정' if metric.kind == 'record_estimate' else '전개 모의' }} <span class="beta-metric-time">기준 {{ beta_time(metric.as_of) }}</span></dd>
+        </div>
+        {% endfor %}
+      </dl>
+    </details>
+    {% endif %}
+    <div class="article-reading-actions beta-member-actions">
+      <a class="article-reading-action" href="{{ account_url }}">회원 설정</a>
+      <form method="post" action="{{ logout_url }}" data-member-session-end>
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="slug" value="{{ slug }}">
+        <button class="article-reading-action" type="submit">로그아웃</button>
+      </form>
+    </div>
+  {% elif member_state == 'guest' %}
+    {% if member_notice %}<p class="beta-form-error" role="status">{{ member_notice }}</p>{% endif %}
+    {% if member_teaser %}<p class="beta-member-teaser">{{ member_teaser }}</p>{% endif %}
+    <div class="article-reading-actions">
+      <a class="article-reading-action article-reading-action-primary" href="{{ login_url }}" data-beta-event="mapilog_deep_analysis_click">{{ '테스트 계정으로 심층 해설 보기' if member_preview else '무료로 심층 해설 보기' }}</a>
+    </div>
+    <p class="race-article-note beta-member-note">{{ '회원 베타 검토용입니다. 개인정보 입력 없이 열람할 수 있습니다.' if member_preview else '만 19세 이상 · Google로 가입 또는 로그인 · 베타 기간 무료' }}</p>
+  {% elif member_state == 'pending' %}
+    <p>상세 해설 준비 중</p>
+  {% else %}
+    <p role="status">지금은 심층 해설을 열 수 없습니다.</p>
+    <div class="article-reading-actions"><a class="article-reading-action" href="/member/articles/{{ slug }}" data-member-retry>다시 확인</a></div>
+  {% endif %}
+</div>
+{% if member_state == 'member' %}
+<script src="{{ url_for('static', path='/js/member-session.js') }}?v=1" defer></script>
+{% endif %}

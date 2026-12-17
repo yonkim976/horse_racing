@@ -1,0 +1,71 @@
+{% set pace = beta.pace %}
+{% set labels = {'early_200': '출발 후 200m', 'to_go_600': '결승 600m 전', 'to_go_400': '결승 400m 전', 'to_go_200': '결승 200m 전', 'finish': '결승'} %}
+{% set short_labels = {'early_200': '초반 200m', 'to_go_600': '600m 전', 'to_go_400': '400m 전', 'to_go_200': '200m 전', 'finish': '결승'} %}
+{% set marker_codes = {'early_200': 'S1F', 'to_go_600': 'G3F', 'to_go_400': 'G2F', 'to_go_200': 'G1F'} %}
+{% set diagram = beta_map.diagram if beta_map else none %}
+{% set route = diagram.selected if diagram else none %}
+<section class="race-article-section beta-pace" id="pace" data-beta-pace>
+  <div class="beta-pace-heading">
+    <h2>{{ '실측 전개' if pace.kind == 'measured' else '예상 전개' }}</h2>
+    <p class="race-article-note">{{ '실제 기록' if pace.kind == 'measured' else '전개 모의' }} {{ beta_time(beta.as_of) }}</p>
+  </div>
+
+  {% if route %}
+  <figure class="beta-pace-map">
+    <svg viewBox="{{ beta_map.view_box }}" role="img" aria-labelledby="beta-map-title beta-map-description">
+      <title id="beta-map-title">{{ beta_map.course_name|replace('부경', '부산') }} {{ race.distance_m }}m 경주로</title>
+      <desc id="beta-map-description">출발점과 주행 경로를 보여 줍니다. 도면의 번호는 아래 구간 순서입니다.</desc>
+      <path class="beta-map-surface" d="{{ diagram.surface }}"/>
+      <path class="beta-map-infield" d="{{ diagram.field }}"/>
+      {% if diagram.inner_lane %}<path class="beta-map-inner" d="{{ diagram.inner_lane }}"/>{% endif %}
+      <path class="beta-map-route" d="{{ route.path }}"/>
+      <g class="beta-map-start" transform="translate({{ route.start_x }} {{ route.start_y }})">
+        <circle r="8"/><text x="0" y="-22">출발</text>
+      </g>
+      {% for stage in pace.stages %}
+      {% set code = marker_codes.get(stage.point) %}
+      {% set point = namespace(x=none, y=none) %}
+      {% if stage.point == 'finish' %}
+        {% set point.x = beta_map.goal_x %}{% set point.y = beta_map.bottom_y %}
+      {% else %}
+        {% for marker in route.metric.markers if code in marker.aliases %}
+          {% set point.x = marker.x %}{% set point.y = marker.y %}
+        {% endfor %}
+      {% endif %}
+      {% if point.x is not none %}
+      <g class="beta-map-point" transform="translate({{ point.x }} {{ point.y }})" data-beta-marker="{{ stage.point }}">
+        <circle class="beta-map-point-ring" r="25"/>
+        <circle r="20"/><text y="1" dominant-baseline="middle">{{ loop.index }}</text>
+      </g>
+      {% endif %}
+      {% endfor %}
+    </svg>
+    <figcaption>공식 평면도 기반 · 구간 위치는 개략 표시</figcaption>
+  </figure>
+  {% endif %}
+
+  <div class="beta-stage-controls" data-beta-stage-controls hidden role="group" aria-label="전개 구간 선택">
+    {% for stage in pace.stages %}
+    <button type="button" data-beta-stage-target="{{ stage.point }}" aria-controls="pace-{{ stage.point }}" aria-label="{% if route %}{{ loop.index }}. {% endif %}{{ short_labels[stage.point] if stage.point == 'early_200' else labels[stage.point] }}" aria-pressed="false">
+      {% if route %}<span class="beta-stage-number" aria-hidden="true">{{ loop.index }}</span>{% endif %}
+      <span>{{ short_labels[stage.point] }}</span>
+    </button>
+    {% endfor %}
+  </div>
+  <ol class="beta-pace-stages" role="list" aria-label="구간별 해설">
+    {% for stage in pace.stages %}
+    <li id="pace-{{ stage.point }}" data-beta-stage="{{ stage.point }}">
+      <h3><span class="beta-stage-number beta-stage-heading-number" aria-hidden="true">{{ loop.index }}</span>{{ labels[stage.point] }}</h3>
+      <p>{{ stage.text }}</p>
+      {% if stage.horses %}
+      <ul class="beta-stage-horses" aria-label="이 구간에서 다루는 말" role="list">
+        {% for number in stage.horses|sort %}
+        {% set selected = beta.recommendations|selectattr('number', 'eq', number)|first|default(none) %}
+        <li><span class="silk-number silk-{{ number }}" role="img" aria-label="{{ number }}번">{{ number }}</span>{% if selected %}<span>{{ selected.name }}</span>{% endif %}</li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+</section>

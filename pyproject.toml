@@ -31,11 +31,13 @@ dev = [
     "ruff>=0.9,<1",
 ]
 web = [
+    "pyjwt[crypto]>=2.12,<3",
     "fastapi>=0.115,<1",
     "jinja2>=3.1,<4",
     "uvicorn[standard]>=0.34,<1",
 ]
 web-prod = [
+    "pyjwt[crypto]>=2.12,<3",
     "beautifulsoup4>=4.12,<5",
     "fastapi>=0.115,<1",
     "httpx>=0.28,<1",

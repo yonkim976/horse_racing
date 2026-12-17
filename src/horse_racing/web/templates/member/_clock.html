@@ -1,0 +1,3 @@
+{% macro beta_time(value) -%}
+  <time datetime="{{ value }}">{{ value[:16]|replace('T', ' ') ~ ' KST' if value.endswith('+09:00') else value }}</time>
+{%- endmacro %}

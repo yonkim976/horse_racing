@@ -5,11 +5,20 @@
 {% block body_class %}race-article-page{% endblock %}
 {% block article_head %}
 <link rel="stylesheet" href="{{ url_for('static', path='/css/article-reading.css') }}?v=1">
-{% if article.runners %}
+{% if article.beta %}
+<link rel="stylesheet" href="{{ url_for('static', path='/css/member-beta.css') }}?v=5">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/member-reading.css') }}?v=3">
+<script src="{{ url_for('static', path='/js/member-session.js') }}?v=1" defer></script>
+<script src="{{ url_for('static', path='/js/member-beta.js') }}?v=5" defer></script>
+{% elif article.runners %}
 <script src="{{ url_for('static', path='/js/race-article.js') }}?v=3" defer></script>
 {% endif %}
 {% endblock %}
 
 {% block content %}
+{% if article.beta %}
+{% include "race_articles/_beta_article.html" %}
+{% else %}
 {% include "race_articles/_article.html" %}
+{% endif %}
 {% endblock %}

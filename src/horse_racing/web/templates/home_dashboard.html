@@ -6,7 +6,7 @@
 {% block meta_description %}서울·부산경남·제주·영천 경마 일정과 결과, 출전마 전적과 구간 기록을 확인하세요. 마필로그의 경주 예측과 분석글, 경마 길라잡이도 함께 볼 수 있습니다.{% endblock %}
 {% block extra_head %}
 <link rel="stylesheet" href="{{ url_for('static', path='/css/horse-stories.css') }}?v=1">
-<link rel="stylesheet" href="{{ url_for('static', path='/css/home-dashboard.css') }}?v=11">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/home-dashboard.css') }}?v=12">
 <link rel="stylesheet" href="{{ url_for('static', path='/css/home-carousel.css') }}?v=1">
 <script src="{{ url_for('static', path='/js/home-carousel.js') }}?v=2" defer></script>
 <script src="{{ url_for('static', path='/js/home-follow.js') }}?v=6" defer></script>
@@ -60,8 +60,32 @@
   {% endif %}
   {% endif %}
 
+  {% if beta_highlights %}
+  <section class="home-stories" aria-labelledby="home-beta-heading">
+    <header class="home-section-head">
+      <h2 id="home-beta-heading">경주별 분석글</h2>
+      <a href="/articles#day-{{ beta_highlights[0].date }}">전체 분석글 <span aria-hidden="true">→</span></a>
+    </header>
+    <ul class="home-story-list">
+      {% for article in beta_highlights %}
+      <li>
+        <a class="home-story" href="{{ article.href }}">
+          <span class="home-story-meta">
+            <strong>{{ article.race }}</strong>
+            {% if article.start_time %}<span><time datetime="{{ article.start_time }}">{{ article.start_time }}</time> 출발</span>{% endif %}
+          </span>
+          <h3>{{ article.title }}</h3>
+          {% if article.recommendations %}{{ lead.story_picks(article.recommendations, '추천 5두 · 마번순') }}{% endif %}
+          <span class="home-story-cta">분석글 읽기 <span aria-hidden="true">→</span></span>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
   <div class="mag-more">
-  {% if home %}
+  {% if home and (home.highlights or not beta_highlights) %}
   <section class="home-stories" aria-labelledby="home-stories-heading">
     <header class="home-section-head">
       <h2 id="home-stories-heading">{{ '다가오는 주요 경주' if home.highlight_date and not home.highlight_is_today else '오늘의 주요 경주' }}</h2>
@@ -89,24 +113,10 @@
           <p>{{ article.title.removeprefix(highlight.stakes_name ~ ', ') }}</p>
           {% endif %}
           {% if article and article.recommendations %}
-          <div class="home-story-recommendations">
-            <span>추천마</span>
-            <ul class="home-story-picks" aria-label="추천마">
-              {% for number, name in article.recommendations.items() %}
-              <li><span class="silk-number silk-{{ number }}">{{ number }}</span>{{ name }}</li>
-              {% endfor %}
-            </ul>
-          </div>
+          {{ lead.story_picks(article.recommendations, '추천 5두 · 마번순' if article.member_beta else '추천마') }}
           {% endif %}
-          {% if article and article.additional_recommendations %}
-          <div class="home-story-recommendations">
-            <span>추가마</span>
-            <ul class="home-story-picks" aria-label="추가마">
-              {% for number, name in article.additional_recommendations.items() %}
-              <li><span class="silk-number silk-{{ number }}">{{ number }}</span>{{ name }}</li>
-              {% endfor %}
-            </ul>
-          </div>
+          {% if article and article.additional_recommendations and not article.member_beta %}
+          {{ lead.story_picks(article.additional_recommendations, '추가마') }}
           {% endif %}
           <span class="home-story-cta">{{ '분석글 읽기' if article else '예측 보기' }} <span aria-hidden="true">→</span></span>
         </a>

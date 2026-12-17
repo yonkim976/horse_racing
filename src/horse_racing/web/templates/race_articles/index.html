@@ -5,6 +5,7 @@
 {% block body_class %}article-index{% endblock %}
 {% block article_head %}
 <link rel="stylesheet" href="{{ url_for('static', path='/css/article-index.css') }}?v=1">
+<script src="{{ url_for('static', path='/js/member-session.js') }}?v=1" defer></script>
 <script src="{{ url_for('static', path='/js/race-article-dates.js') }}?v=5" defer></script>
 {% endblock %}
 
@@ -131,7 +132,7 @@
                 </div>
                 {% if article.recommendations %}
                 <div class="race-articles-recommendations">
-                  <p>추천마</p>
+                  <p>{{ '추천 5두 · 마번순' if article.member_beta else '추천마' }}</p>
                   <ul class="race-articles-picks" role="list">
                     {% for number, name in article.recommendations.items() %}
                     <li><span class="silk-number silk-{{ number }}">{{ number }}</span> {{ name }}</li>
@@ -139,7 +140,7 @@
                   </ul>
                 </div>
                 {% endif %}
-                {% if article.additional_recommendations %}
+                {% if article.additional_recommendations and not article.member_beta %}
                 <div class="race-articles-recommendations">
                   <p>추가마</p>
                   <ul class="race-articles-picks race-articles-extra-picks" role="list">

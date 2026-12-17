@@ -23,8 +23,8 @@ with a 15-second **per-statement** timeout, a 3-second lock timeout and a
 Collectors and migrations retain their existing writable engine and settings.
 These guards do not impose a total HTTP deadline or a billing cap.
 
-Prefer a dedicated SELECT-only login supplied as the Secret Manager binding
-`HORSE_RACING_WEB_DATABASE_URL`. When absent, the web process uses
+The [2026-12-17 web release](MAPILOG_WEB_RELEASE_2026-12-17.md) binds both web DB variables to the dedicated reader. Keep this separation for future releases. Membership requires the explicit Secret Manager binding
+`HORSE_RACING_WEB_DATABASE_URL`. With membership disabled and that binding absent, the web process uses
 `HORSE_RACING_DATABASE_URL` with the transaction guards above. This fallback
 does **not** remove privileges from an existing `postgres` credential. A separate
 login requires explicit table grants and an RLS policy compatible with backend

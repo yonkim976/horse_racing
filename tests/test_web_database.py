@@ -1,4 +1,5 @@
 from pathlib import Path
+from traceback import format_exception
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -8,6 +9,10 @@ from sqlalchemy.exc import DBAPIError
 
 from horse_racing.db.engine import create_engine_for_url
 from horse_racing.web import database
+
+READER_URL = (
+    "postgresql+psycopg://mapilog_web_reader:fake-password@db.example/racing?sslmode=verify-full"
+)
 
 
 @pytest.fixture
@@ -95,6 +100,55 @@ def test_default_web_factory_selects_optional_dedicated_credential(monkeypatch, 
         database.get_web_session_factory.cache_clear()
 
 
+@pytest.mark.parametrize("reader_url", [
+    READER_URL,
+    READER_URL.replace("mapilog_web_reader", "mapilog_web_reader.project123")
+    + "&sslrootcert=%2Fpath%2Fto%2Fca.pem",
+])
+def test_member_web_factory_uses_dedicated_reader(monkeypatch, reader_url):
+    settings = SimpleNamespace(database_url="sqlite://", web_database_url=reader_url)
+    monkeypatch.setattr(database, "get_settings", lambda: settings)
+    creator = Mock(return_value=Mock())
+    monkeypatch.setattr(database, "create_web_session_factory", creator)
+    database.get_web_session_factory.cache_clear()
+    try:
+        factory = database.get_web_session_factory(require_dedicated_reader=True)
+        assert factory is database.get_web_session_factory(require_dedicated_reader=True)
+        creator.assert_called_once_with(reader_url)
+    finally:
+        database.get_web_session_factory.cache_clear()
+
+
+@pytest.mark.parametrize("reader_url", [
+    "", None, "sqlite://", "not-a-url=private-value",
+    READER_URL.replace("mapilog_web_reader", "postgres"),
+    READER_URL.replace("mapilog_web_reader", "mapilog_member_app.project123"),
+    READER_URL.replace("mapilog_web_reader", "mapilog_content_writer"),
+    READER_URL.replace("mapilog_web_reader", "mapilog_web_reader.project.extra"),
+    READER_URL.replace("postgresql+psycopg", "postgresql"),
+    READER_URL.replace(":fake-password", ""),
+    READER_URL.replace("verify-full", "require"),
+    READER_URL.replace("?sslmode=verify-full", ""),
+    READER_URL + "&user=postgres", READER_URL + "&options=-c%20role%3Dpostgres",
+    READER_URL + "&sslmode=verify-full", READER_URL + "&sslrootcert=a&sslrootcert=b",
+])
+def test_member_web_factory_rejects_unsuitable_urls_before_building_engine(monkeypatch, reader_url):
+    settings = SimpleNamespace(database_url=READER_URL, web_database_url=reader_url)
+    monkeypatch.setattr(database, "get_settings", lambda: settings)
+    creator = Mock()
+    monkeypatch.setattr(database, "create_web_session_factory", creator)
+    database.get_web_session_factory.cache_clear()
+    try:
+        with pytest.raises(ValueError, match="HORSE_RACING_WEB_DATABASE_URL") as error:
+            database.get_web_session_factory(require_dedicated_reader=True)
+        rendered_error = "".join(format_exception(error.value))
+        assert "fake-password" not in rendered_error
+        assert "private-value" not in rendered_error
+        creator.assert_not_called()
+    finally:
+        database.get_web_session_factory.cache_clear()
+
+
 def test_app_default_uses_guarded_web_factory(monkeypatch, guarded_database):
     import importlib
 
@@ -106,4 +160,20 @@ def test_app_default_uses_guarded_web_factory(monkeypatch, guarded_database):
     monkeypatch.setattr(module, "get_web_session_factory", spy)
     with TestClient(module.create_app()) as client:
         assert client.get("/health/ready").status_code == 200
-    spy.assert_called_once_with()
+    spy.assert_called_once_with(require_dedicated_reader=False)
+
+
+def test_app_membership_cannot_reuse_cached_fallback_web_database(monkeypatch):
+    from horse_racing.web.app import create_app
+
+    settings = SimpleNamespace(database_url="sqlite://", web_database_url=None)
+    monkeypatch.setattr(database, "get_settings", lambda: settings)
+    monkeypatch.setenv("MAPILOG_MEMBER_ENABLED", "0")
+    database.get_web_session_factory.cache_clear()
+    try:
+        assert create_app()
+        monkeypatch.setenv("MAPILOG_MEMBER_ENABLED", "1")
+        with pytest.raises(ValueError, match="HORSE_RACING_WEB_DATABASE_URL"):
+            create_app()
+    finally:
+        database.get_web_session_factory.cache_clear()

@@ -21,4 +21,5 @@ RUN test -s /app/src/horse_racing/web/data/horse_evaluation_v1.json \
 
 USER 10001:10001
 
-CMD ["sh", "-c", "exec uvicorn horse_racing.web.app:app --host 0.0.0.0 --port ${PORT:-8080} --no-proxy-headers"]
+# Both administrator and member OAuth callbacks contain one-time query values.
+CMD ["sh", "-c", "exec uvicorn horse_racing.web.app:app --host 0.0.0.0 --port ${PORT:-8080} --no-proxy-headers --no-access-log"]

@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="{{ url_for('static', path='/css/race-analysis.css') }}?v=45">
 <link rel="stylesheet" href="{{ url_for('static', path='/css/analysis-pace.css') }}?v=8">
 <link rel="stylesheet" href="{{ url_for('static', path='/css/race-commentary.css') }}?v=2">
-<link rel="stylesheet" href="{{ url_for('static', path='/css/analysis-workspace.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/analysis-workspace.css') }}?v=2">
 <link rel="stylesheet" href="{{ url_for('static', path='/css/analysis-prediction.css') }}?v=1">
 <link rel="stylesheet" href="{{ url_for('static', path='/css/analysis-sections.css') }}?v=1">
 <script>
@@ -112,6 +112,10 @@ try {
 {% for key, label in [('forecast','예측 요약'),('field','출전마 비교'),('records','기록·영상'),('overview','전체 기록'),('pace','전개 그리기'),('memo','메모')] %}
 <a href="{{ tab_base.include_query_params(tab=key, race_id=race.id).replace(fragment='') }}"
    data-analysis-tab="{{ key }}" aria-controls="analysis-pane-{{ key }}"{% if key == 'records' %} aria-label="말별 기록·영상"{% endif %}{% if analysis_tab == key %} aria-current="page"{% endif %}>{{ label }}</a>
+{% if key == 'forecast' %}
+<a class="ra-article-link" href="{{ article_href or '/articles' }}"
+   {% if article_href %}aria-label="{{ race.meet }} {{ race.number }}경주 분석글"{% endif %}>{{ '분석글' if article_href else '분석글 목록' }}</a>
+{% endif %}
 {% endfor %}
 </nav>
 <div id="analysis-pane-forecast" data-analysis-pane="forecast"{% if analysis_tab != 'forecast' %} hidden{% endif %}>{% if analysis_tab == 'forecast' %}
@@ -163,7 +167,13 @@ try {
 <section id="race-memo" class="ra-panel ra-memo"><div class="ra-panel-heading"><div><h2>경주 메모</h2><p>이 경주에서 다시 확인할 내용을 적어 두세요. 메모는 이 브라우저에만 저장됩니다.</p></div><span data-race-memo-state aria-live="polite">이 브라우저에 저장</span></div><label class="ra-sr-only" for="race-note">경주 분석 메모</label><textarea id="race-note" name="memo" autocomplete="off" data-race-memo maxlength="4000" rows="3" placeholder="예: 초반 선행 경합 여부, 휴양 후 주행심사, 거리 변화…"></textarea></section>
 {% endif %}</div>
 <script id="race-study-data" type="application/json">{{ analysis_payload | tojson }}</script>
-{% else %}<section class="ra-empty ra-panel"><strong>선택한 날짜·경기장의 출전표가 없습니다.</strong><span>다른 날짜 또는 경기장을 선택하세요. 자료가 없다는 것이 경주 미시행을 뜻하지는 않습니다.</span></section>{% endif %}
+{% else %}
+<section class="ra-empty ra-panel">
+  <strong>선택한 날짜·경기장의 출전표가 없습니다.</strong>
+  <span>다른 날짜 또는 경기장을 선택하세요. 자료가 없다는 것이 경주 미시행을 뜻하지는 않습니다.</span>
+  <a class="ra-article-link" href="/articles">분석글 목록</a>
+</section>
+{% endif %}
 <aside class="ra-video-dock" data-video-dock hidden role="region" aria-label="경주 영상 플레이어"><div class="ra-video-heading"><div><span>공식 경주 영상</span><strong data-video-heading></strong></div><button type="button" class="ra-button" data-close-video aria-label="영상 닫기">닫기 ×</button></div><p class="ra-video-message">팝업이 차단되었습니다. 아래 링크로 영상을 열면 분석 화면은 그대로 유지됩니다.</p><div class="ra-video-footer"><span>공식 영상 플레이어</span><a data-video-popup target="_blank" rel="noopener noreferrer">공식 팝업 ↗</a></div></aside>
 <div class="ra-toast" data-analysis-toast role="status" hidden></div>
 </div>
