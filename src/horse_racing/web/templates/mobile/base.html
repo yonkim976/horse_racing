@@ -33,14 +33,14 @@
     <link rel="icon" href="{{ url_for('static', path='/images/brand/mapilog-favicon-final.svg') }}" type="image/svg+xml">
     <link rel="icon" href="{{ url_for('static', path='/images/brand/mapilog-favicon.png') }}" type="image/png" sizes="224x224">
     {% include "_web_fonts.html" %}
-    <link rel="stylesheet" href="{{ url_for('static', path='/css/dashboard.css') }}?v=79">
-    <link rel="stylesheet" href="{{ url_for('static', path='/css/insights.css') }}?v=4">
-    <link rel="stylesheet" href="{{ url_for('static', path='/css/mobile.css') }}?v=87">
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/dashboard.css') }}?v=80">
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/insights.css') }}?v=5">
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/mobile.css') }}?v=88">
     <link rel="stylesheet" href="{{ url_for('static', path='/css/site-footer.css') }}?v=4">
     <script src="{{ url_for('static', path='/js/dashboard.js') }}?v=46" defer></script>
     <script src="{{ url_for('static', path='/js/insights.js') }}?v=1" defer></script>
     {% if mapilog_page or active_nav == 'home' %}
-    <link rel="stylesheet" href="{{ url_for('static', path='/css/mapilog-shell.css') }}?v=5">
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/mapilog-shell.css') }}?v=6">
     <script src="{{ url_for('static', path='/js/racing-info.js') }}?v=1" defer></script>
     {% endif %}
     {% block extra_head %}{% endblock %}

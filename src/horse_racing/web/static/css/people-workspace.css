@@ -30,7 +30,7 @@
 .people-sort select {
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   padding-inline: 12px;
   font-size: .93em;
   font-weight: 600;
@@ -38,11 +38,11 @@
 }
 .people-sort button {
   padding: 0 18px;
-  color: var(--on);
-  background: var(--green);
+  color: var(--control-primary-ink);
+  background: var(--control-primary-background);
   font-size: .94em;
 }
-.people-sort button:hover { color: white; background: #0c4332; }
+.people-sort button:hover { color: var(--control-primary-ink); background: var(--control-primary-hover); }
 .people-sort a, .jockey-period-tabs a, .jockey-detail-periods a {
   display: inline-flex;
   align-items: center;
@@ -51,7 +51,7 @@
   padding-inline: 12px;
   color: var(--quiet);
   font-weight: 640;
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   font-size: .92em;
 }
 .people-sort a { padding-inline: 6px; font-weight: 540; }

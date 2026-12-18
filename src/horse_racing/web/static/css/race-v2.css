@@ -6,13 +6,8 @@
   --race-tint: var(--ml-tint, var(--accent-soft));
   --race-line: var(--ml-line, var(--border));
   --race-paper: var(--ml-paper, var(--surface-1));
-  --race-button: #166448;
-  --race-button-text: #fff;
-}
-
-[data-theme="dark"] :is(.race-v2, .race-v2-summary) {
-  --race-button: #34d399;
-  --race-button-text: #0a0f0d;
+  --race-button: var(--control-primary-background);
+  --race-button-text: var(--control-primary-ink);
 }
 
 .race-v2 :is(.race-v2-path, .race-v2-event, .race-detail-workspace, #trial-result, #trial-sections, #trial-reasons) {
@@ -39,7 +34,7 @@
   gap: 6px;
   min-height: 44px;
   padding: 4px 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   color: var(--race-ink);
   font-size: .9em;
   white-space: nowrap;
@@ -66,7 +61,7 @@
   background: var(--race-paper);
   border: 1px solid var(--race-line);
   border-inline-start: 4px solid var(--race-accent);
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   overflow-wrap: anywhere;
 }
 
@@ -167,7 +162,7 @@ html[data-layout][data-theme] .race-v2 .race-v2-event > .race-hero {
   gap: 7px;
   padding: 5px 12px;
   color: var(--race-accent);
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   font-size: .94em;
   font-weight: 750;
   line-height: 1.25;
@@ -187,7 +182,7 @@ html[data-layout][data-theme] .race-v2 .race-v2-event > .race-hero {
   color: var(--race-button-text);
 }
 
-.race-v2-action.race-v2-primary:hover { filter: brightness(.93); }
+.race-v2-action.race-v2-primary:hover { background: var(--control-primary-hover); }
 .race-v2-related a { text-decoration: underline; text-underline-offset: .2em; }
 
 .race-v2 :is(.race-detail-tabs, .race-v2-trial-nav) {
@@ -199,7 +194,7 @@ html[data-layout][data-theme] .race-v2 .race-v2-event > .race-hero {
   padding: 5px;
   background: var(--race-paper);
   border: 1px solid var(--race-line);
-  border-radius: 12px;
+  border-radius: var(--radius);
 }
 
 .race-v2 .race-detail-tabs {
@@ -214,7 +209,7 @@ html[data-layout][data-theme] .race-v2 .race-v2-event > .race-hero {
   min-width: 48px;
   min-height: 44px;
   padding: 4px 11px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   color: var(--race-muted);
   font-size: .94em;
   font-weight: 700;
@@ -234,7 +229,7 @@ html[data-layout][data-theme] .race-v2 .race-v2-event > .race-hero {
 
 .race-v2 .panel {
   border-color: var(--race-line);
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   animation: none;
   box-shadow: none;
 }
@@ -464,18 +459,22 @@ html[data-easy="1"] #race-section-tables .section-table td.numeric { font-size: 
 .race-v2-summary .ma-title-line h1 { margin: 8px 0 0; font-size: 1.8rem; }
 .race-v2-summary .race-v2-event-name { font-size: 1rem; margin: 0; }
 .race-v2-summary .race-v2-facts { margin-block-start: 8px; font-size: .875rem; }
-.race-v2-summary .race-v2-action { border-radius: 5px; }
+.race-v2-summary .race-v2-action { border-radius: var(--radius-sm); }
 .race-v2-summary .race-v2-action:not(.race-v2-primary) {
   border-color: transparent;
   background: none;
   padding-inline: 4px;
 }
-.race-v2-summary .ma-race-summary { border-radius: 8px; }
+.race-v2-summary .ma-race-summary { border-radius: var(--radius); }
 
 .race-v2 :is(a, button, summary, .table-scroll):focus-visible,
 .race-v2-summary .race-v2-action:focus-visible {
   outline: 2px solid var(--race-accent);
   outline-offset: -2px;
+}
+
+:is(.race-v2, .race-v2-summary) .race-v2-action.race-v2-primary:focus-visible {
+  outline-offset: 3px;
 }
 
 @media (max-width: 900px) {

@@ -4,10 +4,10 @@
 {% block meta_description %}{{ article.description }}{% endblock %}
 {% block body_class %}race-article-page{% endblock %}
 {% block article_head %}
-<link rel="stylesheet" href="{{ url_for('static', path='/css/article-reading.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/article-reading.css') }}?v=2">
 {% if article.beta %}
-<link rel="stylesheet" href="{{ url_for('static', path='/css/member-beta.css') }}?v=5">
-<link rel="stylesheet" href="{{ url_for('static', path='/css/member-reading.css') }}?v=3">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/member-beta.css') }}?v=6">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/member-reading.css') }}?v=6">
 <script src="{{ url_for('static', path='/js/member-session.js') }}?v=1" defer></script>
 <script src="{{ url_for('static', path='/js/member-beta.js') }}?v=5" defer></script>
 {% elif article.runners %}

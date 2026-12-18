@@ -1,4 +1,10 @@
 {% extends "member/base.html" %}
+{% macro google_button(label) %}
+<button class="beta-google-button" type="submit"{% if design_only %} disabled{% endif %}{% if error or member_notice %} aria-describedby="beta-login-error"{% endif %}>
+  <img src="{{ url_for('static', path='/images/google-g.png') }}" width="20" height="20" alt="">
+  <span><span translate="no">Google</span>{{ label }}</span>
+</button>
+{% endmacro %}
 {% block title %}{{ '회원 베타 테스트 로그인' if member_preview else ('탈퇴 전 Google 계정 확인' if reauth else '무료 회원 가입·로그인') }} | 마필로그{% endblock %}
 {% block member_content %}
 {% if member_preview %}
@@ -35,42 +41,73 @@
   <div class="beta-login-main beta-google-login">
     {% if reauth %}
     <p>마필로그에 로그인한 것과 같은 Google 계정을 선택해 주세요. 확인을 마치면 회원 설정에서 10분 안에 탈퇴할 수 있습니다.</p>
+    {% elif member_operator_test %}
+    <p>운영자 Google 계정으로 테스트 회원에 가입하거나 로그인하면 회원 설정으로 이동합니다.</p>
     {% elif member_race %}
-    <p>Google 계정으로 처음 시작하면 무료 회원으로 가입됩니다. 가입하거나 로그인하면 읽던 경주의 심층 해설로 돌아갑니다.</p>
+    <p>가입하거나 로그인하면 읽던 경주의 심층 해설로 돌아갑니다.</p>
     {% else %}
-    <p>Google 계정으로 처음 시작하면 무료 회원으로 가입됩니다. 가입하거나 로그인하면 회원 설정으로 이동합니다.</p>
+    <p>가입하거나 로그인하면 회원 설정으로 이동합니다.</p>
     {% endif %}
+    <p class="beta-login-disclosure">Google 인증을 시작하면 IP 주소와 브라우저 정보 등이 Google에 전달되어 국외에서 처리될 수 있습니다. 마필로그는 인증 응답의 계정 식별자와 이메일 정보를 확인하며 이메일 정보는 저장하지 않습니다. <a class="beta-reading-link" href="/privacy#member-google">Google 인증과 국외 처리 안내</a> · <a class="beta-reading-link" href="/privacy#member-policy">회원 개인정보처리방침</a></p>
     {% if error or member_notice %}<p class="beta-form-error" id="beta-login-error" role="alert">{{ error or member_notice }}</p>{% endif %}
+    {% if reauth %}
     <form method="post" action="{{ action_url }}" class="beta-google-form">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       <input type="hidden" name="slug" value="{{ slug }}">
-      {% if reauth %}
       <input type="hidden" name="reauth" value="yes">
-      {% else %}
-      <p id="beta-member-age-choice" class="beta-member-note">무료 회원은 만 19세 생일부터 가입할 수 있습니다. 생년월일 입력 없이 본인이 가입 연령을 확인합니다.</p>
-      <label class="beta-consent-label" for="beta-member-age">
-        <input type="checkbox" id="beta-member-age" name="age_confirmed" value="yes" aria-describedby="beta-member-age-choice" required>
-        <span>본인은 만 19세 이상입니다. (필수)</span>
-      </label>
-      <a class="beta-reading-link" href="#beta-login-privacy">수집 항목과 보관 기간 보기</a>
-      <label class="beta-consent-label" for="beta-member-accept">
-        <input type="checkbox" id="beta-member-accept" name="accept" value="yes" aria-describedby="beta-member-privacy-choice" required>
-        <span>회원 가입·로그인을 위한 개인정보 수집 및 이용에 동의합니다. (필수)</span>
-      </label>
-      <p id="beta-member-privacy-choice" class="beta-member-note">동의를 거부할 수 있습니다. 이 경우 회원 가입·로그인과 심층 해설 열람이 제한되며, 공개 분석글은 읽을 수 있습니다.</p>
-      {% endif %}
       <div class="article-reading-actions">
-        <button class="beta-google-button" type="submit"{% if design_only %} disabled{% endif %}{% if error or member_notice %} aria-describedby="beta-login-error"{% endif %}>
-          <img src="{{ url_for('static', path='/images/google-g.png') }}" width="20" height="20" alt="">
-          <span><span translate="no">Google</span>로 계속하기</span>
-        </button>
-        {% if reauth %}
+        {{ google_button('로 계속하기') }}
         <a class="article-reading-action beta-reading-link" href="{{ account_url }}">회원 설정으로 돌아가기</a>
-        {% else %}
-        <a class="article-reading-action beta-reading-link" href="{{ return_url }}">{{ '공개 분석글로 돌아가기' if slug else '분석글 목록 보기' }}</a>
-        {% endif %}
       </div>
     </form>
+    {% else %}
+    <form method="post" action="{{ action_url if design_only else existing_action_url }}" class="beta-google-form">
+      <input type="hidden" name="csrf" value="{{ existing_csrf }}">
+      <input type="hidden" name="slug" value="{{ slug }}">
+      <p>기존 회원 로그인은 Google 계정 식별자로 회원 여부와 최신 동의 내역을 확인합니다. 가입하지 않은 계정의 회원 정보는 저장하지 않습니다.</p>
+      <div class="article-reading-actions">
+        {{ google_button('로 로그인') }}
+      </div>
+    </form>
+    <details class="beta-signup"{% if show_signup %} open{% endif %}>
+      <summary>처음 가입하거나 동의 갱신하기</summary>
+      <form method="post" action="{{ action_url }}" class="beta-google-form">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <input type="hidden" name="slug" value="{{ slug }}">
+        <div class="beta-consent-row">
+          <label class="beta-consent-label" for="beta-member-age">
+            <input type="checkbox" id="beta-member-age" name="age_confirmed" value="yes" aria-describedby="beta-member-age-choice" required>
+            <span>본인은 만 19세 이상입니다. (필수)</span>
+          </label>
+          <p id="beta-member-age-choice" class="beta-member-note">만 19세 생일부터 가입할 수 있습니다. 생년월일은 받지 않습니다.</p>
+        </div>
+        <div class="beta-consent-row">
+          <label class="beta-consent-label" for="beta-member-terms">
+            <input type="checkbox" id="beta-member-terms" name="terms" value="yes" required>
+            <span>회원 이용약관에 동의합니다. (필수)</span>
+          </label>
+          <a class="beta-reading-link" href="/terms" target="_blank" rel="noopener noreferrer">이용약관 보기 (새 탭)</a>
+        </div>
+        <div class="beta-consent-row">
+          <label class="beta-consent-label" for="beta-member-accept">
+            <input type="checkbox" id="beta-member-accept" name="accept" value="yes" aria-describedby="beta-member-privacy-choice" required>
+            <span>회원 개인정보 수집·이용에 동의합니다. (필수)</span>
+          </label>
+          <p id="beta-member-privacy-choice" class="beta-member-note">회원 확인과 심층 해설 제공을 위해 계정 정보와 동의 내역을 <strong>탈퇴할 때까지</strong> 보관합니다. 동의를 거부하면 회원 기능은 이용할 수 없으며 공개 글은 계속 읽을 수 있습니다.</p>
+          <div class="beta-policy-links">
+            <a class="beta-reading-link" href="#beta-login-privacy">수집 항목과 기간</a>
+            <a class="beta-reading-link" href="/privacy#member-policy" target="_blank" rel="noopener noreferrer">개인정보처리방침 (새 탭)</a>
+          </div>
+        </div>
+        <div class="article-reading-actions">
+          {{ google_button('로 가입·동의하기') }}
+        </div>
+      </form>
+    </details>
+    <div class="article-reading-actions">
+      <a class="article-reading-action beta-reading-link" href="{{ return_url }}">{{ '분석글 관리로 돌아가기' if member_operator_test else ('공개 분석글로 돌아가기' if slug else '분석글 목록 보기') }}</a>
+    </div>
+    {% endif %}
   </div>
   <aside class="beta-privacy-info beta-google-privacy" aria-labelledby="beta-login-privacy">
     {% if reauth %}
@@ -79,9 +116,9 @@
     {% else %}
     <h2 id="beta-login-privacy">개인정보 수집 및 이용</h2>
     <dl>
-      <div><dt>이용 목적</dt><dd>회원 식별, 로그인 유지, 심층 해설 제공 및 탈퇴 처리에 사용합니다.</dd></div>
-      <div><dt>Google에서 전달하는 정보</dt><dd>계정 식별자, 이메일 주소와 이메일 확인 여부를 받습니다. 이메일 정보는 회원 데이터베이스에 저장하거나 계정을 연결하는 데 사용하지 않습니다.</dd></div>
-      <div><dt>회원 정보</dt><dd>계정 식별자의 변환값, 내부 회원번호, 가입 시각과 회원 상태를 탈퇴할 때까지 보관합니다. 탈퇴하면 회원 정보와 모든 로그인 세션을 삭제합니다.</dd></div>
+      <div><dt>이용 목적</dt><dd>회원 식별, 연령 자기확인 및 동의 내역 관리, 로그인 유지, 심층 해설 제공 및 탈퇴 처리에 사용합니다.</dd></div>
+      <div><dt>Google에서 전달하는 정보</dt><dd>계정 식별자, 이메일 주소와 이메일 확인 여부를 받습니다. 이메일 정보는 회원 데이터베이스에 저장하지 않으며 계정 연결에도 쓰지 않습니다.</dd></div>
+      <div><dt>회원 정보</dt><dd>계정 식별자의 변환값, 내부 회원번호, 가입 시각과 회원 상태를 탈퇴할 때까지 보관합니다. 필수 항목의 버전과 해당 버전으로 처음 로그인에 성공한 시각을 동의 내역에 기록합니다. 탈퇴하면 회원 정보, 동의 내역과 모든 로그인 세션을 삭제합니다.</dd></div>
       <div><dt>로그인 기록</dt><dd>요청과 브라우저 확인값의 해시, 돌아갈 글과 만료 시각은 로그인 진행에 사용합니다. 로그인 후에는 세션 해시, 인증·만료 시각과 첫 가입 표시 여부를 저장합니다.</dd></div>
       <div><dt>보관 기간</dt><dd>로그인 요청은 최대 10분, 세션은 최대 7일간 유효합니다. 사용한 요청과 로그아웃한 세션은 바로 삭제합니다. {% if member_local %}개발용 기록은 서버 종료 시 삭제합니다.{% elif not design_only %}만료된 기록은 매시 17분에 정리합니다.{% endif %}</dd></div>
     </dl>

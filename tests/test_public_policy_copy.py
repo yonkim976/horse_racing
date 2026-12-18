@@ -6,6 +6,7 @@ from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 
 from horse_racing.web.app import create_app
+from horse_racing.web.member_policy import AGE_VERSION, PRIVACY_VERSION, TERMS_VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATES = ROOT / "src" / "horse_racing" / "web" / "templates"
@@ -39,6 +40,16 @@ def test_privacy_copy_covers_purpose_data_retention_choices_and_requests() -> No
         "일본 도쿄의 Cloud Run",
         "Cloud Logging",
         "글로벌 위치 설정",
+        "미국 아이오와",
+        "저장 위치를 다른 국가로 변경할 수 있습니다",
+        "Cloudflare, Inc.",
+        "보안 이벤트 표본은 최근 31일",
+        "HTTP 요청 분석 표본도 최대 31일",
+        "Supabase, Inc.(미국)",
+        "제28조의8 제1항 제3호",
+        "dpo@cloudflare.com",
+        "기본 데이터베이스와 일일 백업",
+        "googlekrsupport@google.com",
         "Supabase Auth",
         "대한민국 서울",
         "Supabase Pte. Ltd.",
@@ -54,6 +65,18 @@ def test_privacy_copy_covers_purpose_data_retention_choices_and_requests() -> No
         "국외 이전",
     ):
         assert expected in providers
+    supabase = page.select_one("#supabase")
+    assert supabase.select_one(
+        'a[href="https://supabase.com/legal/customer-resources/data-processing-addendum"]'
+    )
+    supabase_copy = supabase.get_text(" ", strip=True)
+    for expected in (
+        "2026년 8월 1일부터 별도 약정이 없는 표준 고객",
+        "데이터 처리 부속계약(DPA)이 이용약관에 자동으로 포함되며 별도 서명은 필요하지 않습니다",
+        "마필로그는 개인정보처리자로서 처리 목적과 방법을 정하고",
+        "Supabase는 수탁자로서 마필로그를 대신해 위탁받은 개인정보를 처리합니다",
+    ):
+        assert expected in supabase_copy
     assert "매시간" in page.select_one("#retention").get_text()
     assert "_Required" not in policy and "_Default" not in policy
 
@@ -63,7 +86,7 @@ def test_public_policy_copy_does_not_show_internal_draft_or_unavailable_features
         policy = client.get("/privacy").text
     footer = (TEMPLATES / "_site_footer.html").read_text(encoding="utf-8")
 
-    assert '<time datetime="2026-12-16">2026년 12월 16일</time>' in policy
+    assert '<time datetime="2026-12-18">2026년 12월 18일</time>' in policy
     assert "Cloudflare 프록시를 경유하는 경우" in policy
     assert "‘필수만 허용’을 선택해도 이 처리는 중단되지 않습니다" in policy
     assert "게시 전 검토본" not in policy
@@ -72,9 +95,36 @@ def test_public_policy_copy_does_not_show_internal_draft_or_unavailable_features
     assert "Google Forms" not in policy
     assert "href=\"/feedback\"" not in footer
     assert 'href="/guide"' in footer
+    assert 'href="/terms"' in footer
     assert 'href="/privacy"' in footer
     assert "한국마사회 공개 자료" in footer
     assert "경주 결과를 보장하지 않습니다" in footer
+
+
+def test_member_policy_is_available_before_signup_without_opening_member_routes() -> None:
+    with TestClient(create_app()) as client:
+        for path in ("/privacy", "/privacy?layout=mobile"):
+            page = BeautifulSoup(client.get(path).text, "html.parser")
+            member = page.select_one("#member-policy")
+            assert member.select_one('a[href="/terms"]')
+            assert not page.select('.public-info a[href^="/member/"]')
+            for phrase in (
+                "현재 회원가입은 열려 있지 않습니다", "만 19세 생일", "생년월일과 신분증",
+                "이메일 확인 여부", "개인정보 보호법 제15조", "탈퇴할 때까지",
+                "기존 회원 로그인으로는 회원 계정이나 동의 기록을 만들지 않습니다",
+                "동의를 거부하거나 철회", "방문 통계에 동의하지 않아도",
+                f"회원 개인정보 안내 버전 {PRIVACY_VERSION}", f"약관 버전 {TERMS_VERSION}",
+                f"연령 확인 버전 {AGE_VERSION}",
+            ):
+                assert phrase in member.get_text(" ", strip=True)
+            retention = page.select_one("#retention").get_text()
+            assert "동의 내역과 모든 기기" in retention and "매시 17분" in retention
+            assert page.select_one('#member-google a[href="#supabase"]')
+            assert page.select_one('#member-google a[href="#cloudflare"]')
+            assert page.select_one('#member-google a[href="#cloud"]')
+            assert page.select_one('#cloudflare a[href="#transfer-basis"]')
+            assert page.select_one('#transfer-basis')
+        assert client.get("/member/login").status_code == 404
 
 
 def test_mobile_prediction_copy_keeps_probability_and_history_meanings_clear() -> None:
@@ -137,7 +187,7 @@ def test_final_public_pages_render_without_database_access(monkeypatch) -> None:
             r"BETA|베타|시험 운영|시범 운영|디자인 시안|검토용|초안", page.get_text()
         )
         footer = page.select_one("footer.site-footer")
-        assert [link["href"] for link in footer.select("nav a")] == ["/guide", "/privacy"]
+        assert [link["href"] for link in footer.select("nav a")] == ["/guide", "/terms", "/privacy"]
         for control in ("feedback", "stats"):
             opener = footer.select_one(f"button[data-{control}-open]")
             assert page.find("dialog", id=opener["aria-controls"])
@@ -162,7 +212,10 @@ def test_final_public_pages_render_without_database_access(monkeypatch) -> None:
 
 def test_analytics_needs_two_opt_ins_on_public_pages() -> None:
     with TestClient(create_app(), base_url="https://mapilog.xyz") as client:
-        for path in ("/guide", "/privacy", "/guide?layout=mobile", "/privacy?layout=mobile"):
+        for path in (
+            "/guide", "/privacy", "/terms", "/guide?layout=mobile", "/privacy?layout=mobile",
+            "/terms?layout=mobile",
+        ):
             html = client.get(path).text
             page = BeautifulSoup(html, "html.parser")
             assert "googletagmanager.com/" not in html

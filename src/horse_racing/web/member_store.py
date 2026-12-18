@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     Column,
     DateTime,
     ForeignKey,
@@ -23,8 +24,11 @@ from sqlalchemy import (
     select,
     update,
 )
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Connection, Engine
 
+from horse_racing.web import member_policy
 from horse_racing.web.member_access import MemberSession
 
 SCHEMA = "mapilog_members"
@@ -42,6 +46,16 @@ _accounts = Table(
     Column("subject_hash", String(64), nullable=False, unique=True),
     Column("active", Boolean, nullable=False),
     Column("created_at", DateTime(timezone=True), nullable=False),
+)
+_policy_consents = Table(
+    "policy_consents", _metadata,
+    Column("account_id", Uuid, ForeignKey(f"{SCHEMA}.accounts.id", ondelete="CASCADE"),
+           primary_key=True),
+    Column("terms_version", String, primary_key=True),
+    Column("privacy_version", String, primary_key=True),
+    Column("age_version", String, primary_key=True),
+    Column("accepted_at", DateTime(timezone=True), nullable=False),
+    CheckConstraint("terms_version <> '' AND privacy_version <> '' AND age_version <> ''"),
 )
 _sessions = Table(
     "sessions", _metadata,
@@ -135,7 +149,44 @@ class MemberStore:
                 _flows.c.expires_at > _utcnow(),
             ).returning(_flows.c.slug))
 
+    def sign_in_existing(self, *, subject_hash: str, session_hash: str, previous_hash: str) -> bool:
+        """Open a session for an active account with the current policy consents."""
+        if not (_valid_hash(subject_hash) and _valid_hash(session_hash)):
+            raise ValueError("Invalid member sign-in digest")
+        with self._account_write() as connection:
+            account_query = _active_account_id().where(_accounts.c.subject_hash == subject_hash)
+            account_id = connection.scalar(account_query)
+            if account_id is None:
+                return False
+            self._lock_account(connection, subject_hash)
+            if connection.scalar(account_query) != account_id:
+                return False
+
+            terms_version = member_policy.TERMS_VERSION
+            privacy_version = member_policy.PRIVACY_VERSION
+            age_version = member_policy.AGE_VERSION
+            if self._sqlite:
+                consent = select(_policy_consents.c.account_id).where(
+                    _policy_consents.c.account_id == account_id,
+                    _policy_consents.c.terms_version == terms_version,
+                    _policy_consents.c.privacy_version == privacy_version,
+                    _policy_consents.c.age_version == age_version,
+                ).exists()
+            else:
+                consent = func.mapilog_members.has_policy_consent(
+                    account_id, terms_version, privacy_version, age_version,
+                )
+            if not connection.scalar(select(consent)):
+                return False
+
+            self._replace_browser_session(
+                connection, session_hash, account_id, _utcnow(), previous_hash,
+                signup_pending=False,
+            )
+        return True
+
     def sign_in(self, *, subject_hash: str, session_hash: str, previous_hash: str) -> bool:
+        """Open a session after the caller verifies sign-in and required consents."""
         if not (_valid_hash(subject_hash) and _valid_hash(session_hash)):
             raise ValueError("Invalid member sign-in digest")
         with self._account_write() as connection:
@@ -158,12 +209,30 @@ class MemberStore:
                 connection.execute(insert(_accounts).values(
                     id=account_id, subject_hash=subject_hash, active=True, created_at=now,
                 ))
-            if _valid_hash(previous_hash):
-                connection.execute(delete(_sessions).where(
-                    _sessions.c.session_hash == previous_hash,
-                ))
-            self._insert_session(connection, session_hash, account_id, now, new_account)
+            self._replace_browser_session(
+                connection, session_hash, account_id, now, previous_hash,
+                signup_pending=new_account,
+            )
+            insert_consent = sqlite_insert if self._sqlite else postgres_insert
+            # Omitting the conflict target lets the app write without SELECT privileges.
+            connection.execute(insert_consent(_policy_consents).values(
+                account_id=account_id,
+                terms_version=member_policy.TERMS_VERSION,
+                privacy_version=member_policy.PRIVACY_VERSION,
+                age_version=member_policy.AGE_VERSION,
+                accepted_at=now,
+            ).on_conflict_do_nothing())
         return True
+
+    def _replace_browser_session(
+        self, connection: Connection, session_hash: str, account_id: UUID, now: datetime,
+        previous_hash: str, *, signup_pending: bool,
+    ) -> None:
+        if _valid_hash(previous_hash):
+            connection.execute(delete(_sessions).where(
+                _sessions.c.session_hash == previous_hash,
+            ))
+        self._insert_session(connection, session_hash, account_id, now, signup_pending)
 
     @staticmethod
     def _insert_session(

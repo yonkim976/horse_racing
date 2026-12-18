@@ -1,4 +1,4 @@
-<link rel="stylesheet" href="{{ url_for('static', path='/css/analytics-consent.css') }}?v=3">
-<script defer src="{{ url_for('static', path='/js/analytics-consent.js') }}?v=5"
+<link rel="stylesheet" href="{{ url_for('static', path='/css/analytics-consent.css') }}?v=4">
+<script defer src="{{ url_for('static', path='/js/analytics-consent.js') }}?v=6"
   {% if request.url.path in ['/member/login', '/member/google-preview'] %}data-suppress-notice{% endif %}
   {% if not request.url.path.startswith('/member/') and request.url.hostname in ['mapilog.xyz', 'www.mapilog.xyz'] %}data-container="GTM-T96DZ436" data-measurement="G-X5DM7TMC36"{% endif %}></script>

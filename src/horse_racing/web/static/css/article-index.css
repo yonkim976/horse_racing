@@ -12,6 +12,8 @@
   border: none;
   color: var(--av-muted);
   background: none;
+  cursor: pointer;
+  touch-action: manipulation;
 }
 .edition-heading, .edition-actions, .edition-tools, .edition-venues, .edition-kinds,
 .race-articles-date-toolbar, .race-articles-dates, .race-articles-weekday,
@@ -39,7 +41,7 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   background: #0c352b;
   color: white;
 }
@@ -68,7 +70,7 @@
   color: inherit;
 }
 .edition-actions { flex-wrap: wrap; gap: 8px; }
-.edition-actions a { border-radius: 9px; background: white; color: #0c352b; padding: 9px 17px; }
+.edition-actions a { border-radius: var(--radius-sm); background: white; color: #0c352b; padding: 9px 17px; }
 .edition-actions .edition-video { background: #0c352b; color: white; border: 1px solid #92b8a8; }
 .article-index .edition-actions a:focus-visible { outline-color: white; }
 .edition-actions a:hover { background: #beefd9; color: #0c352b; }
@@ -95,7 +97,7 @@
   min-height: 54px;
   padding: 6px 16px;
   border: 1px solid var(--av-line);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   gap: 8px;
   font-weight: 650;
 }
@@ -123,12 +125,12 @@
 .edition-tools { flex-wrap: wrap; margin: 16px 0 10px; min-height: 44px; }
 .edition-tools p { font-weight: 740; font-size: 1.08em; }
 .edition-venues { gap: 4px; font-size: .9375em; }
-.article-index .race-articles .edition-venues button { padding-inline: 14px; border-radius: 9px; }
+.article-index .race-articles .edition-venues button { padding-inline: 14px; border-radius: var(--radius-sm); }
 .article-index .race-articles .edition-venues button[aria-pressed=true] {
   color: var(--av-green);
   background: var(--av-sel);
 }
-.article-index .race-articles :is(.edition-kinds,.edition-venues) button:hover { color: var(--av-green); }
+.article-index .race-articles :is(.edition-kinds,.edition-venues,.edition-no-match) button:hover { color: var(--av-green); }
 .race-articles-calendar .calendar-close { min-width: 44px; min-height: 44px; }
 .race-articles-calendar-controls { margin-block: 12px; font-weight: 650; }
 .race-articles-calendar-controls select {
@@ -138,7 +140,7 @@
   border: 1px solid var(--av-edge);
   padding: 0 10px;
   margin-left: 8px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   font: inherit;
 }
 .article-index .race-articles-calendar .calendar-day { width: 100%; min-width: 0; min-height: 44px; }
@@ -176,14 +178,14 @@
 .race-articles-list .edition-video { position: absolute; right: 6px; bottom: 1px; font-size: .9em; }
 .race-articles-card:hover .race-articles-card-title, .edition-heading a:hover, .race-articles-list .edition-video:hover,
 .edition-note:hover h2, .race-articles-empty-day a:hover { text-decoration: underline; text-underline-offset: 4px; }
-.race-articles-empty-day, .edition-no-match { text-align: center; padding: 34px 16px; background: var(--av-wash); border-radius: 12px; }
+.race-articles-empty-day, .edition-no-match { text-align: center; padding: 34px 16px; background: var(--av-wash); border-radius: var(--radius); }
 .race-articles-empty-day a { margin: 8px 12px 0; }
 .edition-note { padding: 24px 0; border-block: 1px solid var(--av-line); }
 .article-index .edition-note h2 { color: var(--av-ink); margin: 4px 0 8px; line-height: 1.4; }
 .article-index .edition-note p { color: var(--av-muted); margin-bottom: 12px; }
 .edition-note { font-weight: 650; color: var(--av-green); }
 .edition-note p { font-weight: 450; }
-.edition-stat { text-align: center; padding: 24px; background: var(--av-wash); border-radius: 10px; }
+.edition-stat { text-align: center; padding: 24px; background: var(--av-wash); border-radius: var(--radius); }
 .edition-stat b { display: block; font-size: 2em; }
 
 @media (max-width: 1050px) {

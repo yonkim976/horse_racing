@@ -267,9 +267,9 @@ def test_www_redirects_to_apex_without_leaking_cached_asset_urls(tmp_path: Path)
     assert '<link rel="canonical" href="https://mapilog.xyz/">' in apex_response.text
     assert '<meta name="robots" content="index,follow">' in apex_response.text
     assert 'rel="alternate"' not in apex_response.text
-    assert 'href="https://mapilog.xyz/static/css/dashboard.css?v=79"' in apex_response.text
+    assert 'href="https://mapilog.xyz/static/css/dashboard.css?v=80"' in apex_response.text
     assert (
-        'href="https://mapilog-example.run.app/static/css/dashboard.css?v=79"'
+        'href="https://mapilog-example.run.app/static/css/dashboard.css?v=80"'
     ) in run_response.text
     assert '<link rel="canonical" href="https://mapilog.xyz/">' in run_response.text
     assert 'aria-label="마필로그 홈"' in apex_response.text
@@ -364,7 +364,7 @@ def test_course_map_page_loads_one_selected_route_for_each_meet(
     assert f"{name} 경주로" in response.text
     display_name = "부산" if name == "부경" else name
     assert f"<h1>{display_name} 경주로</h1>" in response.text
-    assert "course-view.js?v=16" in response.text
+    assert "course-view.js?v=17" in response.text
     assert f"distance={distance}" in response.text
     assert "COURSE EXPLORER" not in response.text
     assert "공식 도면 비교" not in response.text
@@ -2283,7 +2283,7 @@ def test_official_cap_colors_are_used_for_horse_number_badges(tmp_path: Path) ->
     assert '.race-hero[data-racecourse="영천"]' in css.text
     assert "background: linear-gradient(125deg," in css.text
     assert "#2d234b 0%, #47366f 58%, #55417c 100%);" in css.text
-    assert "dashboard.css?v=79" in page.text
+    assert "dashboard.css?v=80" in page.text
 
 
 def test_dashboard_accepts_empty_racecourse_filter(tmp_path: Path) -> None:
@@ -2414,7 +2414,7 @@ def test_mobile_home_lists_races_without_desktop_chrome_copy(tmp_path: Path) -> 
         'content="a71202c329d9767a2c3589e8637e278720be227f">'
     ) in page.text
     assert '<link rel="canonical" href="https://mapilog.xyz/schedule">' in page.text
-    assert "mobile.css?v=87" in page.text
+    assert "mobile.css?v=88" in page.text
     assert 'data-easy-toggle' in page.text
     assert "큰글씨 모드" in page.text
     assert "mapilog-favicon-final.svg" in page.text
@@ -2550,8 +2550,8 @@ def test_phones_render_equivalent_mobile_pages_on_canonical_urls(
             response = client.get(path, headers=headers, follow_redirects=False)
             assert response.status_code == 200, path
             assert 'class="mobile-app ' in response.text
-            assert "dashboard.css?v=79" in response.text
-            assert "mobile.css?v=87" in response.text
+            assert "dashboard.css?v=80" in response.text
+            assert "mobile.css?v=88" in response.text
             assert {part.strip().lower() for part in response.headers["vary"].split(",")} == {
                 "user-agent", "accept-encoding"
             }

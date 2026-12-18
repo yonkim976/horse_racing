@@ -103,14 +103,15 @@
   max-width: 100%;
   padding: 8px 14px;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   font-size: .95em;
+  touch-action: manipulation;
 }
 
 .editorial-actions a svg { flex: none; }
 .editorial-actions .editorial-video {
   background: var(--control-primary-background);
-  color: var(--surface-1);
+  color: var(--control-primary-ink);
 }
 .editorial-actions .editorial-video:hover { background: var(--control-primary-hover); }
 .editorial-video .editorial-timestamp { margin-inline-start: .25em; font-size: .9em; }
@@ -158,7 +159,7 @@
   padding: 12px clamp(12px, 2.5vw, 24px);
   background: var(--surface-3);
 }
-.editorial-figure { border-radius: 10px; }
+.editorial-figure { border-radius: var(--radius); }
 .editorial-figure figcaption span { display: block; }
 .editorial-figure figcaption span + span,
 .editorial-quote figcaption { margin-block-start: 6px; }

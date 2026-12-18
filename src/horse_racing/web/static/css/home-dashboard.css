@@ -50,7 +50,7 @@ html[data-layout][data-theme][data-easy="1"] body.home-dashboard { font-size: 19
   font-size: .95em;
 }
 .mag-rail svg { color: var(--accent-strong); }
-.mag-races a { justify-content: center; min-height: 46px; padding: 0 14px; border-radius: 10px; }
+.mag-races a { justify-content: center; min-height: 46px; padding: 0 14px; border-radius: var(--radius-sm); }
 .mag-races a:hover, .mag-races a[aria-current="true"], .mag-clock {
   color: var(--control-selected-ink);
   background: var(--control-selected-background);
@@ -71,7 +71,7 @@ html[data-layout][data-theme][data-easy="1"] body.home-dashboard { font-size: 19
   isolation: isolate;
   min-height: clamp(370px, 31vw, 440px);
   overflow: hidden;
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   color: white;
   background: #092a1e;
 }
@@ -109,7 +109,7 @@ html[data-layout][data-theme][data-easy="1"] body.home-dashboard { font-size: 19
   justify-content: center;
   gap: 8px;
   min-height: 46px;
-  border-radius: 11px;
+  border-radius: var(--radius-sm);
   font-size: .94em;
   font-weight: 680;
   padding: 0 18px;
@@ -148,10 +148,10 @@ html[data-layout][data-theme][data-easy="1"] body.home-dashboard { font-size: 19
 .mag-guides summary::-webkit-details-marker { display: none; }
 .mag-guides strong { display: block; margin-top: 5px; line-height: 1.4; font-size: clamp(1.05em, 1.4vw, 1.32em); text-wrap: balance; }
 .mag-guides small, .mag-note h2, .mag-lesson a { color: var(--accent-strong); font-weight: 700; }
-.mag-thumb { position: relative; aspect-ratio: 1.18; overflow: hidden; border-radius: 12px; }
+.mag-thumb { position: relative; aspect-ratio: 1.18; overflow: hidden; border-radius: var(--radius); }
 .mag-thumb img { position: absolute; height: 100%; width: 216%; max-width: none; right: 0; object-fit: cover; object-position: right center; }
 .mag-guides details:last-child img { width: 204%; right: -2%; }
-.mag-lesson, .mag-note { border-radius: 14px; background: var(--surface-3); padding: 18px 22px; }
+.mag-lesson, .mag-note { border-radius: var(--radius); background: var(--surface-3); padding: 18px 22px; }
 .mag-lesson { margin-top: 14px; }
 .mag-lesson p { margin: 8px 0; line-height: 1.7; }
 .mag-lesson a { display: inline-flex; min-height: 44px; align-items: center; margin-right: 12px; }
@@ -226,10 +226,10 @@ html[data-layout][data-theme][data-easy="1"] body.home-dashboard { font-size: 19
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 42px;
+  min-height: 44px;
   padding: 0 14px;
   border: 1px solid var(--border-strong);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   background: var(--surface-1);
   color: var(--ink);
   font-size: 14px;
@@ -241,10 +241,6 @@ html[data-layout][data-theme][data-easy="1"] body.home-dashboard { font-size: 19
   border-color: transparent;
   background: var(--control-primary-background);
   color: var(--control-primary-ink);
-}
-
-[data-theme="dark"] .home-feature-actions .home-predict-button {
-  --control-primary-ink: var(--bg);
 }
 
 .home-feature-actions .home-predict-button:is(:hover, :focus-visible) {
@@ -267,7 +263,7 @@ html[data-layout][data-theme][data-easy="1"] body.home-dashboard { font-size: 19
 .home-race-panel,
 .home-empty {
   border: 1px solid var(--border);
-  border-radius: 13px;
+  border-radius: var(--radius);
   background: var(--surface-1);
 }
 
@@ -406,7 +402,7 @@ html[data-layout][data-theme][data-easy="1"] body.home-dashboard { font-size: 19
   gap: 6px 10px;
   padding: 11px 16px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--surface-1);
   color: var(--muted);
   font-size: 13px;
@@ -486,7 +482,7 @@ html[data-layout][data-theme][data-easy="1"] body.home-dashboard { font-size: 19
   .mag-races { gap: 2px; }
   .mag-races a { font-size: .96em; }
   .mag-lead:not([hidden]) { margin-top: 16px; gap: 20px; }
-  .mag-cover { align-items: end; min-height: clamp(318px, 86vw, 414px); border-radius: 14px; }
+  .mag-cover { align-items: end; min-height: clamp(318px, 86vw, 414px); border-radius: var(--radius-lg); }
   .mag-cover img { object-position: 73% 42%; }
   .mag-cover::after { background: linear-gradient(0deg,#021e16f5,#05251dd9 22%,#06251b05 72%),linear-gradient(90deg,#04191190,transparent 94%); }
   .mag-copy { padding: 20px; }

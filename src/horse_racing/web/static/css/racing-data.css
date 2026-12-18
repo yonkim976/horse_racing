@@ -41,7 +41,7 @@
 .racing-data-link:hover { text-decoration: underline; text-underline-offset: .2em; }
 
 .racing-data-list { display: grid; gap: 14px; }
-.racing-data-empty { padding: 24px; border-radius: 12px; background: var(--note-wash); }
+.racing-data-empty { padding: 24px; border-radius: var(--radius); background: var(--note-wash); }
 .racing-data-empty .racing-data-link { margin-inline-start: 8px; }
 
 .racing-data-card {
@@ -50,7 +50,7 @@
   grid-template-columns: minmax(0, 1fr) minmax(14em, 40%);
   min-width: 0;
   border: 1px solid var(--border-strong);
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   background: var(--note-wash);
 }
 .racing-data-card:not(:has(.racing-data-stat)) { grid-template-columns: minmax(0, 1fr); }
@@ -84,7 +84,7 @@
   text-wrap: pretty;
 }
 .racing-data-card h2 a { outline-offset: 4px; }
-.racing-data-card h2 a::after { position: absolute; inset: 0; border-radius: 16px; content: ""; }
+.racing-data-card h2 a::after { position: absolute; inset: 0; border-radius: var(--radius-lg); content: ""; }
 .racing-data-card:is(:hover, :focus-within) h2 a { text-decoration: underline; text-underline-offset: .17em; }
 
 .racing-data-card-copy p {
@@ -108,7 +108,7 @@
   display: grid;
   align-content: center;
   padding: clamp(18px, 3.2vw, 42px);
-  border-radius: 0 15px 15px 0;
+  border-radius: 0 calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0;
   background: #103e31;
   color: #ebf8ef;
 }
@@ -213,7 +213,7 @@
   min-height: 44px;
   padding: 5px 8px;
   margin-inline-start: -8px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   line-height: 1.4;
 }
 .racing-data-toc a:hover { background: var(--note-wash); color: var(--accent-strong); }
@@ -223,7 +223,7 @@
   margin: 0;
   padding: clamp(12px, 2.6vw, 28px);
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius);
   background: var(--note-wash);
 }
 
@@ -305,7 +305,7 @@
   min-height: 48px;
   padding: 10px 14px;
   border: 1px solid var(--border-strong);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   color: var(--accent-strong);
   font-size: .9375em;
   font-weight: 720;
@@ -319,5 +319,5 @@
 
 @media (max-width: 620px) {
   .racing-data-card { grid-template-columns: minmax(0, 1fr); }
-  .racing-data-stat { border-radius: 0 0 15px 15px; }
+  .racing-data-stat { border-radius: 0 0 calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px); }
 }

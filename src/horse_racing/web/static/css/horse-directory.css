@@ -44,8 +44,8 @@
 .jockey-list-table th, .jockey-list-table td { padding-inline: 8px; white-space: nowrap; }
 
 .jockey-period-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-top: 1px solid var(--border); }
-.jockey-period-tabs { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); }
-.jockey-period-tabs a { padding: 7px 14px; border: 1px solid transparent; border-radius: 999px; color: var(--muted); font-size: 12px; font-weight: 700; white-space: nowrap; text-decoration: none; }
+.jockey-period-tabs { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+.jockey-period-tabs a { padding: 7px 14px; border: 1px solid transparent; border-radius: var(--radius-sm); color: var(--muted); font-size: 12px; font-weight: 700; white-space: nowrap; text-decoration: none; }
 .jockey-period-tabs a:hover { color: var(--ink); background: var(--accent-soft); }
 .jockey-period-tabs a[aria-current="page"] { color: var(--accent-strong); border-color: var(--accent); background: var(--accent-soft); }
 .jockey-period-tabs a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

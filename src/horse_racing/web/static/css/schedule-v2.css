@@ -28,7 +28,7 @@
 .schedule-v2 .detail-panel:not([hidden]) ~ .schedule-guide { display: none; }
 .schedule-guide {
   align-self: start;
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   border: 1px solid var(--ml-line);
   overflow: hidden;
 }
@@ -46,7 +46,7 @@
   min-width: 0;
   background: var(--ml-paper, var(--surface-1));
   border-color: var(--ml-line, var(--border));
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   box-shadow: none;
   animation: none;
 }
@@ -68,7 +68,7 @@
 .schedule-v2 .schedule-date-nav .schedule-date-arrow {
   min-height: 44px;
   border-color: var(--ml-line, var(--border));
-  border-radius: 9px;
+  border-radius: var(--radius-sm);
   color: var(--ml-ink, var(--ink));
   background: var(--ml-paper, var(--surface-1));
 }
@@ -110,7 +110,7 @@
   min-height: 56px;
   padding: 4px 0 3px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   color: var(--ml-muted, var(--muted));
   background: transparent;
   font-size: .78rem;
@@ -164,7 +164,7 @@ html[data-layout][data-theme] .schedule-v2 .schedule-venue-filter .schedule-venu
   min-height: 44px;
   padding-inline: 12px;
   border: 1px solid var(--ml-line, var(--border));
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   color: var(--ml-muted, var(--muted));
   background: var(--ml-paper, var(--surface-1));
   font-size: .875rem;
@@ -262,7 +262,7 @@ html[data-layout][data-theme] .schedule-v2 .detail-panel .race-hero .detail-link
   min-height: 44px;
   padding-inline: 12px;
   border: 1px solid var(--ml-line, var(--border));
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   color: var(--ml-green, var(--accent-strong));
   background: var(--ml-paper, var(--surface-1));
 }
@@ -271,6 +271,16 @@ html[data-layout][data-theme] .schedule-v2 .detail-panel .race-hero .detail-link
   border-color: transparent;
   color: var(--control-primary-ink);
   background: var(--control-primary-background);
+}
+
+html[data-layout][data-theme] .schedule-v2 .detail-panel .race-hero .detail-link:hover {
+  border-color: var(--ml-green, var(--accent-strong));
+  background: var(--ml-tint, var(--surface-2));
+}
+
+html[data-layout][data-theme] .schedule-v2 .detail-panel .race-hero .detail-link:not([data-race-forecast-link]):hover {
+  border-color: transparent;
+  background: var(--control-primary-hover);
 }
 
 .schedule-v2 .detail-panel .race-meta { gap: 5px; margin-top: 8px; }
@@ -307,14 +317,14 @@ html[data-layout][data-theme] .schedule-v2 .detail-panel .race-hero .detail-link
 
 .schedule-v2 .calendar-dialog {
   border-color: var(--ml-line, var(--border));
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   background: var(--ml-paper, var(--surface-1));
   box-shadow: none;
 }
 
-.schedule-v2 .calendar-modal { border-radius: 16px; }
+.schedule-v2 .calendar-modal { border-radius: var(--radius-lg); }
 .schedule-v2 .calendar-modal::backdrop { background: rgb(8 23 14 / 60%); backdrop-filter: none; }
-.schedule-v2 .calendar-close { width: 44px; height: 44px; }
+.schedule-v2 .calendar-close { width: 44px; height: 44px; border-radius: var(--radius-sm); }
 .schedule-v2 .calendar-month-nav button { min-height: 44px; }
 .schedule-v2 .calendar-month-selects select { min-height: 44px; }
 
@@ -330,7 +340,7 @@ html[data-layout][data-theme] .schedule-v2 .detail-panel .race-hero .detail-link
   min-height: 44px;
   padding-inline: 12px;
   border: 1px solid var(--ml-line, var(--border));
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   color: var(--ml-green, var(--accent-strong));
   background: var(--ml-paper, var(--surface-1));
   font-size: .9rem;
@@ -390,7 +400,7 @@ html[data-layout][data-theme] .schedule-v2 .detail-panel .race-hero .detail-link
   gap: 8px;
   padding: 10px;
   border: 1px solid var(--ml-line, var(--border));
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--ml-paper, var(--surface-1));
 }
 
@@ -407,7 +417,7 @@ html[data-layout][data-theme] .schedule-v2 .detail-panel .race-hero .detail-link
 
 .schedule-v2.mobile-home .mobile-round-jump a {
   min-height: 48px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   background: var(--ml-paper, var(--surface-1));
 }
 
@@ -431,7 +441,7 @@ html[data-layout][data-theme] .schedule-v2 .detail-panel .race-hero .detail-link
   padding: 0;
   overflow: visible;
   border: 1px solid var(--ml-line, var(--border));
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--ml-paper, var(--surface-1));
   scroll-margin-top: var(--mobile-sticky-clearance, 10px);
 }
@@ -443,7 +453,7 @@ html[data-layout][data-theme] .schedule-v2 .detail-panel .race-hero .detail-link
   gap: 4px;
   min-height: 76px;
   padding: 10px 11px;
-  border-radius: 11px 11px 0 0;
+  border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0;
   background: var(--ml-tint, var(--surface-2));
 }
 
@@ -598,7 +608,7 @@ html[data-layout][data-theme] .schedule-v2.mobile-home .mobile-poster-role {
   gap: 5px 8px;
   padding: 12px;
   border: 1px solid var(--ml-line, var(--border));
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--ml-paper, var(--surface-1));
   color: var(--ml-muted, var(--muted));
   font-size: .85rem;
@@ -616,7 +626,7 @@ html[data-layout][data-theme] .schedule-v2.mobile-home .mobile-poster-role {
   border-color: var(--ml-green, var(--accent-strong));
   background: var(--ml-tint, var(--surface-2));
 }
-.schedule-v2.mobile-home .schedule-empty { background: var(--ml-paper, var(--surface-1)); border: 1px solid var(--ml-line, var(--border)); border-radius: 12px; }
+.schedule-v2.mobile-home .schedule-empty { background: var(--ml-paper, var(--surface-1)); border: 1px solid var(--ml-line, var(--border)); border-radius: var(--radius); }
 
 html[data-easy="1"][data-layout][data-theme] .schedule-v2.mobile-home :is(.mobile-round-title .mobile-race-no, .mobile-round-race, .schedule-mobile-clock strong) { font-size: 1.55rem; }
 html[data-easy="1"][data-layout][data-theme] .schedule-v2.mobile-home :is(.mobile-poster-top strong, .mobile-poster-pct, .mobile-poster-result .mobile-poster-pct) { font-size: 1.18rem; }

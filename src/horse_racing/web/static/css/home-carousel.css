@@ -5,7 +5,7 @@ home-carousel {
   position: relative;
   min-width: 0;
   overflow: hidden;
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   background: #082c23;
   color: #fff;
   touch-action: pan-y pinch-zoom;
@@ -55,7 +55,7 @@ home-carousel {
 .mag-rotation button {
   display: grid;
   place-items: center;
-  border-radius: 50%;
+  border-radius: var(--radius-sm);
   border: 1px solid #ffffff62;
   background: #031d17a6;
   color: white;
@@ -73,7 +73,7 @@ home-carousel {
   .mag-slide .mag-guide-cover::after { background: linear-gradient(90deg, #062e25 56%, transparent 98%); }
 }
 @media (max-width: 620px) {
-  home-carousel { --inset: 20px; border-radius: 14px; }
+  home-carousel { --inset: 20px; border-radius: var(--radius-lg); }
   .mag-slide .mag-cover { min-height: clamp(354px, 94vw, 430px); }
   .mag-slide .mag-cover::after {
     background: linear-gradient(0deg, #031d17 0%, #031d17eb 28%, #031d1799 51%, transparent 78%),

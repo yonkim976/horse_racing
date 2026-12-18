@@ -21,7 +21,7 @@
 
   & :is(.ra-panel, .analysis-pace) {
     border: 1px solid var(--av-line);
-    border-radius: 16px;
+    border-radius: var(--radius-lg);
     background: var(--av-paper);
     box-shadow: none;
     animation: none;
@@ -73,7 +73,7 @@
     min-inline-size: 44px;
     padding: 7px 12px;
     border: 1px solid var(--av-edge);
-    border-radius: 10px;
+    border-radius: var(--radius-sm);
     background: var(--av-paper);
     color: var(--av-green);
     font-size: .875em;
@@ -89,6 +89,17 @@
   & :is(.ra-button, .ra-video-link, .ra-history-filter a, .ra-more-link):hover {
     border-color: var(--av-green);
     background: var(--av-sel);
+  }
+
+  & .ra-history-filter button[type="submit"] {
+    border-color: transparent;
+    background: var(--control-primary-background);
+    color: var(--control-primary-ink);
+  }
+
+  & .ra-history-filter button[type="submit"]:hover {
+    border-color: transparent;
+    background: var(--control-primary-hover);
   }
 
   & :is(.ra-footnote, .ra-style-explanation, .ra-empty, .ra-history-filter, .ra-record-toolbar) {
@@ -242,7 +253,7 @@
 
   & :is(.ra-field-rail-item, .ra-horse-rail > button) {
     border-color: var(--av-line);
-    border-radius: 10px;
+    border-radius: var(--radius-sm);
     background: var(--av-paper);
   }
 
@@ -275,7 +286,7 @@
     min-inline-size: 44px;
     padding: 6px 10px;
     border: 1px solid transparent;
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     color: var(--av-muted);
     font-size: .875em;
     font-weight: 650;
@@ -352,7 +363,7 @@
 
   & .ra-field-modes {
     max-inline-size: 100%;
-    border-radius: 12px;
+    border-radius: var(--radius);
   }
 
   & .ra-field-modes span {
@@ -423,7 +434,7 @@
     width: 100%;
     margin-block: 16px;
     padding: 12px;
-    border-radius: 10px;
+    border-radius: var(--radius);
     background: var(--av-wash);
     font-size: .875em;
   }
@@ -580,7 +591,7 @@
     min-block-size: 44px;
     max-inline-size: 100%;
     border-color: var(--av-edge);
-    border-radius: 10px;
+    border-radius: var(--radius-sm);
     color: var(--av-ink);
     font-size: 1em;
   }
@@ -730,7 +741,7 @@
     display: flex;
     max-inline-size: 100%;
     gap: 4px;
-    border-radius: 12px;
+    border-radius: var(--radius);
   }
 
   & .analysis-pace-tabs button,
@@ -860,7 +871,7 @@
     margin: var(--section-pad);
     padding: 14px;
     border: 1px solid var(--av-edge);
-    border-radius: 12px;
+    border-radius: var(--radius-sm);
     background: var(--av-paper);
     color: var(--av-ink);
     font-size: 1em;

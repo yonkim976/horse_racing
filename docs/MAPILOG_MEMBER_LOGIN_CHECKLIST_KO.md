@@ -1,11 +1,19 @@
 # 마필로그 정식 회원 로그인 출시 체크리스트
 
-2026년 12월 17일 로컬 코드 기준이다. 무료 회원으로 경주 심층 해설을 열람하는 첫 운영 출시를 대상으로 한다. 직접 Google OIDC와 회원 DB, 운영 활성화 설정을 로컬에 구현했다. [웹 보안 개선을 배포](MAPILOG_WEB_RELEASE_2026-12-17.md)했고 **회원가입은 닫힌** 상태이며 아래 항목을 확인한 뒤 가입 안내를 켠다. [베타 인수인계](MAPILOG_MEMBER_BETA_HANDOFF_KO.md) · [인증 설계](MAPILOG_MEMBER_AUTH_DESIGN_KO.md) · [Google 회원 설정](MAPILOG_MEMBER_GOOGLE_KO.md) · [연령 검토](MAPILOG_MEMBER_AGE_REVIEW_KO.md) · [개인정보 방침 검토](MAPILOG_MEMBER_PRIVACY_REVIEW_KO.md)
+**2026년 12월 18일 운영 상태**　[운영자 전용 사전 가입 배포](MAPILOG_WEB_RELEASE_2026-12-18.md)에서 실제 Google 가입·로그아웃·재로그인과 03:18 KST 테스트 계정 탈퇴를 확인했다. 일반 가입과 심층 원고는 비공개다. 회원 앱에는 [동의 기록 테이블](../supabase/migrations/20261217160206_record_mapilog_member_consents.sql)의 INSERT만 허용한다. 일반 공개 전 [국외 처리 관련 검토](MAPILOG_TRANSFER_QUESTIONS_KO.md)를 마친다.
+
+2026년 12월 18일 로컬 코드 기준이다. 무료 회원으로 경주 심층 해설을 열람하는 첫 운영 출시를 대상으로 한다. 직접 Google OIDC와 회원 DB, 운영 활성화 설정을 로컬에 구현했다. [웹 보안 개선을 배포](MAPILOG_WEB_RELEASE_2026-12-17.md)했고 **회원가입은 닫힌** 상태이며 아래 항목을 확인한 뒤 가입 안내를 켠다. [베타 인수인계](MAPILOG_MEMBER_BETA_HANDOFF_KO.md) · [인증 설계](MAPILOG_MEMBER_AUTH_DESIGN_KO.md) · [Google 회원 설정](MAPILOG_MEMBER_GOOGLE_KO.md) · [연령 검토](MAPILOG_MEMBER_AGE_REVIEW_KO.md) · [개인정보 방침 검토](MAPILOG_MEMBER_PRIVACY_REVIEW_KO.md)
+
+## 회원 안내 문안 관리
+
+- 가입을 열기 전에 비회원으로도 `/terms`와 `/privacy#member-policy`를 열 수 있는지 확인한다. 승인한 시행일과 실제 처리 조건을 반영하고, 승인한 세 문안과 배포 커밋을 [문안 버전](../src/horse_racing/web/member_policy.py)에 대응시켜 보관한다. 동의 테이블은 문안 자체를 보관하지 않는다.
+- 현재 배포 문안은 약관 `2026-12-18-v2`, 개인정보 `2026-12-18-v3`, 연령 확인 `2026-12-18-v1`이다. 문안 변경 시 해당 버전을 갱신한다. 이전 버전으로 연 로그인 화면과 진행 중인 Google 인증은 새 버전에서 다시 시작한다. 탈퇴 재인증에는 새 동의가 필요하지 않다.
+- 기존 회원 로그인 `POST /member/auth/google/login`은 활성 회원과 현재 세 문안 버전에 해당하는 동의를 확인한 뒤 세션을 발급한다. 신규 가입·동의 갱신은 세 항목을 확인한 뒤 기존 `POST /member/auth/google`로 진행한다. 동의 완료 시각은 세 항목 확인과 Google 인증에 성공해 세션을 생성한 시각이다. 같은 조합의 최초 시각을 유지하고 다른 조합은 새로 기록한다. 탈퇴하면 계정과 함께 기록이 삭제된다. 문안 변경 전에 발급된 세션에는 기존 만료 조건이 적용된다. 새 동의가 즉시 필요한 변경은 기존 세션의 재동의 또는 만료 계획을 마련한다.
 
 ## 로컬 검증 결과
 
 - 기본 앱에서는 회원 기능을 명시적으로 켠다. 가짜 계정·메모리 SQLite·8시간 세션과 부산 8경주 원고를 사용하는 화면 프리뷰는 별도의 루프백 진입점에서 실행한다. 회원용 Google OIDC 테스트에서는 공급자 응답을 모의로 제공한다. 운영 원고는 서버 전용 디렉터리로 연결한다. [앱 진입점](../src/horse_racing/web/app.py) · [프리뷰](../scripts/member_beta_preview.py) · [Google OIDC 테스트](../tests/test_member_google.py) · [회원 로그인 테스트](../tests/test_member_login.py)
-- 격리한 SQLite와 임시 PostgreSQL에서 로그인 진행 1회 소비, 최초 가입 경합, 세션 교체, 동일 계정 재인증, 회원과 전체 세션 삭제를 확인했다. 임시 PostgreSQL에는 구성 SQL을 적용해 회원 앱 역할의 동작과 `anon`, `authenticated`, `authenticator`, `service_role`의 회원 스키마 접근 거부도 확인했다. 회원 분석 테스트는 직접 접근, 공개 응답 분리, 미발행·출전 변경을 다룬다. 실제 Google 계정의 개발용 루프백 로그인은 아래와 같이 확인했다. 운영 구성의 계정 로그인, 배포 인스턴스 간 로그인, 원본·CDN, 운영 원고와 운영 DB 연결은 출시 검증 대상이다. 운영 서울 Supabase에 회원 테이블 3개, 전용 `mapilog_member_app` 역할과 RLS 3개를 적용했고 Realtime 발행 대상은 0개다. 만료 정리는 pg_cron으로 매시 17분 예약되어 있으므로 중복 예약하지 않는다. 조회 역할 `mapilog_web_reader`와 Secret `mapilog-web-reader-database-url:1`을 생성했다. 공개 웹 실행 계정을 `mapilog-web-runtime`으로 분리하고 일반 조회와 폴백 모두 `mapilog_web_reader`로 교체했다. 운영 회원 기능 활성화 시 `HORSE_RACING_WEB_DATABASE_URL`을 명시해야 한다. [조회 역할 SQL](../supabase/migrations/20261217141549_isolate_public_web_reader.sql) · [검증 SQL](sql/verify_mapilog_web_reader.sql) [회원 DB 구성 SQL](../supabase/migrations/20261217140104_provision_mapilog_members.sql) · [저장소 테스트](../tests/test_member_store.py) · [접근 테스트](../tests/test_member_access.py)
+- 격리한 SQLite와 임시 PostgreSQL에서 로그인 진행 1회 소비, 최초 가입 경합, 세션 교체, 동일 계정 재인증, 회원과 전체 세션 삭제를 확인했다. 임시 PostgreSQL에는 구성 SQL을 적용해 회원 앱 역할의 동작과 `anon`, `authenticated`, `authenticator`, `service_role`의 회원 스키마 접근 거부도 확인했다. 회원 분석 테스트는 직접 접근, 공개 응답 분리, 미발행·출전 변경을 다룬다. 실제 Google 계정의 개발용 루프백 로그인은 아래와 같이 확인했다. 일반 공개 구성에서 배포 인스턴스 간 로그인, 원본·CDN, 운영 원고와 DB 연결을 다시 검증한다. 운영 서울 Supabase에 회원 테이블 3개, 전용 `mapilog_member_app` 역할과 RLS 3개를 적용했고 Realtime 발행 대상은 0개다. 만료 정리는 pg_cron으로 매시 17분 예약되어 있으므로 중복 예약하지 않는다. 조회 역할 `mapilog_web_reader`와 Secret `mapilog-web-reader-database-url:1`을 생성했다. 공개 웹 실행 계정을 `mapilog-web-runtime`으로 분리하고 일반 조회와 폴백 모두 `mapilog_web_reader`로 교체했다. 운영 회원 기능 활성화 시 `HORSE_RACING_WEB_DATABASE_URL`을 명시해야 한다. [조회 역할 SQL](../supabase/migrations/20261217141549_isolate_public_web_reader.sql) · [검증 SQL](sql/verify_mapilog_web_reader.sql) [회원 DB 구성 SQL](../supabase/migrations/20261217140104_provision_mapilog_members.sql) · [저장소 테스트](../tests/test_member_store.py) · [접근 테스트](../tests/test_member_access.py)
 
 ## 출시 필수
 
@@ -19,6 +27,11 @@
 | 편집 담당 | 처음 열 경주와 원고 버전, 무료 열람 범위, 출전 변경 판단과 회수 권한, 재발행 승인 |
 | 회원 문의 담당 | 로그인 오류와 잘못 고른 Google 계정, 접근 권한 오류, 탈퇴·삭제 지연과 재가입 문의를 받을 채널 및 본인 확인 절차 |
 
+### 운영자 전용 모드 직접 확인 (2026-12-18)
+
+- [x] **테스트 회원이 실제로 탈퇴했다.** 03:18 KST에 탈퇴한 후 `accounts`, `sessions`, `policy_consents`, `login_flows` 각 0건을 확인했다. 회원을 삭제할 때 세션과 동의 기록도 연쇄 삭제됐다. [운영 검증 기록](MAPILOG_WEB_RELEASE_2026-12-18.md)
+- [x] **Cloud Run 일반 요청 로그에 보관된 OAuth 제외 대상이 없었다.** 실제 Google 인증 이후 Cloud Logging `_Default`에서 OAuth 제외 기준과 일치하는 보관 로그는 0건이었다. [운영 검증 기록](MAPILOG_WEB_RELEASE_2026-12-18.md)
+
 ### 개발 환경 직접 확인 (2026-12-17)
 
 #### 새 개발 프로젝트 검증
@@ -28,7 +41,7 @@
 - `127.0.0.1:8766` 부산 8경주 원문의 `#member-analysis`로 복귀하고 회원 전용 해설 네 부분을 확인했다. 새로고침과 두 번째 탭의 직접 주소에서도 회원 열람이 유지됐다.
 - 390px과 1366px에서 직접 열람 시 가로 넘침이 없었고, 회원 설정에서 원문으로 돌아왔다. 로그아웃 후 두 탭이 모두 비회원 상태가 됐으며 직접 열기와 뒤로 가기에서도 회원 해설이 노출되지 않았다.
 - 운영 프로젝트 `mapilog-509017`의 옛 `마필로그 회원 로그인 개발용` 삭제를 확인했다. `마필로그 회원 로그인 운영용`과 `Mapilog Article Admin`은 유지되고, 개발 프로젝트의 새 로컬 클라이언트도 유지된다.
-- 격리 SQLite 회귀 테스트 193개와 Node 회원 테스트 10개가 통과했다. 운영 회원가입과 운영 콜백 테스트는 아직 하지 않았다.
+- 격리 SQLite 회귀 테스트 193개와 Node 회원 테스트 10개가 통과했다. 이 기록은 12월 17일 로컬 검증 결과다. 운영자 전용 가입과 운영 콜백은 12월 18일에 확인했다.
 
 **이전 개발 클라이언트 및 테스트 계정 검증 기록** (새 프로젝트 검증과 별개):
 
@@ -36,18 +49,19 @@
 - 로그인 직후 활성 회원 1, 유효 세션 1, 진행 중인 로그인 0을 확인했다. 마필로그 로그아웃 후에는 회원 1, 유효 세션 0, 진행 중인 로그인 0이었다. 뒤로 가기로 회원 설정에 돌아가면 로그인 화면이, 글에 돌아가면 공개 글과 가입 안내가 표시됐다.
 - 실제 로그인 테스트에서 두 탭이 동시에 보이는 경우 로그아웃한 뒤 다른 탭에 기존 해설이 남아 있었다. 로그아웃이 성공해 공개 화면으로 돌아오면 같은 출처의 다른 탭에 종료 사실을 전달하도록 수정했다. 수신 탭은 기존 본문과 진행 중인 요청을 즉시 제거하고 서버에서 권한을 재확인한다.
 - 수정 후 개발용 테스트 계정(`127.0.0.1:8765`)으로 회원 설정과 본문에서 각각 로그아웃했다. 다른 탭의 해설이 새로고침 없이 로그인 안내로 전환됐으며, 분석글 목록으로 복귀할 때 따로 열어 둔 회원 전용 주소에서도 해설이 사라졌다. 브라우저 저장소 사용이 차단되면 즉시 전달이 제한될 수 있으며 기존 탭 복귀·새로고침 시 서버 확인 절차를 유지한다.
-- 운영 배포, 실제 회원 탈퇴, 실제 계정 재인증, 운영 DB 변경은 수행하지 않았다.
+- 위 개발 환경 검증에는 운영 배포·운영 DB 변경과 실제 탈퇴·재인증이 포함되지 않았다. 12월 18일 운영자 전용 모드 확인 결과는 위 운영 검증 항목을 따른다.
 
 ### 가입, 로그인과 브라우저
 
-- [ ] **가입 가능 상태와 실제 진입이 일치한다.** 회원 전용 Google OAuth 웹 클라이언트의 공개 단계, 동의 화면의 이름·도메인·지원 연락처, `openid email` 범위와 필요한 검증을 확인한다. 확인된 도메인의 공개 홈페이지에서 서비스 설명과 이용약관·개인정보처리방침을 볼 수 있게 하고 Google에 정확한 마필로그 HTTPS 콜백을 직접 등록한다. 일반 Google 계정으로 가입하고 같은 계정으로 다시 로그인해도 회원과 가입 완료 집계가 중복되지 않아야 한다. 회원은 검증된 Google `sub`의 HMAC으로 식별한다. 마필로그 가입 폼에는 직접 입력란 없이 만 19세 생일 기준 자기확인과 개인정보 수집·이용 동의를 별도로 두고 서버에서 `age_confirmed=yes`와 `accept=yes`를 확인한다. 탈퇴를 위한 기존 계정 재확인은 예외다. 방문 통계는 별도 선택으로 두고 광고 수신은 가입 조건에서 제외한다. [Google 회원 설정](MAPILOG_MEMBER_GOOGLE_KO.md) · [Google OAuth 운영 준비](https://developers.google.com/identity/protocols/oauth2/production-readiness/overview) · [Google 홈페이지 정책](https://developers.google.com/identity/protocols/oauth2/policies#host-a-homepage-for-production-apps)
+- [ ] **기존 회원 로그인과 가입·동의 갱신 경로를 배포 전에 확인한다.** [동의 확인 함수 마이그레이션](../supabase/migrations/20261217192208_check_mapilog_member_policy_consents.sql)을 운영에 먼저 적용한다. 회원 앱 역할만 `mapilog_members.has_policy_consent`를 실행하고 불리언을 받으며, 동의 테이블 권한은 `INSERT`로 유지되는지 확인한다. 최신 조합이 있는 활성 회원만 `/member/auth/google/login`으로 세션을 얻고, 신규·이전 문안 동의는 기존 `/member/auth/google`에서 세 항목을 확인하는지 검증한다.
+- [ ] **가입 가능 상태와 실제 진입이 일치한다.** 회원 전용 Google OAuth 웹 클라이언트의 공개 단계, 동의 화면의 이름·도메인·지원 연락처, `openid email` 범위와 필요한 검증을 확인한다. 확인된 도메인의 공개 홈페이지에서 서비스 설명과 이용약관·개인정보처리방침을 볼 수 있게 하고 Google에 정확한 마필로그 HTTPS 콜백을 직접 등록한다. 일반 Google 계정으로 가입하고 같은 계정으로 다시 로그인해도 회원과 가입 완료 집계가 중복되지 않아야 한다. 회원은 검증된 Google `sub`의 HMAC으로 식별한다. 신규 가입·동의 갱신 폼에는 직접 입력란 없이 만 19세 생일 기준 자기확인, 이용약관 동의와 개인정보 수집·이용 동의를 별도로 두고 서버에서 `age_confirmed=yes`, `terms=yes`, `accept=yes`를 확인한다. 방문 통계는 별도 선택으로 두고 광고 수신은 가입 조건에서 제외한다. [Google 회원 설정](MAPILOG_MEMBER_GOOGLE_KO.md) · [Google OAuth 운영 준비](https://developers.google.com/identity/protocols/oauth2/production-readiness/overview) · [Google 홈페이지 정책](https://developers.google.com/identity/protocols/oauth2/policies#host-a-homepage-for-production-apps)
 - [ ] **취소·실패 후에도 공개 글을 바로 읽는다.** 같은 경주와 심층 해설 위치로 복귀하고, 거부·취소·만료·다른 Google 계정 선택·쿠키 제한·공급자 장애는 안내와 재시도 경로를 제공한다. 오류 문구에서 계정 존재를 노출할 수 있는 정보는 제외한다. 다중 탭, 콜백 새로고침·재사용, 잘못된 복귀 주소, 시작과 콜백이 서로 다른 인스턴스나 배포 버전에 도달하는 경우도 검증한다. 콜백에서 원문 오류·코드·토큰을 독자 화면이나 복귀 URL에 전달하지 않는다. [인증 설계의 가입과 열람 흐름](MAPILOG_MEMBER_AUTH_DESIGN_KO.md#가입과-열람-흐름)
 - [ ] **앱 밖에서 같은 경주로 이어진다.** iOS·Android에서 실제 YouTube 링크를 열고, 검빛의 실제 모바일 유입 경로와 함께 확인한다. Google은 일부 내장 브라우저에서 `disallowed_useragent`로 인증을 차단할 수 있다. 공개 글에서 ‘Safari 또는 Chrome에서 열기’와 ‘링크 복사’를 제공하고, 외부 브라우저에서 공개 경주 주소를 연 뒤 그곳에서 로그인을 새로 시작하도록 안내한다. 앱 사이에 OAuth 진행 주소나 세션을 전달하지 않는다. 데스크톱 Chrome·Safari와 모바일 Safari·Chrome에서도 가입부터 다음 경주까지 확인한다. [Google OAuth 정책](https://developers.google.com/identity/protocols/oauth2/policies#secure-browsers) · [Google의 내장 브라우저 오류 설명](https://developers.google.com/identity/protocols/oauth2/native-app#disallowed-useragent)
 
 ### 세션, 탈퇴와 재가입
 
 - [ ] **다중 인스턴스와 공유 기기에서 세션이 일관된다.** 최대 7일인 운영 세션의 유효·만료·폐기 상태를 공유 DB에서 확인한다. 인스턴스마다 같은 운영 인증 비밀값을 주입하고, 키 변경의 로그인·회원 식별 영향을 확인한 뒤 배포 전후를 시험한다. 한 기기의 마필로그 로그아웃, 다른 기기, 같은 기기의 다른 탭, 뒤로 가기, 계정 전환을 직접 확인한다. 로그아웃 후 새 요청과 화면 복귀에서 심층 해설이 가려져야 하며 Google 계정은 브라우저에 남을 수 있음을 공유 기기 안내에 표시한다. [회원 접근 코드](../src/horse_racing/web/member_access.py) · [회원 로그인 구현](../src/horse_racing/web/member_login.py) · [화면 복귀 처리](../src/horse_racing/web/static/js/member-beta.js)
-- [ ] **탈퇴와 보유 기간을 실제 운영 구성에서 검증한다.** 탈퇴 확인에는 최근 10분 이내 로그인이 필요하다. 시간이 지난 세션으로 진행하면 기존 회원과 일치하는 Google 계정을 다시 확인하고, 다른 Google 계정은 거부한다. 탈퇴 성공 시 회원 행과 모든 마필로그 세션이 함께 삭제되는지 확인한다. 반복 요청, 동시 로그인·탈퇴, DB 오류 후 재시도, 완료 후 새 가입을 시험한다. 이미 탈퇴된 계정의 세션·열람권은 복원하지 않는다. 예약된 OAuth 진행·세션 정기 삭제의 실제 동작을 검증하고, 로그·백업별 파기 시점과 복구 뒤에도 탈퇴 결과가 유지되는 절차를 정한다. [회원 저장소](../src/horse_racing/web/member_store.py) · [정기 정리 진입점](../src/horse_racing/web/member_runtime.py) · [개인정보 보호법 제21조](https://www.law.go.kr/법령/개인정보보호법/제21조)
+- [ ] **일반 공개 구성에서 탈퇴의 예외 상황과 보유 기간을 검증한다.** 탈퇴 확인에는 최근 10분 이내 로그인이 필요하다. 시간이 지난 세션으로 진행하면 기존 회원과 일치하는 Google 계정을 다시 확인하고, 다른 Google 계정은 거부한다. 운영자 전용 탈퇴에서 검증한 회원·세션·동의 삭제를 일반 공개 구성에서도 확인하고, 반복 요청, 동시 로그인·탈퇴, DB 오류 후 재시도, 완료 후 새 가입을 시험한다. 이미 탈퇴된 계정의 세션·열람권은 복원하지 않는다. 예약된 OAuth 진행·세션 정기 삭제의 실제 동작을 검증하고, 로그·백업별 파기 시점과 복구 뒤에도 탈퇴 결과가 유지되는 절차를 정한다. [회원 저장소](../src/horse_racing/web/member_store.py) · [정기 정리 진입점](../src/horse_racing/web/member_runtime.py) · [개인정보 보호법 제21조](https://www.law.go.kr/법령/개인정보보호법/제21조)
 - [ ] **계정 문의를 안전하게 처리한다.** 다른 Google 계정으로 가입한 경우, Google 계정 접근 상실, 로그인은 되지만 열람이 거부되는 경우, 탈퇴 중 재가입 시도를 문의 담당자와 시험한다. 담당자가 확인할 최소한의 접수 정보와 회신 경로를 정하고, 비밀번호·인증 코드·쿠키·토큰을 문의에 요구하지 않는다. 본인 확인 없이 이메일만으로 계정 병합, 심층 열람권 지급, 탈퇴·복원 처리를 하지 않는다.
 
 ### 운영자, 원고와 공용 캐시
@@ -58,9 +72,9 @@
 
 ### 개인정보, 연령과 통계
 
-- [ ] **가입 전에 회원 개인정보 안내를 공개한다.** 실제 배포 구성을 기준으로 Google·Cloud Run·Cloudflare와 PostgreSQL 호스팅의 처리 주체, 항목, 목적, 처리·국외 이전 근거, 실제 이전 국가·시점·방법, 기간, 거부 방법과 영향을 확인한다. Google 응답으로 받을 수 있는 이메일과 앱이 저장하는 `sub` HMAC·내부 회원번호·회원 상태·세션 정보를 구분한다. 생년월일과 확인·동의의 장기 증적은 저장하지 않으며 국외 이전에 필요한 고지·동의 방식을 출시 전에 검토한다. 보유 및 파기 기간, 백업 주기, 열람·정정·삭제·처리정지 문의를 명시한다. 운영자 Supabase Auth와 방문 통계의 처리는 해당 기능별로 검토한다. [현 개인정보 안내](../src/horse_racing/web/templates/_public_privacy.html) · [개인정보 보호법 제28조의8](https://www.law.go.kr/법령/개인정보보호법/제28조의8) · [제30조](https://www.law.go.kr/법령/개인정보보호법/제30조)
-- [ ] **연령 자기확인과 초기 콘텐츠를 검증한다.** 가입·로그인에서 만 19세 생일 기준 `age_confirmed=yes`와 별도 개인정보 동의 `accept=yes`를 필수로 확인한다. 탈퇴 재확인은 예외다. 법정 연령 인증이 아니며 생년월일과 장기 증적은 저장하지 않는다. 초기 분석은 승식·마번 조합 없이 경주 전개, 기록과 변수를 설명한다.
-- [ ] **동의와 무관하게 인증정보가 외부 수집에 섞이지 않는다.** 앱 로그, Cloud Run 자동 요청 로그, Cloudflare, 오류 추적·알림에서 콜백 쿼리, 쿠키·토큰, 회원 식별자와 본문을 검사하고 제외한다. Cloud Logging의 요청 URL 필드는 쿼리를 포함할 수 있어 앱 로그만 검토하면 빠진다. 동의 전·한 항목만 동의·철회 후에는 기존 방문 통계 전송이 없어야 한다. 모두 동의하면 허용한 이벤트명·공개 경주 식별자·유입 범주만 전송하도록 GTM/GA4 실제 요청과 자동 수집을 검사한다. 이메일·전화번호·회원 ID·상세 해설·열람 내역과 개인의 조합 관심사를 결합한 프로필은 수집 대상에서 제외한다. 현 이벤트 검증은 부산 1~10경주 식별자만 허용한다. 운영 대상이 넓어질 때 집계 범위를 확인하고, 가입 완료는 방문 통계에 동의한 범위의 지표로 해석한다. 검증이 끝날 때까지 새 회원 통계는 끌 수 있어야 한다. [기존 통계 동의 코드](../src/horse_racing/web/static/js/analytics-consent.js) · [Google Analytics 개인정보 전송 안내](https://support.google.com/analytics/answer/6366371?hl=ko) · [Cloud Run 로그](https://docs.cloud.google.com/run/docs/logging) · [Cloud Logging 요청 필드](https://docs.cloud.google.com/logging/docs/reference/v2/rest/v2/LogEntry#HttpRequest)
+- [ ] **가입 전에 회원 개인정보 안내를 공개한다.** 실제 배포 구성을 기준으로 Google·Cloud Run·Cloudflare와 PostgreSQL 호스팅의 처리 주체, 항목, 목적, 처리·국외 이전 근거, 실제 이전 국가·시점·방법, 기간, 거부 방법과 영향을 확인한다. Google 응답으로 받을 수 있는 이메일과 앱이 저장하는 `sub` HMAC·내부 회원번호·회원 상태·세션 정보를 구분한다. 생년월일은 저장하지 않으며 로컬 구현의 확인·동의 버전과 시각의 보유 필요성을 검토하고 국외 이전에 필요한 고지·동의 방식을 출시 전에 검토한다. 보유 및 파기 기간, 백업 주기, 열람·정정·삭제·처리정지 문의를 명시한다. 운영자 Supabase Auth와 방문 통계의 처리는 해당 기능별로 검토한다. [현 개인정보 안내](../src/horse_racing/web/templates/_public_privacy.html) · [개인정보 보호법 제28조의8](https://www.law.go.kr/법령/개인정보보호법/제28조의8) · [제30조](https://www.law.go.kr/법령/개인정보보호법/제30조)
+- [ ] **연령 자기확인과 초기 콘텐츠를 검증한다.** 신규 가입·동의 갱신에서 만 19세 생일 기준 `age_confirmed=yes`, 약관 동의 `terms=yes`와 별도 개인정보 동의 `accept=yes`를 필수로 확인한다. 법정 연령 인증이 아니며 회원 앱은 생년월일을 저장하지 않고 자기확인 버전과 시각을 기록한다. 초기 분석은 승식·마번 조합 없이 경주 전개, 기록과 변수를 설명한다.
+- [ ] **인증정보의 로그·통계 유입을 확인한다.** 운영자 전용 검증에서 확인한 Cloud Run `_Default` 제외를 일반 공개 릴리스에서도 확인한다. 앱 로그, Cloudflare, 오류 추적·알림에서 콜백 쿼리, 쿠키·토큰, 회원 식별자와 본문을 검사하고 제외한다. Cloud Logging의 요청 URL 필드는 쿼리를 포함할 수 있어 앱 로그와 별도로 확인한다. 동의 전·한 항목만 동의·철회 후에는 기존 방문 통계 전송이 없어야 한다. 모두 동의하면 허용한 이벤트명·공개 경주 식별자·유입 범주만 전송하도록 GTM/GA4 실제 요청과 자동 수집을 검사한다. 이메일·전화번호·회원 ID·상세 해설·열람 내역과 개인의 조합 관심사를 결합한 프로필은 수집 대상에서 제외한다. 현 이벤트 검증은 부산 1~10경주 식별자만 허용한다. 운영 대상이 넓어질 때 집계 범위를 확인하고, 가입 완료는 방문 통계에 동의한 범위의 지표로 해석한다. 검증이 끝날 때까지 새 회원 통계는 끌 수 있어야 한다. [기존 통계 동의 코드](../src/horse_racing/web/static/js/analytics-consent.js) · [Google Analytics 개인정보 전송 안내](https://support.google.com/analytics/answer/6366371?hl=ko) · [Cloud Run 로그](https://docs.cloud.google.com/run/docs/logging) · [Cloud Logging 요청 필드](https://docs.cloud.google.com/logging/docs/reference/v2/rest/v2/LogEntry#HttpRequest)
 
 ## 출시 권고와 후속
 

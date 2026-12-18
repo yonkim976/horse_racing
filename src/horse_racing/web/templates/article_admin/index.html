@@ -4,6 +4,13 @@
   <h1>분석글 관리</h1>
   <a class="article-admin-button article-admin-primary" href="/admin/articles/new">새 분석글</a>
 </div>
+{% if member_operator_test %}
+<section class="article-admin-card" aria-labelledby="operator-signup">
+  <h2 id="operator-signup">회원가입 사전 테스트</h2>
+  <p>일반 방문자에게는 가입이 열리지 않습니다. 운영자 로그인에 사용한 Google 계정으로 가입·재로그인·탈퇴를 확인하세요.</p>
+  <a class="article-admin-button" href="/member/login">회원가입 테스트 열기</a>
+</section>
+{% endif %}
 {% if saved %}
 <p class="article-admin-status" role="status">발행했습니다. <a href="/articles/{{ saved }}">공개 글 보기</a></p>
 {% endif %}

@@ -137,7 +137,7 @@ def test_seoul_distance_page_is_separate_and_validates_course(factory):
     response = client.get("/racecourses/seoul/distances?year=2026&grade=혼4등급&distance=1700")
     assert response.status_code == 200
     assert "서울 1700m 거리별 분석" in response.text
-    assert "course-view.js?v=16" in response.text
+    assert "course-view.js?v=17" in response.text
     assert 'href="/racecourses/seoul/course?distance=1700" data-course-view-link' in response.text
     assert 'action="/racecourses/seoul/distances"' in response.text
     assert '1,700' in response.text

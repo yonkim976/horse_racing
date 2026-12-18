@@ -1,6 +1,8 @@
 (() => {
   "use strict";
   const { container, measurement, suppressNotice } = document.currentScript.dataset;
+  const readingPolicy = location.pathname === "/terms" ||
+    (location.pathname === "/privacy" && location.hash === "#member-policy");
   const key = "mapilog-analytics-v1";
   const lifetime = 180 * 86400000;
   const notice = document.querySelector(".stats-notice");
@@ -78,7 +80,7 @@
   });
 
   function updateNotice() {
-    notice.hidden = suppressNotice !== undefined || !!choiceOnPage || dialog.open;
+    notice.hidden = readingPolicy || suppressNotice !== undefined || !!choiceOnPage || dialog.open;
   }
 
   function apply(choice) {

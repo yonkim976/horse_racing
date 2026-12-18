@@ -17,10 +17,10 @@
 #saved li a { min-width: 0; overflow-wrap: anywhere; }
 
 /* Retain the racing photograph for search. Leave more of the results in view. */
-.find { padding: 20px 24px 8px; border-radius: 12px; }
-.find form { margin: 10px 0 0; border-radius: 8px; }
+.find { padding: 20px 24px 8px; border-radius: var(--radius-lg); }
+.find form { margin: 10px 0 0; border-radius: var(--radius); }
 .find h1, .horse-workspace .heading h1 { font-size: clamp(1.85em, 4vw, 2.15em); }
-.find button, .refine :is(select, button), .people-sort :is(select, button) { border-radius: 6px; }
+.find button, .refine :is(select, button), .people-sort :is(select, button) { border-radius: var(--radius-sm); }
 .people-workspace .find-note { margin: 10px 0 6px; text-wrap: pretty; }
 .find .featured { flex-wrap: wrap; row-gap: 0; }
 .people-workspace #results, #overview { margin-top: 18px; }
@@ -39,7 +39,7 @@
 }
 .people-workspace .people-controls { margin-block: 10px; }
 .people-workspace :is(.jockey-period-tabs,.jockey-detail-periods) a {
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   white-space: nowrap;
 }
 .people-workspace :is(.jockey-period-tabs,.jockey-detail-periods) a[aria-current] {

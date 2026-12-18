@@ -28,7 +28,7 @@ function interactiveElement() {
 
 function loadAnalytics(choice, hostname = "mapilog.xyz", dataset = {
   container: "GTM-TEST", measurement: "G-TEST",
-}) {
+}, route = {}) {
   let currentTime = now;
   const listeners = new Map();
   const appendedScripts = [];
@@ -65,7 +65,7 @@ function loadAnalytics(choice, hostname = "mapilog.xyz", dataset = {
       getItem: () => choice ? JSON.stringify(choice) : null,
       setItem(key, value) { writes.push({ key, value }); },
     },
-    location: { hostname },
+    location: { hostname, ...route },
     Date: { now: () => currentTime },
     clearTimeout() {},
     setTimeout() {},
@@ -169,4 +169,16 @@ test("extra PII is stripped and contaminated slugs and referral sources are reje
   analytics.emit({ ...events[0], source: "youtube?email=example@example.test" });
   analytics.emit({ ...events[0], source: "010-1234-5678" });
   assert.deepEqual(analytics.entries(), events);
+});
+
+
+test("membership notices leave the policy readable and optional analytics off", () => {
+  for (const route of [{ pathname: "/terms" }, { pathname: "/privacy", hash: "#member-policy" }]) {
+    const page = loadAnalytics(null, "mapilog.xyz", undefined, route);
+    assert.equal(page.notice.hidden, true);
+    assert.deepEqual(page.appendedScripts, []);
+    page.footer.dispatch("click");
+    assert.equal(page.dialog.open, true);
+    assert.deepEqual(page.writes, []);
+  }
 });

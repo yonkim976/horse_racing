@@ -1,4 +1,4 @@
-/* Reading layout for the two service information pages. */
+/* Reading layout for service information and policies. */
 html[data-layout][data-theme] body.public-info-page {
   --mag-width:min(1200px,92%);
   --paper:#fff; --tone:#17241d; --quiet:#52665c; --green:#166448; --tint:#edf5f0; --line:#d9e5de;
@@ -18,12 +18,13 @@ html[data-layout][data-theme=dark] body.public-info-page {
 .info-path a, .info-sources a, .info-links a, .info-top, .info-index a { display:flex; align-items:center; min-height:44px; }
 .info-path a:first-child { color:inherit; }
 .info-path a:last-child { margin-left:auto; }
-.info-intro { justify-content:space-between; color:white; background:#0b392e; padding:30px 38px; border-radius:18px; gap:32px; }
+.info-intro { justify-content:space-between; color:white; background:#0b392e; padding:30px 38px; border-radius:var(--radius-lg); gap:32px; }
 .info-intro h1 { font-size:clamp(2em,3vw,2.6em); font-weight:800; }
 .info-intro p { color:#d6ece3; margin-top:7px; line-height:1.55; }
 .info-intro small { display:block; font-size:.86em; color:#b8d8ca; margin-top:10px; }
-.info-intro .info-start { flex:none; padding:11px 22px; border-radius:10px; color:#0b392e; background:#fff; }
+.info-intro .info-start { flex:none; touch-action:manipulation; padding:11px 22px; border-radius:var(--radius-sm); color:#0b392e; background:#fff; }
 .info-start:hover { background:#e4f3eb; }
+.info-intro .info-start:focus-visible { outline-color:#fff; }
 .info-contact { flex:none; display:grid; padding-inline:36px 16px; border-left:1px solid #ffffff42; }
 .info-contact span { color:#c4e1d5; font-size:.92em; }
 .info-contact strong { font-size:1.32em; }
@@ -39,11 +40,14 @@ html[data-layout][data-theme=dark] body.public-info-page {
 .info-section+.info-section { border-top:1px solid var(--line); padding-top:32px; }
 .info-section h2 { color:var(--tone); font-weight:760; font-size:1.5em; margin-bottom:18px; }
 .info-section h2 span { font-size:.68em; }
+.public-info :is(#member-policy, #member-retention) { scroll-margin-top: 80px; }
+.public-info #member-policy h3 { margin-top: 0; }
+.public-info #member-policy:target h3 { color: var(--green); }
 .info-section:target h2 { color:var(--green); }
 .info-section h3 { margin:30px 0 12px; font-size:1.19em; }
 .info-section p+p, .info-section dl+p { margin-top:12px; }
 .info-section strong, .info-section dt { font-weight:730; color:var(--tone); }
-.info-section .info-tip { border-radius:10px; background:var(--tint); padding:16px 20px; margin-top:18px; }
+.info-section .info-tip { border-radius:var(--radius); background:var(--tint); padding:16px 20px; margin-top:18px; }
 .info-tip strong { color:var(--green); }
 .info-steps { list-style:none; }
 .info-steps li { display:grid; grid-template-columns:9em minmax(0,1fr); gap:10px; padding:15px 0; border-top:1px solid var(--line); }
@@ -56,7 +60,7 @@ html[data-layout][data-theme=dark] body.public-info-page {
 .info-list :is(dt,dd) { padding:15px 18px; }
 .info-list dt { background:var(--tint); }
 .info-links, .info-sources { flex-wrap:wrap; gap:6px 10px; margin-top:16px; }
-.info-links a { padding:5px 16px; border:1px solid var(--line); border-radius:9px; font-size:.94em; }
+.info-links a { padding:5px 16px; border:1px solid var(--line); border-radius:var(--radius-sm); font-size:.94em; }
 .info-provider { border-top:1px solid var(--line); padding:18px 0 10px; }
 .info-provider h4 { font-size:1.14em; margin-bottom:12px; color:var(--green); }
 .info-provider h4 span { display:inline-block; color:var(--quiet); font-size:.84em; margin-left:8px; font-weight:600; }
@@ -65,7 +69,7 @@ html[data-layout][data-theme=dark] body.public-info-page {
 @media (max-width:840px) {
   .info-layout { grid-template-columns:1fr; margin-top:22px; gap:30px; }
   .info-index { position:static; display:grid; grid-template-columns:1fr 1fr; border:0; gap:4px; }
-  .info-index a, .info-index a+a { min-height:46px; padding:8px 10px; font-size:.91em; border:1px solid var(--line); border-radius:8px; gap:7px; }
+  .info-index a, .info-index a+a { min-height:46px; padding:8px 10px; font-size:.91em; border:1px solid var(--line); border-radius:var(--radius-sm); gap:7px; }
   .info-intro { padding:22px 24px; gap:20px; }
   .info-contact { padding-inline:20px 0; }
 }
@@ -73,7 +77,7 @@ html[data-layout][data-theme=dark] body.public-info-page {
 @media (max-width:640px) {
   .public-info-page .page-shell { padding-top:4px; }
   .info-path { margin:0; gap:8px; font-size:.86em; }
-  .info-intro { align-items:stretch; flex-direction:column; padding:20px; border-radius:14px; gap:16px; }
+  .info-intro { align-items:stretch; flex-direction:column; padding:20px; border-radius:var(--radius-lg); gap:16px; }
   .info-intro h1 { font-size:1.65em; }
   .info-intro p { font-size:.93em; }
   .info-intro .info-start { align-self:start; padding:9px 14px; font-size:.94em; }

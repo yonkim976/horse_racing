@@ -95,6 +95,7 @@ from horse_racing.web.horse_stats import horse_workspace
 from horse_racing.web.horse_stories import HORSE_STORIES
 from horse_racing.web.insights import load_forecast_page
 from horse_racing.web.member_edition import MemberBeta, PublicEdition
+from horse_racing.web.member_policy import AGE_VERSION, PRIVACY_VERSION, TERMS_VERSION
 from horse_racing.web.people_stats import load_people_stats
 from horse_racing.web.predictions import load_prediction_ledger
 from horse_racing.web.race_analysis import RaceAnalysisPage, load_race_analysis_page
@@ -339,7 +340,7 @@ def _client_rate_key(request: Request) -> str:
 def _layout_aware_request(request: Request) -> bool:
     path = request.url.path
     return path in {
-        "/", "/schedule", "/analysis", "/articles", "/racing-data", "/guide", "/privacy",
+        "/", "/schedule", "/analysis", "/articles", "/racing-data", "/guide", "/privacy", "/terms",
         "/racing-guide", "/stories", "/horses", "/jockeys", "/trainers", "/owners",
     } or bool(
         re.fullmatch(
@@ -475,7 +476,11 @@ def create_app(
     editorial_reader: EditorialReader | None = None,
     member_beta: MemberBeta | None = None,
 ) -> FastAPI:
-    production_members = member_beta is None and _enabled_environment_flag("MAPILOG_MEMBER_ENABLED")
+    operator_test = _enabled_environment_flag("MAPILOG_MEMBER_OPERATOR_TEST")
+    public_members = _enabled_environment_flag("MAPILOG_MEMBER_ENABLED")
+    if operator_test and (public_members or member_beta is not None):
+        raise ValueError("Operator testing cannot be combined with public or preview membership")
+    production_members = member_beta is None and (public_members or operator_test)
     if session_factory is None:
         session_factory = get_web_session_factory(require_dedicated_reader=production_members)
     app = FastAPI(
@@ -554,10 +559,11 @@ def create_app(
     if production_members:
         from horse_racing.web.member_runtime import production_access
 
-        member_beta = production_access(_is_mobile_request)
+        member_beta = production_access(_is_mobile_request, operator_test=operator_test)
     member_origin = getattr(member_beta, "origin", "")
     google_members = bool(member_origin and not getattr(member_beta, "preview", False))
-    templates.env.globals["google_members"] = google_members
+    templates.env.globals["google_members"] = google_members and not operator_test
+    templates.env.globals["member_operator_test"] = operator_test
     templates.env.globals["member_local"] = member_origin == "http://127.0.0.1:8766"
     beta_edition = PublicEdition(member_beta.public_articles() if member_beta is not None else [])
     if member_beta is not None:
@@ -794,7 +800,7 @@ def create_app(
             if (
                 has_layout_cookie
                 or layout_choice is not None
-                or request.url.path in {"/guide", "/privacy", "/racing-guide", "/stories"}
+                or request.url.path in {"/guide", "/privacy", "/terms", "/racing-guide", "/stories"}
                 or request.url.path.startswith(("/racing-guide/", "/stories/"))
             ):
                 response.headers["Cache-Control"] = "private, no-store"
@@ -948,7 +954,7 @@ def create_app(
                 or request.scope["scheme"] != member_origin.split("://")[0]
             ):
                 return finish(Response(status_code=400))
-            if path in {"/member/auth/google", "/member/auth/callback"} and not login_limiter.allow(
+            if path.startswith("/member/auth/") and not login_limiter.allow(
                 _client_rate_key(request), now=monotonic(), window_seconds=60, window_limit=60,
                 burst_seconds=5, burst_limit=16,
             ):
@@ -1677,21 +1683,31 @@ def create_app(
             },
         )
 
-    @app.get("/privacy", response_class=HTMLResponse)
-    def privacy_notice(request: Request) -> HTMLResponse:
+    def public_policy(request: Request, info_page: str) -> HTMLResponse:
         operator_name, contact_email = _public_policy_contact()
         return templates.TemplateResponse(
             request=request,
             name="public_info.html",
             context={
-                "info_page": "privacy",
+                "info_page": info_page,
                 "mobile_view": _is_mobile_request(request),
                 "operator_name": operator_name,
                 "operator_brand": "마필로그 운영자",
                 "contact_email": contact_email,
                 "privacy_noindex": True,
+                "terms_version": TERMS_VERSION,
+                "privacy_version": PRIVACY_VERSION,
+                "age_version": AGE_VERSION,
             },
         )
+
+    @app.get("/privacy", response_class=HTMLResponse)
+    def privacy_notice(request: Request) -> HTMLResponse:
+        return public_policy(request, "privacy")
+
+    @app.get("/terms", response_class=HTMLResponse)
+    def member_terms(request: Request) -> HTMLResponse:
+        return public_policy(request, "terms")
 
     @app.get("/schedule", response_class=HTMLResponse)
     def dashboard(

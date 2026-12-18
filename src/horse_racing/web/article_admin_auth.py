@@ -21,6 +21,7 @@ CALLBACK = "/admin/auth/callback"
 _PKCE_LIFETIME = 600
 _TOKEN = re.compile(r"[A-Za-z0-9_.-]{1,3600}")
 _CODE = re.compile(r"[A-Za-z0-9_-]{1,128}")
+_AUTH_UNAVAILABLE = "로그인 상태를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요."
 
 
 def _valid_origin(value: str) -> bool:
@@ -99,27 +100,73 @@ class ArticleAdminAuth:
         with httpx.Client(follow_redirects=False, timeout=5.0) as client:
             return client.request(method, self.api_url + path, headers=headers, **kwargs)
 
-    def _operator(self, token: str) -> bool:
+    def _operator_user(self, token: str) -> dict | None:
         try:
             response = self.request("GET", "/user", token=token)
             if response.status_code in {401, 403, 404}:
-                return False
+                return None
             response.raise_for_status()
             user = response.json()
-            if not isinstance(user, dict):
-                return False
-            return (
-                UUID(str(user.get("id"))) in self.operator_ids
+            if (
+                isinstance(user, dict)
+                and UUID(str(user.get("id"))) in self.operator_ids
                 and user.get("is_anonymous") is not True
-                and any(
-                    isinstance(identity, dict) and identity.get("provider") == "google"
-                    for identity in user.get("identities") or ()
-                )
-            )
+            ):
+                return user
         except (httpx.HTTPError, TypeError, ValueError):
-            raise HTTPException(
-                503, "로그인 상태를 확인할 수 없습니다. 잠시 후 다시 시도해 주세요."
-            ) from None
+            raise HTTPException(503, _AUTH_UNAVAILABLE) from None
+        return None
+
+    def _operator(self, token: str) -> bool:
+        user = self._operator_user(token)
+        if user is None:
+            return False
+        try:
+            return any(
+                isinstance(identity, dict) and identity.get("provider") == "google"
+                for identity in user.get("identities") or ()
+            )
+        except TypeError:
+            raise HTTPException(503, _AUTH_UNAVAILABLE) from None
+
+    def operator_google_subject(self, request: Request) -> str | None:
+        """Return the linked Google subject of a verified article operator session."""
+        token = request.cookies.get(self.cookie_name("session"), "")
+        if not _TOKEN.fullmatch(token):
+            return None
+        try:
+            user = self._operator_user(token)
+        except RecursionError:
+            raise HTTPException(503, _AUTH_UNAVAILABLE) from None
+        if user is None or user.get("is_anonymous") is not False:
+            return None
+        identities = user.get("identities")
+        if not isinstance(identities, list) or not all(
+            isinstance(identity, dict) for identity in identities
+        ):
+            return None
+        google_identities = [
+            identity for identity in identities if identity.get("provider") == "google"
+        ]
+        if len(google_identities) != 1:
+            return None
+        identity = google_identities[0]
+        identity_data = identity.get("identity_data")
+        if not isinstance(identity_data, dict):
+            return None
+        subject = identity_data.get("sub")
+        # Supabase Auth serializes its provider_id as id in the /user response.
+        if (
+            isinstance(subject, str)
+            and 1 <= len(subject) <= 255
+            and subject.isascii()
+            and subject.isprintable()
+            and subject.strip()
+            and identity.get("id") == subject
+            and identity.get("provider_id", subject) == subject
+        ):
+            return subject
+        return None
 
     def callback(self, request: Request) -> Response:
         verifier = request.cookies.get(self.cookie_name("pkce"), "")

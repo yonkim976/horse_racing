@@ -1,6 +1,6 @@
 {% set course_map_url = '/racecourses/jeju/course' %}
-<link rel="stylesheet" href="{{ url_for('static', path='/css/course-explorer.css') }}?v=17">
-<link rel="stylesheet" href="{{ url_for('static', path='/css/seoul-map.css') }}?v=22">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/course-explorer.css') }}?v=18">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/seoul-map.css') }}?v=23">
 <section id="racecourse-map" class="panel course-explorer seoul-explorer jeju-explorer{% if not is_course_explorer %} race-detail-map{% endif %}" data-racecourse-map="jeju" data-course-name="제주" data-course-explorer data-distance="{{ page.distance_m }}">
   {% if not is_course_explorer %}
   <header class="course-heading course-heading-with-key">

@@ -12,7 +12,7 @@ main small{display:block}
 main a{color:inherit}
 main :is(button,input,select){background:var(--paper);color:inherit;font:inherit;border:0;min-height:44px;min-width:0}
 main :is(a,button,input,select,summary){scroll-margin-block:16px 92px}
-main button, main .pager a,.between a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;gap:6px;font-weight:670;color:var(--green);padding:0 12px;border-radius:9px}
+main button, main .pager a,.between a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;gap:6px;font-weight:670;color:var(--green);padding:0 12px;border-radius:var(--radius-sm)}
 main :is(a,button,select,summary):hover{color:var(--green)}
 main button:hover,.pager a:hover,main .row:not(.labels):hover,.records a:hover{background:var(--tint)}
 main :is(a,button,select,input,summary):focus-visible{outline:3px solid #2676df;outline-offset:2px}
@@ -24,23 +24,25 @@ main :is(a,button,select,input,summary):focus-visible{outline:3px solid #2676df;
 .between,#saved li{justify-content:space-between}
 .between{flex-wrap:wrap;min-height:44px}
 .between a{font-size:.9em;padding:0}
-.find,.dossier{position:relative;isolation:isolate;background:var(--pine);border-radius:18px;color:white;overflow:hidden;padding:clamp(24px,3.1vw,44px)}
+.find,.dossier{position:relative;isolation:isolate;background:var(--pine);border-radius:var(--radius-lg);color:white;overflow:hidden;padding:clamp(24px,3.1vw,44px)}
 .find{padding-block:32px 19px}
 .find img,.find:after{position:absolute;inset:0 0 0 auto;width:61%;height:100%;object-fit:cover;object-position:65% 38%;z-index:-1}
 .find:after{content:"";background:linear-gradient(90deg,var(--pine),rgba(11,57,46,0) 57%)}
-.find form{width:min(62%,640px);margin:16px 0 6px;padding:6px 6px 6px 18px;border-radius:12px;background:white;color:#17241d}
+.find form{width:min(62%,640px);margin:16px 0 6px;padding:6px 6px 6px 18px;border-radius:var(--radius);background:white;color:#17241d}
 .find svg{flex:none}
 .find input{flex:1;width:100%;font-size:1.06em;color:#17241d;background:white}
 .find input::placeholder{color:#52665c}
-.find button,.refine button,.pager a[aria-current]{background:var(--green);color:var(--on);padding-inline:24px}
+.find button,.refine button{background:var(--control-primary-background);color:var(--control-primary-ink);padding-inline:24px}
+.pager a[aria-current]{background:var(--control-selected-background);color:var(--control-selected-ink);box-shadow:inset 0 0 0 1px var(--control-selected-border)}
 .find button{background:#166448;color:white}
-.find button:hover,.refine button:hover{background:#0c4332;color:white}
+.find button:hover{background:#0c4332;color:white}
+.refine button:hover{background:var(--control-primary-hover);color:var(--control-primary-ink)}
 .featured{color:#add7c4;font-size:.91em;gap:16px}
 .featured a{display:inline-flex;align-items:center;height:44px;font-weight:680;color:white}
 .featured a:hover,.ranks a:hover,.film:hover strong,.story:hover,.between a:hover,.name:hover strong,.topline a:hover{text-decoration:underline;text-underline-offset:4px}
 .refine{margin:24px 0 28px;flex-wrap:wrap;gap:8px}
 .refine label{min-width:0}
-.refine select{display:block;width:100%;border:1px solid var(--line);border-radius:9px;cursor:pointer;font-weight:600;font-size:.94em;padding:0 12px}
+.refine select{display:block;width:100%;border:1px solid var(--line);border-radius:var(--radius-sm);cursor:pointer;font-weight:600;font-size:.94em;padding:0 12px}
 .refine .refine-sort{margin-left:auto}
 #results{scroll-margin-top:12px}
 em{color:var(--green);font-style:normal}
@@ -125,17 +127,17 @@ em{color:var(--green);font-style:normal}
 .facts dt,.log time{color:var(--quiet)}
 .facts dd,.log span{font-weight:630}
 .film{gap:16px;padding:16px 0}
-.film img{width:min(36%,160px);height:auto;border-radius:9px}
+.film img{width:min(36%,160px);height:auto;border-radius:var(--radius)}
 .film strong{display:block;font-size:1.1em;margin-top:3px}
 .story{display:block;font-weight:670;padding:12px 0;color:var(--green);border-bottom:1px solid var(--line)}
-#saved{width:min(440px,94vw);max-height:75dvh;color:var(--tone);background:var(--paper);border:none;border-radius:15px;padding:22px;overscroll-behavior:contain}
+#saved{width:min(440px,94vw);max-height:75dvh;color:var(--tone);background:var(--paper);border:none;border-radius:var(--radius-lg);padding:22px;overscroll-behavior:contain}
 #saved::backdrop{background:#031610a8}
 #saved form button{font-size:1.6em}
 #saved p{color:var(--quiet);margin-bottom:14px}
 #saved li{border-top:1px solid var(--line);padding:5px 0}
 #saved li a{padding:12px 0;font-weight:650}
 #saved li button{flex:none}
-.notice:not(:empty){position:fixed;z-index:80;bottom:calc(85px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);padding:12px 18px;border-radius:12px;background:var(--tone);color:var(--paper);width:max-content;max-width:92%}
+.notice:not(:empty){position:fixed;z-index:80;bottom:calc(85px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);padding:12px 18px;border-radius:var(--radius);background:var(--tone);color:var(--paper);width:max-content;max-width:92%}
 @media(max-width:1080px){
   .row{gap:6px;padding-inline:4px}
   .metrics>div{padding-inline:12px}
@@ -262,7 +264,7 @@ em{color:var(--green);font-style:normal}
 .directory-heading h2 em{margin-left:4px}
 .directory-heading nav a{
   display:grid;place-items:center;min-width:66px;min-height:44px;
-  padding:0 14px;border-radius:9px;font-size:.97em;font-weight:650;color:var(--quiet)
+  padding:0 14px;border-radius:var(--radius-sm);font-size:.97em;font-weight:650;color:var(--quiet)
 }
 .directory-heading nav a:hover,.visits li a:hover{background:var(--tint);color:var(--green)}
 .directory-heading nav a[aria-current]{background:var(--green);color:var(--on)}
@@ -293,7 +295,7 @@ main .grade-grid a:focus-visible{outline-offset:-3px}
 .visits{margin-top:28px}
 .visits button{padding-inline:4px;font-size:.9em;color:var(--quiet)}
 .visits ul{flex-wrap:wrap;margin-top:8px}
-.visits li a{min-height:46px;padding:8px 14px;border:1px solid var(--line);border-radius:9px;font-weight:680}
+.visits li a{min-height:46px;padding:8px 14px;border:1px solid var(--line);border-radius:var(--radius-sm);font-weight:680}
 @media(max-width:700px){
   #overview{margin-top:20px}
   .directory-heading nav{width:100%;gap:4px;border-bottom:1px solid var(--line)}

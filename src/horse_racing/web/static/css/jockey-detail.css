@@ -1,5 +1,5 @@
 .jockey-profile-overview { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 28px; padding: 24px 22px; }
-.jockey-profile-identity { padding: 20px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+.jockey-profile-identity { padding: 20px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
 .jockey-profile-identity h3 { margin: 8px 0 12px; color: var(--ink-strong); font-size: 24px; }
 .jockey-profile-identity p:not(.panel-kicker) { margin: 0 0 8px; color: var(--ink); font-size: 13px; }
 .jockey-profile-identity small { color: var(--muted); font-size: 11px; }
@@ -32,8 +32,8 @@
 .entry-table.jockey-partner-table :is(th, td):nth-child(2) { text-align: left; }
 .jockey-partner-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 16px 22px; margin-bottom: 20px; }
 .jockey-partner-toolbar p { margin: 0; font-size: 11px; color: var(--muted); }
-.jockey-detail-periods { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2); }
-.jockey-detail-periods a { padding: 7px 14px; border: 1px solid transparent; border-radius: 999px; color: var(--muted); font-size: 12px; font-weight: 700; white-space: nowrap; text-decoration: none; }
+.jockey-detail-periods { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+.jockey-detail-periods a { padding: 7px 14px; border: 1px solid transparent; border-radius: var(--radius-sm); color: var(--muted); font-size: 12px; font-weight: 700; white-space: nowrap; text-decoration: none; }
 .jockey-detail-periods a:hover { color: var(--ink); background: var(--accent-soft); }
 .jockey-detail-periods a[aria-current="page"] { color: var(--accent-strong); border-color: var(--accent); background: var(--accent-soft); }
 .jockey-detail-periods a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

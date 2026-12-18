@@ -87,14 +87,13 @@
   color: var(--race-accent);
 }
 .race-detail-hero .race-v2-primary {
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   padding-inline: 13px 18px;
   font-size: .94rem;
   font-weight: 700;
   gap: 5px;
 }
 .race-v2 .race-detail-hero .race-v2-primary:focus-visible { outline-offset: 3px; }
-.race-detail-hero .race-v2-primary:hover { filter: brightness(.85); }
 
 /* Same navigation convention as the site header. */
 .race-v2 .race-detail-tabs {
@@ -116,12 +115,13 @@
 .race-v2 .race-detail-tabs a:hover,
 .race-v2 .race-detail-tabs a[aria-current="page"] { background: none; color: var(--race-accent); }
 .race-v2 .race-detail-tabs a[aria-current="page"] { box-shadow: inset 0 -3px currentColor; font-weight: 750; }
-.race-v2 .race-detail-workspace .panel { border-radius: 8px; }
+.race-v2 .race-detail-workspace .panel { border-radius: var(--radius-lg); }
 
 /* Group checkpoint selection and stepping on a single line. */
 .passing-controls { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin-bottom: 16px; }
 .passing-controls .passing-checkpoints { gap: 0; margin: 0; }
 .race-v2 .passing-controls .passing-navigation { margin: 0; gap: 14px; }
+.passing-controls .passing-navigation button { min-width: 44px; border-radius: var(--radius-sm); }
 .passing-controls button {
   display: inline-flex;
   align-items: center;
@@ -141,8 +141,8 @@
   border: 1px solid var(--race-line);
   margin-left: -1px;
 }
-.passing-checkpoint:first-child { border-radius: 5px 0 0 5px; }
-.passing-checkpoint:last-child { border-radius: 0 5px 5px 0; }
+.passing-checkpoint:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.passing-checkpoint:last-child { border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
 .passing-controls button:hover:enabled { color: var(--race-accent); background: var(--race-tint); }
 .passing-controls .passing-checkpoint.is-active {
   z-index: 1;
@@ -161,7 +161,7 @@
 .chart-legend .chart-legend-item {
   text-align: left;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: none;
   padding-inline: 8px;
   font-size: .86rem;
@@ -171,7 +171,7 @@
 }
 .chart-legend .chart-legend-item:is(:hover,.is-active) { color: var(--race-accent); background: var(--race-tint); }
 .chart-legend .chart-legend-item.is-active { font-weight: 800; }
-.passing-formation .passing-horse { background: none; border: 0; border-radius: 5px; }
+.passing-formation .passing-horse { background: none; border: 0; border-radius: var(--radius-sm); }
 .passing-formation .passing-horse:hover { background: var(--race-tint); }
 .section-chart .passing-silk, .race-detail-workspace .silk-number { box-shadow: none; }
 
@@ -199,9 +199,8 @@
 .race-detail-workspace .dividend-pool td:first-child { text-align: start; }
 .race-detail-workspace .dividend-open { top: 14px; color: var(--race-muted); }
 .race-detail-workspace .dividend-pool:hover .dividend-open { transform: none; color: var(--race-accent); }
-.race-detail-workspace .dividend-dialog { border-radius: 10px; }
-.dividend-dialog .dividend-table-scroll, .dividend-dialog .dividend-list-row { border-radius: 5px; }
-.race-detail-workspace .dividend-close { border-radius: 5px; border: 0; }
+.dividend-dialog .dividend-table-scroll, .dividend-dialog .dividend-list-row { border-radius: var(--radius); }
+.race-detail-workspace .dividend-close { border-radius: var(--radius-sm); border: 0; }
 .race-detail-workspace .dividend-axis button:focus-visible { outline-offset: 5px; }
 .race-detail-workspace .course-heading-links .course-record-link {
   display: inline-flex;

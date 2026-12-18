@@ -1,20 +1,37 @@
 {% extends "mobile/base.html" if mobile_view else "base.html" %}
 {% set active_nav = info_page %}
 {% set guide = info_page == 'guide' %}
-{% set heading = '이용 안내' if guide else '개인정보처리방침' %}
+{% set terms = info_page == 'terms' %}
+{% if guide %}
+{% set heading = '이용 안내' %}
+{% set description = '마필로그에서 경주와 출전마를 찾고 예측 확률, 구간 기록과 경주로를 읽는 방법입니다.' %}
 {% set topics = [
   ('start', '경주 찾아보기'), ('prediction', '예측 확률 읽기'),
   ('records', '기록과 경주로'), ('personal', '관심 목록과 화면 설정'), ('about', '서비스 안내')
-] if guide else [
+] %}
+{% elif terms %}
+{% set heading = '회원 이용약관' %}
+{% set description = '마필로그의 무료 회원 가입, 심층 해설 열람과 계정 이용 조건을 안내합니다.' %}
+{% set topics = [
+  ('service', '적용 범위와 서비스'), ('join', '회원 가입과 로그인'),
+  ('account', '계정 관리와 탈퇴'), ('content', '콘텐츠 이용과 권리'),
+  ('restriction', '회원 이용 제한과 이의제기'), ('changes', '서비스 중단과 약관 변경'),
+  ('inquiries', '문의와 분쟁 해결')
+] %}
+{% else %}
+{% set heading = '개인정보처리방침' %}
+{% set description = '마필로그의 개인정보 처리 항목, 보관 기간, 위탁과 국외 처리, 보호책임자 및 권리 행사 방법을 안내합니다.' %}
+{% set topics = [
   ('collection', '수집 항목과 이용 목적'), ('retention', '보관 기간과 파기'),
   ('providers', '처리 위탁과 국외 처리'), ('choices', '쿠키와 방문 통계'),
   ('protection', '안전성 확보 조치'), ('rights', '권리 행사와 문의')
 ] %}
+{% endif %}
 {% block title %}{{ heading }} | 마필로그 Mapilog{% endblock %}
-{% block meta_description %}{{ '마필로그에서 경주와 출전마를 찾고 예측 확률, 구간 기록과 경주로를 읽는 방법입니다.' if guide else '마필로그의 개인정보 처리 항목, 보관 기간, 위탁과 국외 처리, 보호책임자 및 권리 행사 방법을 안내합니다.' }}{% endblock %}
+{% block meta_description %}{{ description }}{% endblock %}
 {% block body_class %}public-info-page{% endblock %}
 {% block extra_head %}
-<link rel="stylesheet" href="{{ url_for('static', path='/css/public-info.css') }}?v=4">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/public-info.css') }}?v=6">
 {% endblock %}
 
 {% macro section(index) %}
@@ -29,23 +46,35 @@
 <article class="public-info" id="info-top">
   <nav class="info-path" aria-label="서비스 안내 이동">
     <a href="/">홈</a><span aria-hidden="true">›</span>서비스 안내
+    {% if terms %}
+    <a href="/privacy#member-policy">개인정보처리방침 →</a>
+    {% else %}
     <a href="{{ '/privacy' if guide else '/guide' }}">{{ '개인정보처리방침' if guide else '이용 안내' }} →</a>
+    {% endif %}
   </nav>
   <header class="info-intro">
     <div>
       <h1>{{ heading }}</h1>
       {% if guide %}
       <p>경주를 고르고, 출전마의 기록을 비교하고, 결과를 확인하는 방법입니다.</p>
+      {% elif terms %}
+      <p>무료 회원 가입과 심층 해설 열람에 적용되는 약관입니다.</p>
+      {% if google_members %}
+      <p>이 약관은 회원 서비스 개시일부터 적용합니다.</p>
+      {% else %}
+      <p>현재 회원가입을 준비 중입니다. 약관 시행일은 가입 개시 전에 이 페이지에서 안내합니다.</p>
+      {% endif %}
+      <small>약관 버전　{{ terms_version }}</small>
       {% else %}
       <p>마필로그에서 다루는 정보와 이용자가 선택할 수 있는 사항을 안내합니다.</p>
-      <small>작성 기준일　{% if google_members %}<time datetime="2026-12-17">2026년 12월 17일</time>{% else %}<time datetime="2026-12-16">2026년 12월 16일</time>{% endif %}</small>
+      <small>작성 기준일　<time datetime="2026-12-18">2026년 12월 18일</time></small>
       {% endif %}
     </div>
     {% if guide %}
     <a class="info-start" href="/schedule">일정·기록 바로가기 →</a>
     {% else %}
     <div class="info-contact">
-      <span>개인정보 보호책임자</span>
+      <span>{{ '마필로그 운영자' if terms else '개인정보 보호책임자' }}</span>
       <strong>{{ operator_name }}</strong>
       {% if contact_email %}<a href="mailto:{{ contact_email }}">{{ contact_email }}</a>
       {% else %}<p>이메일 문의처는 현재 준비 중입니다.</p>{% endif %}
@@ -59,7 +88,9 @@
       {% endfor %}
     </nav>
     <div class="info-content">
-      {% if guide %}{% include '_public_guide.html' %}{% else %}{% include '_public_privacy.html' %}{% endif %}
+      {% if guide %}{% include '_public_guide.html' %}
+      {% elif terms %}{% include '_public_terms.html' %}
+      {% else %}{% include '_public_privacy.html' %}{% endif %}
       <a class="info-top" href="#info-top">맨 위로 ↑</a>
     </div>
   </div>

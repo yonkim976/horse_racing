@@ -1,7 +1,7 @@
 {% extends "member/base.html" %}
-{% block title %}회원 설정 | 마필로그 회원 베타{% endblock %}
+{% block title %}회원 설정 | 마필로그{% endblock %}
 {% block member_content %}
-<a class="race-article-back beta-reading-link" href="{{ return_url|default('/articles', true) }}"><span aria-hidden="true">←</span> {{ member_race ~ ' 심층 해설' if member_race else '분석글' }}로 돌아가기</a>
+<a class="race-article-back beta-reading-link" href="{{ return_url|default('/articles', true) }}"><span aria-hidden="true">←</span> {{ '분석글 관리' if member_operator_test else (member_race ~ ' 심층 해설' if member_race else '분석글') }}로 돌아가기</a>
 <header class="race-article-hero">
   <h1 id="member-page-title">회원 설정</h1>
   <p class="race-article-lede">{{ '마필로그 베타 테스트 계정으로 로그인했습니다.' if member_preview else 'Google 계정으로 마필로그에 로그인했습니다.' }}</p>
@@ -11,7 +11,7 @@
     {% if not member_preview and member_notice %}<p class="beta-form-error" role="alert">{{ member_notice }}</p>{% endif %}
     <section aria-labelledby="beta-logout-title">
       <h2 id="beta-logout-title">로그인 세션</h2>
-      <p>로그아웃하면 이 브라우저의 회원 세션이 끝나고 {{ '읽던 공개 분석글로' if slug else '분석글 목록으로' }} 돌아갑니다.</p>
+      <p>로그아웃하면 이 브라우저의 회원 세션이 끝나고 {{ '분석글 관리로' if member_operator_test else ('읽던 공개 분석글로' if slug else '분석글 목록으로') }} 돌아갑니다.</p>
       {% if not member_preview %}<p class="beta-account-hint">Google 계정의 로그인은 계속 유지됩니다.</p>{% endif %}
       <form method="post" action="{{ logout_url }}" class="article-reading-actions" data-member-session-end>
         <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -20,11 +20,11 @@
       </form>
     </section>
     <section class="beta-account-withdraw" aria-labelledby="beta-withdraw-title">
-      <h2 id="beta-withdraw-title">{{ '테스트 계정 탈퇴' if member_preview else '마필로그 회원 탈퇴' }}</h2>
+      <h2 id="beta-withdraw-title">{{ '테스트 계정 탈퇴' if member_preview or member_operator_test else '마필로그 회원 탈퇴' }}</h2>
       {% if member_preview %}
-      <p id="beta-withdraw-consequence">탈퇴하면 테스트 계정 정보와 이 계정에 연결된 로그인 세션이 삭제됩니다. 이후 {{ '읽던 공개 분석글로' if slug else '분석글 목록으로' }} 돌아갑니다.</p>
+      <p id="beta-withdraw-consequence">탈퇴하면 테스트 계정 정보와 이 계정에 연결된 로그인 세션이 삭제됩니다. 이후 {{ '분석글 관리로' if member_operator_test else ('읽던 공개 분석글로' if slug else '분석글 목록으로') }} 돌아갑니다.</p>
       {% else %}
-      <p id="beta-withdraw-consequence">탈퇴하면 마필로그 회원 정보와 모든 로그인 세션이 삭제됩니다. 이후 {{ '읽던 공개 분석글로' if slug else '분석글 목록으로' }} 돌아갑니다.</p>
+      <p id="beta-withdraw-consequence">{% if member_operator_test %}테스트 회원 정보, 동의 내역과 해당 회원의 모든 로그인 세션을 삭제합니다. 운영자 계정과 분석글은 유지됩니다.{% else %}탈퇴하면 마필로그 회원 정보와 모든 로그인 세션이 삭제됩니다.{% endif %} 이후 {{ '분석글 관리로' if member_operator_test else ('읽던 공개 분석글로' if slug else '분석글 목록으로') }} 돌아갑니다.</p>
       <p class="beta-account-hint">{{ '같은 Google 계정으로 본인 확인을 마친 시점부터 10분 안에 탈퇴할 수 있습니다.' if can_withdraw else '탈퇴하려면 마필로그에 로그인한 것과 같은 Google 계정으로 본인 확인을 해 주세요. 확인 결과는 10분간 유효합니다.' }}</p>
       {% endif %}
       {% if member_preview or can_withdraw %}
@@ -34,8 +34,8 @@
           <input type="hidden" name="csrf" value="{{ csrf }}">
           <input type="hidden" name="slug" value="{{ slug }}">
           {% if error %}<p class="beta-form-error" id="beta-withdraw-error" role="alert">{{ error }}</p>{% endif %}
-          <label{% if not member_preview %} class="beta-consent-label"{% endif %} for="beta-withdraw-confirm"><input type="checkbox" id="beta-withdraw-confirm" name="confirm" value="yes" required aria-describedby="beta-withdraw-consequence{% if error %} beta-withdraw-error{% endif %}"{% if error %} aria-invalid="true"{% endif %}><span>{{ '테스트 계정과 세션 삭제에 동의합니다.' if member_preview else '회원 정보와 모든 로그인 세션 삭제를 확인했습니다.' }}</span></label>
-          <button class="article-reading-action beta-danger-action" type="submit">{{ '테스트 계정 탈퇴' if member_preview else '회원 탈퇴' }}</button>
+          <label{% if not member_preview %} class="beta-consent-label"{% endif %} for="beta-withdraw-confirm"><input type="checkbox" id="beta-withdraw-confirm" name="confirm" value="yes" required aria-describedby="beta-withdraw-consequence{% if error %} beta-withdraw-error{% endif %}"{% if error %} aria-invalid="true"{% endif %}><span>{{ '테스트 계정과 세션 삭제에 동의합니다.' if member_preview or member_operator_test else '회원 정보와 모든 로그인 세션 삭제를 확인했습니다.' }}</span></label>
+          <button class="article-reading-action beta-danger-action" type="submit">{{ '테스트 계정 탈퇴' if member_preview or member_operator_test else '회원 탈퇴' }}</button>
         </form>
       </details>
       {% else %}
@@ -53,7 +53,7 @@
     <p>마필로그는 변환한 Google 계정 식별자와 회원·세션 정보를 사용합니다. Google 이메일은 저장하거나 회원 계정을 연결하는 데 사용하지 않습니다.</p>
     <p>로그인 쿠키는 최대 7일, 로그인 진행 쿠키는 최대 10분 유지됩니다. 방문 통계는 쿠키 및 개인정보 설정에서 별도로 선택할 수 있습니다.</p>
     {% endif %}
-    <a class="beta-reading-link" href="/privacy">개인정보처리방침</a>
+    <p><a class="beta-reading-link" href="/terms">회원 이용약관</a> · <a class="beta-reading-link" href="{{ '/privacy' if member_preview else '/privacy#member-policy' }}">개인정보처리방침</a></p>
   </aside>
 </div>
 {% endblock %}

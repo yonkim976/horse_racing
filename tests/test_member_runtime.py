@@ -64,12 +64,13 @@ def test_real_router_provider_and_storage_work_together():
             dom = BeautifulSoup(page.content, "html.parser")
             form = dom.select_one('form[action="/member/auth/google"]')
             assert form.select_one('input[name="age_confirmed"][required]:not([checked])')
+            assert form.select_one('input[name="terms"][required]:not([checked])')
             assert form.select_one('input[name="accept"][required]:not([checked])')
             assert not form.select('input:not([type="hidden"]):not([type="checkbox"])')
             assert "preview-reader" not in page.text
         result = client.post("/member/auth/google", headers={"Origin": runtime.LOCAL_SITE}, data={
             "slug": SLUG, "csrf": form.select_one('[name="csrf"]')["value"],
-            "age_confirmed": "yes", "accept": "yes",
+            "age_confirmed": "yes", "terms": "yes", "accept": "yes",
         })
         assert result.status_code == 303
         location = urlsplit(result.headers["location"])
@@ -118,7 +119,7 @@ def test_unexpected_callback_error_returns_private_response_and_redacted_log(cap
         form = dom.select_one('form[action="/member/auth/google"]')
         start = client.post("/member/auth/google", headers={"Origin": runtime.LOCAL_SITE}, data={
             "slug": SLUG, "csrf": form.select_one('[name="csrf"]')["value"],
-            "age_confirmed": "yes", "accept": "yes",
+            "age_confirmed": "yes", "terms": "yes", "accept": "yes",
         })
         state = parse_qs(urlsplit(start.headers["location"]).query)["state"][0]
         response = client.get(CALLBACK, params={"state": state, "code": code})
@@ -210,8 +211,13 @@ def test_production_wiring(monkeypatch, tmp_path):
             assert notice in policy
         assert client.get("/member/articles/" + SLUG).status_code == 404
         response = None
-        for _ in range(21):
-            response = client.get(CALLBACK)
+        for i in range(21):
+            if i % 2:
+                response = client.get(CALLBACK)
+            else:
+                response = client.post(
+                    "/member/auth/google/login", headers={"Origin": runtime.SITE},
+                )
             if response.status_code == 429:
                 break
         assert response.status_code == 429

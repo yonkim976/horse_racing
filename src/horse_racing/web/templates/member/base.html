@@ -2,14 +2,17 @@
 {% block body_class %}race-article-page{% endblock %}
 {% block article_head %}
 <meta name="referrer" content="same-origin">
-<link rel="stylesheet" href="{{ url_for('static', path='/css/article-reading.css') }}?v=1">
-<link rel="stylesheet" href="{{ url_for('static', path='/css/member-beta.css') }}?v=5">
-<link rel="stylesheet" href="{{ url_for('static', path='/css/member-reading.css') }}?v=3">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/article-reading.css') }}?v=2">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/member-beta.css') }}?v=6">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/member-reading.css') }}?v=6">
 <script src="{{ url_for('static', path='/js/member-session.js') }}?v=1" defer></script>
 {% endblock %}
 {% block meta_description %}{{ '마필로그 회원 베타 검토' if member_preview else '마필로그 무료 회원 서비스' }}{% endblock %}
 {% block content %}
 <article class="race-articles race-article article-reading beta-member-page" aria-labelledby="member-page-title">
+  {% if member_operator_test %}
+  <p class="beta-member-local"><strong>운영자 전용 사전 테스트</strong><br>분석글 관리 화면과 같은 Google 계정만 사용할 수 있습니다. 일반 가입은 닫혀 있습니다. 테스트 계정과 동의 내역은 회원 DB에 저장되므로 확인을 마치면 테스트 계정을 탈퇴해 주세요.</p>
+  {% endif %}
   {% if member_local %}<p class="beta-member-local">Google 로그인 개발 테스트입니다. 회원 정보와 로그인 세션은 임시 데이터베이스에 저장되며 서버를 재시작하면 삭제됩니다.</p>{% endif %}
   {% block member_content %}{% endblock %}
 </article>

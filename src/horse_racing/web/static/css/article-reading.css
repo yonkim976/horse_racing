@@ -85,7 +85,7 @@ html[data-layout][data-theme] .race-article-page .page-shell {
   gap: 4px 12px;
   margin-top: clamp(20px, 3vw, 30px);
   padding: 10px 14px;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--av-wash, var(--surface-2));
   color: var(--av-muted, var(--muted));
   font-size: .91em;
@@ -112,11 +112,13 @@ html[data-layout][data-theme] .race-article-page .page-shell {
   min-height: 44px;
   padding: 6px 14px;
   border: 1px solid var(--av-edge, var(--border-strong));
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--av-paper, var(--surface-1));
   color: var(--av-ink, var(--ink));
   font-size: .9em;
   font-weight: 730;
   text-align: center;
+  touch-action: manipulation;
 }
 
 .article-reading-action:hover {
@@ -162,7 +164,7 @@ html[data-layout][data-theme] .race-article-page .page-shell {
   min-height: 44px;
   padding: 3px 6px;
   margin-inline-start: -6px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   color: var(--av-muted, var(--muted));
   font-size: .9em;
   line-height: 1.35;
@@ -277,7 +279,7 @@ html[data-layout][data-theme] .race-article-page .page-shell {
 .article-reading-comparison {
   padding: clamp(12px, 2.3vw, 22px);
   border: 1px solid var(--av-line, var(--border));
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--av-wash, var(--surface-2));
 }
 
@@ -310,7 +312,7 @@ html[data-layout][data-theme] .race-article-page .page-shell {
   min-width: 0;
   padding: 8px 10px;
   border: 1px solid var(--av-line, var(--border));
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--av-paper, var(--surface-1));
 }
 
@@ -343,7 +345,7 @@ html[data-layout][data-theme] .race-article-page .page-shell {
   gap: clamp(10px, 2vw, 18px);
   padding: clamp(12px, 2.5vw, 20px);
   border: 1px solid var(--av-line, var(--border));
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--av-wash, var(--surface-2));
   color: var(--av-ink, var(--ink));
   line-height: 1.45;
@@ -420,12 +422,12 @@ html[data-layout][data-theme] .race-article-page .page-shell {
   gap: 12px;
   align-items: center;
   padding: clamp(12px, 2.4vw, 20px);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--av-wash, var(--surface-2));
 }
 
 .article-reading-guide:only-child { grid-column: 1 / -1; max-width: 38em; }
-.article-reading-guide img { width: 100%; height: auto; border-radius: 6px; }
+.article-reading-guide img { width: 100%; height: auto; border-radius: var(--radius-sm); }
 .article-reading .article-reading-guide p { margin-top: 6px; color: var(--av-muted, var(--muted)); font-size: .91em; }
 
 @media (max-width: 850px) {

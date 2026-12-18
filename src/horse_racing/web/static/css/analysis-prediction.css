@@ -187,14 +187,14 @@ html[data-layout][data-theme] .av-workspace .ap-table td .ap-placed { color: var
   min-inline-size: 0;
   background: var(--av-paper);
   border: 1px solid var(--av-line);
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
 }
 
 .ap-identity {
   isolation: isolate;
   position: relative;
   overflow: hidden;
-  border-radius: 15px 15px 0 0;
+  border-radius: calc(var(--radius-lg) - 1px) calc(var(--radius-lg) - 1px) 0 0;
   background: #103d31;
   color: #fff;
   padding: 20px 24px;
@@ -244,7 +244,7 @@ html[data-layout][data-theme] .av-workspace .ap-table td .ap-placed { color: var
   align-items: center;
   min-height: 44px;
   border: 1px solid var(--av-edge);
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   padding: 6px 3px;
   color: var(--av-ink);
   background: var(--av-paper);
@@ -254,8 +254,9 @@ html[data-layout][data-theme] .av-workspace .ap-table td .ap-placed { color: var
   font-weight: 700;
   touch-action: manipulation;
 }
-.ap-prediction .ap-action-primary { border-color: var(--av-green); color: var(--av-on); background: var(--av-green); }
-.ap-prediction .ap-action-primary:focus-visible { outline-color: var(--av-on); }
+.ap-prediction .ap-action-primary { border-color: transparent; color: var(--control-primary-ink); background: var(--control-primary-background); }
+.ap-prediction .ap-action-primary:hover { background: var(--control-primary-hover); }
+.ap-prediction .ap-action-primary:focus-visible { outline-color: var(--control-primary-ink); }
 .ap-prediction .ap-action:hover { text-decoration: underline; text-underline-offset: 4px; }
 .ap-evidence { margin-block-start: 20px; border-block: 1px solid var(--av-line); }
 .ap-evidence > summary, .ap-inline-more > summary {

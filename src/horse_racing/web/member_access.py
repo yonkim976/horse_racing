@@ -42,7 +42,7 @@ def session_hash(token: str) -> str:
     return sha256(token.encode()).hexdigest()
 
 
-async def member_form(request: Request, *, origin: str) -> dict[str, str]:
+async def member_form(request: Request, *, origin: str, max_num_fields: int = 4) -> dict[str, str]:
     if request.headers.getlist("origin") != [origin]:
         raise HTTPException(403, "마필로그 화면에서 다시 시도해 주세요.", headers=MEMBER_HEADERS)
     content_type = request.headers.get("content-type", "").split(";", 1)[0]
@@ -55,7 +55,7 @@ async def member_form(request: Request, *, origin: str) -> dict[str, str]:
         data.extend(chunk)
     try:
         pairs = parse_qsl(data.decode("ascii"), keep_blank_values=True, strict_parsing=True,
-                          errors="strict", max_num_fields=4)
+                          errors="strict", max_num_fields=max_num_fields)
     except ValueError:
         raise HTTPException(400, "입력 내용을 읽을 수 없습니다.", headers=MEMBER_HEADERS) from None
     result = dict(pairs)
@@ -117,9 +117,12 @@ class MemberAccess:
     def consume_signup(self, token: str) -> bool:
         return False
 
+    def _session_token(self, request: Request, value: str) -> str:
+        return value if MEMBER_TOKEN.fullmatch(value) else ""
+
     def active_session(self, request: Request) -> tuple[str, MemberSession | None]:
-        token = request.cookies.get(self.session_cookie, "")
-        if not MEMBER_TOKEN.fullmatch(token):
+        token = self._session_token(request, request.cookies.get(self.session_cookie, ""))
+        if not token:
             return "", None
         return token, self.sessions.get(session_hash(token))
 

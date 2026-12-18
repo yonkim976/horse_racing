@@ -2,7 +2,7 @@
   padding: clamp(14px, 3vw, 24px);
   border: 1px solid var(--av-line);
   border-inline-start: 3px solid var(--av-green);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--av-wash);
   overflow-wrap: anywhere;
 }
@@ -88,14 +88,14 @@ html[data-theme="dark"] :is(.beta-member-content, .beta-member-page) {
 .beta-member-content .beta-metrics {
   margin-top: 24px;
   border: 1px solid var(--av-edge);
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 
 .beta-metrics summary,
 .beta-withdraw-details summary {
   min-height: 44px;
   padding: 8px 12px;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
   font-weight: 720;
 }
@@ -158,6 +158,7 @@ html[data-theme="dark"] :is(.beta-member-content, .beta-member-page) {
   margin-bottom: 16px;
   padding: 10px 14px;
   border-inline-start: 3px solid var(--av-green);
+  border-radius: var(--radius);
   background: var(--av-wash);
   color: var(--av-ink);
   font-size: .9em;
@@ -202,10 +203,49 @@ html[data-theme="dark"] :is(.beta-member-content, .beta-member-page) {
 
 .beta-google-form { margin-top: 16px; }
 
-.beta-google-form > .beta-member-note {
-  margin-top: 4px;
-  color: var(--av-muted);
+.beta-login-disclosure { color: var(--av-muted); font-size: .9em; }
+
+.beta-signup {
+  margin-top: 16px;
+  border-block: 1px solid var(--av-line);
 }
+
+.beta-signup summary {
+  min-height: 44px;
+  padding-block: 9px;
+  color: var(--av-ink);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.beta-signup summary:focus-visible {
+  outline: 2px solid var(--av-green);
+  outline-offset: 3px;
+}
+
+.beta-signup .beta-google-form { margin: 0 0 16px; }
+
+.beta-consent-row {
+  border-top: 1px solid var(--av-line);
+  padding-block: 4px;
+}
+.beta-consent-row .beta-member-note {
+  margin: 0 0 8px 28px;
+  color: var(--av-muted);
+  font-size: .88em;
+}
+.beta-consent-row strong { color: var(--av-ink); }
+.beta-consent-row .beta-consent-label { font-weight: 650; }
+.beta-consent-row > a, .beta-policy-links {
+  margin-left: 28px;
+  font-size: .875em;
+}
+.beta-policy-links { display: flex; flex-wrap: wrap; column-gap: 16px; }
+.beta-consent-row :is(input, a):focus-visible {
+  outline: 2px solid var(--av-green);
+  outline-offset: 3px;
+}
+.beta-consent-row :is(input, a) { scroll-margin-block: 80px 100px; }
 
 .beta-member-page .beta-consent-label {
   display: flex;
@@ -232,7 +272,7 @@ html[data-theme="dark"] :is(.beta-member-content, .beta-member-page) {
   min-height: 44px;
   padding: 8px 12px;
   border: 1px solid #747775;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background-color: #fff;
   color: #1f1f1f;
   font: 500 14px / 20px "Google Sans", Arial, sans-serif;
@@ -255,7 +295,7 @@ html[data-theme="dark"] :is(.beta-member-content, .beta-member-page) {
 .beta-privacy-info {
   padding: clamp(12px, 2.7vw, 20px);
   border-top: 2px solid var(--av-green);
-  border-radius: 0 0 8px 8px;
+  border-radius: var(--radius);
   background: var(--av-wash);
   color: var(--av-muted);
 }
@@ -331,7 +371,7 @@ html[data-theme="dark"] :is(.beta-member-content, .beta-member-page) {
 .beta-withdraw-details {
   margin-top: 12px;
   border: 1px solid var(--av-edge);
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 .beta-withdraw-details summary { color: var(--av-ink); }
 .beta-withdraw-form {

@@ -9,7 +9,7 @@
   isolation: isolate;
   position: relative;
   overflow: hidden;
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   padding: clamp(26px, 3vw, 44px) clamp(26px, 4vw, 60px);
   color: white;
   background: #092c20;
@@ -38,7 +38,7 @@
   background: #fff;
   padding: 10px 18px;
   color: #134f3b;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   font-weight: 740;
   font-size: .95em;
 }
@@ -81,7 +81,7 @@
 .book-watch > a span[aria-hidden] { margin-left: auto; }
 .book-contents > a[aria-current] { color: var(--ml-green); }
 .book-contents > a[aria-current]::after { content: "✓"; margin-left: auto; font-weight: 800; }
-.book-note { background: var(--surface-3); border-radius: 14px; padding: 14px 24px 22px; }
+.book-note { background: var(--surface-3); border-radius: var(--radius); padding: 14px 24px 22px; }
 .book-note h2 { color: var(--ml-green); }
 .book-note > a { display: grid; margin-top: 12px; }
 .book-note strong { font-size: 1.2em; line-height: 1.42; text-wrap: pretty; }
@@ -123,7 +123,7 @@
 .book-record tbody tr:last-child :is(th,td) { border-bottom: 1px solid var(--ml-line); }
 .book-record tr > :first-child { text-align: left; }
 .book-record thead th { background: var(--surface-3); color: var(--ml-green); }
-.book-lesson details { margin-top: 28px; padding: 6px 18px; background: var(--surface-3); border-radius: 12px; }
+.book-lesson details { margin-top: 28px; padding: 6px 18px; background: var(--surface-3); border-radius: var(--radius); }
 .book-lesson summary { color: var(--ml-green); font-weight: 720; padding-block: 12px; }
 .guidebook .book-lesson details p { margin: 0 0 12px; }
 .book-lesson footer { margin: 30px 0; padding-top: 8px; color: var(--ml-muted); font-size: .9em; border-top: 1px solid var(--ml-line); }
@@ -139,7 +139,7 @@
   .book-lesson { max-width: none; }
 }
 @media (max-width: 640px) {
-  .book-cover { padding: 24px 18px; border-radius: 12px; }
+  .book-cover { padding: 24px 18px; border-radius: var(--radius-lg); }
   .book-cover img { object-position: 72% 45%; }
   .book-cover::before { background: linear-gradient(90deg,#031c14e6,#031c147a 72%,#031c1430); }
   .guidebook .book-cover p { font-size: .95em; max-width: 17em; }

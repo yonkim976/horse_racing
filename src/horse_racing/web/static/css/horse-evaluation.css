@@ -43,10 +43,10 @@
 .horse-evaluation small { display: block; margin-top: 5px; color: var(--quiet); font-size: max(.8125rem, .85em); font-weight: 400; white-space: normal; overflow-wrap: anywhere; }
 .evaluation-primary { font-weight: 700; color: var(--green); }
 .evaluation-interpretation { display: block; margin-top: 8px; color: var(--tone); font-size: max(.8125rem, .9em); line-height: 1.6; font-weight: 500; white-space: normal; overflow-wrap: anywhere; }
-.evaluation-explanation { margin: 12px var(--evaluation-inset) 20px; padding: var(--evaluation-inset); border: 1px solid var(--line); border-radius: 10px; }
+.evaluation-explanation { margin: 12px var(--evaluation-inset) 20px; padding: var(--evaluation-inset); border: 1px solid var(--line); border-radius: var(--radius); }
 .evaluation-explanation p, .evaluation-record p { margin: 8px 0 0; font-size: .875em; line-height: 1.7; overflow-wrap: anywhere; }
 .evaluation-records { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0 var(--evaluation-inset) 24px; }
-.evaluation-record { min-width: 0; padding: var(--evaluation-inset); border: 1px solid var(--line); border-radius: 10px; }
+.evaluation-record { min-width: 0; padding: var(--evaluation-inset); border: 1px solid var(--line); border-radius: var(--radius); }
 .evaluation-record h3 { margin: 0; font-size: 1em; }
 .evaluation-flow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
 .evaluation-flow div { display: grid; align-content: space-between; gap: 6px; padding: 8px 0; }
@@ -59,7 +59,7 @@
 .horse-evaluation .evaluation-formula summary { line-height: 1.5; font-size: .875em; }
 .horse-evaluation .evaluation-metrics thead th { white-space: normal; }
 .horse-evaluation .evaluation-caption { margin-inline: var(--evaluation-inset); margin-bottom: 8px; text-align: start; }
-.evaluation-best { margin: 16px var(--evaluation-inset); padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; line-height: 1.7; font-size: .875em; overflow-wrap: anywhere; }
+.evaluation-best { margin: 16px var(--evaluation-inset); padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); line-height: 1.7; font-size: .875em; overflow-wrap: anywhere; }
 .evaluation-best strong { display: block; }
 .evaluation-history, .evaluation-method { margin: 12px var(--evaluation-inset) 0; }
 .horse-evaluation summary { cursor: pointer; min-height: 44px; font-size: .875em; font-weight: 650; padding: 11px 0; }

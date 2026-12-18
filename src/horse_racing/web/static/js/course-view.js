@@ -145,8 +145,8 @@
   function prepareMapStyles(fragment) {
     if (!fragment.querySelector('[data-course-explorer]')) return Promise.resolve();
     return Promise.all([
-      ensureStylesheet('/static/css/course-explorer.css?v=17'),
-      ensureStylesheet('/static/css/seoul-map.css?v=22')
+      ensureStylesheet('/static/css/course-explorer.css?v=18'),
+      ensureStylesheet('/static/css/seoul-map.css?v=23')
     ]);
   }
 

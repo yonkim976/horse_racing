@@ -9,16 +9,16 @@
 .ra-intro h1 { font-size:30px;line-height:1.2;letter-spacing:-.05em;margin:0 0 6px; }
 .ra-intro p:not(.ra-eyebrow),.ra-intro-label { color:var(--muted);font-size:13px;margin:0; }
 .ra-intro-label { border-left:2px solid var(--accent-line);padding:8px 16px; }
-.ra-browser,.ra-panel { border:1px solid var(--border);border-radius:14px;background:var(--surface-1);overflow:hidden; }
+.ra-browser,.ra-panel { border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--surface-1);overflow:hidden; }
 .ra-browser { display:block; }
 .ra-browser .ra-date-form { padding:12px 16px;border-bottom:1px solid var(--border); }
-.ra-history-filter input,.ra-search-label input { background:var(--surface-2);color:var(--ink);border:1px solid var(--border-strong);border-radius:7px;padding:8px 10px;font-size:13px; }
-.ra-button { display:inline-flex;justify-content:center;align-items:center;border:1px solid var(--border-strong);background:var(--surface-2);color:var(--ink);border-radius:7px;padding:8px 12px;white-space:nowrap;font-size:12px!important;font-weight:600!important;min-height:34px; }
+.ra-history-filter input,.ra-search-label input { background:var(--surface-2);color:var(--ink);border:1px solid var(--border-strong);border-radius:var(--radius-sm);padding:8px 10px;font-size:13px; }
+.ra-button { display:inline-flex;justify-content:center;align-items:center;border:1px solid var(--border-strong);background:var(--surface-2);color:var(--ink);border-radius:var(--radius-sm);padding:8px 12px;white-space:nowrap;font-size:12px!important;font-weight:600!important;min-height:44px; }
 .ra-button:hover { border-color:var(--accent);background:var(--accent-soft); }
 .ra-today-link { font-size:12px;color:var(--accent-strong);padding:6px; }
 .ra-selection-note { color:var(--muted);font-size:12px;margin-left:auto; }
 .ra-rounds { grid-column:1/-1;display:flex;gap:8px;padding:12px 16px;overflow-x:auto; }
-.ra-rounds a { flex:0 0 auto;min-width:77px;display:grid;gap:4px;padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:var(--surface-2); }
+.ra-rounds a { flex:0 0 auto;min-width:77px;display:grid;gap:4px;padding:8px 12px;border-radius:var(--radius-sm);border:1px solid var(--border);background:var(--surface-2); }
 .ra-round-heading,.ra-round-meta { display:flex;align-items:baseline;gap:8px;white-space:nowrap; }
 .ra-round-grade { font-weight:600; }
 .ra-rounds a strong { font:700 17px var(--font-mono); }
@@ -34,8 +34,8 @@
 .ra-title-links { display:flex;gap:18px;font-size:12px;color:var(--muted); }
 .ra-title-links a:hover { color:var(--accent-strong); }
 /* Match the horse and jockey detail tabs while keeping navigation visible. */
-.ra-section-nav { position:sticky;top:var(--ra-header-offset,69px);z-index:15;display:flex;gap:6px;padding:6px;background:var(--surface-1);border:1px solid var(--border);border-radius:14px;margin-bottom:22px;overflow-x:auto; }
-.ra-section-nav a { flex:1;text-align:center;padding:11px 12px;border-radius:9px;color:var(--muted);font-size:13px;font-weight:700;white-space:nowrap; }
+.ra-section-nav { position:sticky;top:var(--ra-header-offset,69px);z-index:15;display:flex;gap:6px;padding:6px;background:var(--surface-1);border:1px solid var(--border);border-radius:var(--radius);margin-bottom:22px;overflow-x:auto; }
+.ra-section-nav a { flex:1;text-align:center;padding:11px 12px;border-radius:var(--radius-sm);color:var(--muted);font-size:13px;font-weight:700;white-space:nowrap; }
 .ra-section-nav a:hover { color:var(--ink);background:var(--surface-2); }
 .ra-section-nav a[aria-current="page"] { color:var(--accent-strong);background:var(--accent-soft); }
 .ra-panel { margin-bottom:20px;scroll-margin-top:calc(var(--ra-header-offset,69px) + 64px); }
@@ -65,7 +65,7 @@
 .ra-field-sort button { border:0;background:none;padding:3px;color:var(--muted);font-size:11px;cursor:pointer; }
 .ra-field-sort button[aria-pressed="true"] { color:var(--accent-strong);font-weight:700; }
 .ra-field-list { overflow-y:auto;min-height:0;overscroll-behavior:contain; }
-.ra-field-rail-item { display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;border:1px solid transparent;border-radius:8px;margin-bottom:4px; }
+.ra-field-rail-item { display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;border:1px solid transparent;border-radius:var(--radius-sm);margin-bottom:4px; }
 .ra-field-rail-item.is-selected { background:var(--surface-1);border-color:var(--accent-line); }
 .ra-field-rail-item.ra-scratched { opacity:.55; }
 .ra-field-runner { display:flex;align-items:center;gap:9px;min-width:0;width:100%;padding:10px 8px;border:0;background:none;color:var(--ink);text-align:left;cursor:pointer; }
@@ -78,8 +78,8 @@
 .ra-field-list-status { margin:9px 0 0;font-size:11px;color:var(--muted); }
 .ra-field-detail { min-width:0; }
 .ra-field-detail-toolbar { display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;padding:14px 20px;border-bottom:1px solid var(--border); }
-.ra-field-modes { display:flex;gap:3px;padding:3px;border:1px solid var(--border);border-radius:9px;background:var(--surface-2); }
-.ra-field-modes button { padding:7px 10px;border:0;border-radius:6px;background:none;color:var(--muted);font-size:12px;cursor:pointer; }
+.ra-field-modes { display:flex;gap:3px;padding:3px;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface-2); }
+.ra-field-modes button { padding:7px 10px;border:0;border-radius:var(--radius-sm);background:none;color:var(--muted);font-size:12px;cursor:pointer; }
 .ra-field-modes button[aria-pressed="true"] { color:var(--accent-strong);background:var(--surface-1);font-weight:700; }
 .ra-field-modes span { font:500 11px var(--font-mono);margin-left:4px; }
 .ra-field-detail-toolbar button:disabled { opacity:.45;cursor:default; }
@@ -207,13 +207,13 @@ html[data-layout="desktop"] .ra-workspace .ra-recent-races-table .ra-recent-deta
   .ra-mini-history-race>small { grid-row:2; }
 }
 @container comparison-card (min-width:600px) {
-  .ra-field-detail.is-single .ra-compare-card dl { grid-template-columns:minmax(120px,1fr) auto minmax(120px,1fr) auto;column-gap:18px;padding:16px;background:var(--surface-2);border-radius:8px; }
+  .ra-field-detail.is-single .ra-compare-card dl { grid-template-columns:minmax(120px,1fr) auto minmax(120px,1fr) auto;column-gap:18px;padding:16px;background:var(--surface-2);border-radius:var(--radius); }
 }
 .ra-records-panel { overflow-anchor:none; }
 .ra-check-label { display:inline-flex;gap:6px;align-items:center;color:var(--muted);font-size:12px; }
 .ra-record-workspace { display:grid;grid-template-columns:190px minmax(0,1fr); }
 .ra-horse-rail { padding:10px;border-right:1px solid var(--border);background:var(--surface-2);display:flex;flex-direction:column;gap:4px; }
-.ra-horse-rail>button { display:flex;align-items:center;gap:10px;text-align:left;padding:11px 8px;color:var(--ink);border:1px solid transparent;background:transparent;border-radius:8px; }
+.ra-horse-rail>button { display:flex;align-items:center;gap:10px;text-align:left;padding:11px 8px;color:var(--ink);border:1px solid transparent;background:transparent;border-radius:var(--radius-sm); }
 .ra-horse-rail strong { font-size:12px;font-weight:650;display:block; }
 .ra-horse-rail small { color:var(--muted);font-size:10px;margin-top:4px;display:block; }
 .ra-horse-rail button[aria-pressed=true] { background:var(--surface-1);border-color:var(--accent-line); }
@@ -237,9 +237,9 @@ html[data-layout="desktop"] .ra-workspace .ra-recent-races-table .ra-recent-deta
 .ra-placed { color:var(--accent-strong); }
 .ra-past-detail summary { cursor:pointer;font-weight:550;white-space:nowrap; }
 .ra-past-detail summary::marker { color:var(--muted);font-size:9px; }
-.ra-past-detail>div { background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:12px;display:grid;gap:8px;margin-top:10px;min-width:210px;font-size:11px; }
+.ra-past-detail>div { background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius);padding:12px;display:grid;gap:8px;margin-top:10px;min-width:210px;font-size:11px; }
 .ra-past-detail>div span { color:var(--muted); }
-.ra-video-link { color:var(--accent-strong);border:1px solid var(--accent-line);border-radius:5px;padding:5px 7px;font-size:10px;white-space:nowrap;display:inline-block; }
+.ra-video-link { color:var(--accent-strong);border:1px solid var(--accent-line);border-radius:var(--radius-sm);padding:5px 7px;font-size:10px;white-space:nowrap;display:inline-block; }
 .ra-video-link:hover { background:var(--accent-soft); }
 .ra-more-link { display:block;padding:14px 20px;color:var(--accent-strong);font-size:12px;border-top:1px solid var(--border); }
 .ra-empty { padding:45px 22px;display:grid;gap:10px;text-align:center;color:var(--muted);font-size:12px;line-height:1.8; }
@@ -256,16 +256,16 @@ html[data-layout="desktop"] .ra-workspace .ra-recent-races-table .ra-recent-deta
 .ra-training-summary strong { font:600 24px var(--font-mono); }
 .ra-training-summary strong small { font:400 11px var(--font-sans);color:var(--muted);margin-left:5px; }
 .ra-jockey-grid { display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:22px; }
-.ra-jockey-grid section { border:1px solid var(--border);border-radius:9px;padding:18px; }
+.ra-jockey-grid section { border:1px solid var(--border);border-radius:var(--radius);padding:18px; }
 .ra-jockey-grid h4 { margin:0 0 5px;font-size:15px; }
 .ra-jockey-grid p { color:var(--muted);font-size:11px;margin:6px 0;line-height:1.7; }
 .ra-stat-row { display:grid;grid-template-columns:80px 1fr 50px;align-items:center;gap:9px;font-size:11px;margin-top:18px; }
 .ra-stat-bar { height:6px;border-radius:3px;background:var(--surface-3);overflow:hidden; }
 .ra-stat-bar i { display:block;background:var(--accent);height:100%;border-radius:3px; }
-.ra-memo textarea { background:var(--surface-2);color:var(--ink);resize:vertical;width:calc(100% - 40px);margin:18px 20px;padding:12px;border:1px solid var(--border);border-radius:7px;font-size:13px;line-height:1.7; }
+.ra-memo textarea { background:var(--surface-2);color:var(--ink);resize:vertical;width:calc(100% - 40px);margin:18px 20px;padding:12px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px;line-height:1.7; }
 .ra-memo [data-race-memo-state] { color:var(--muted);font-size:11px; }
 #pace-workbench { scroll-margin-top:130px;margin-bottom:20px; }
-.ra-video-dock { position:fixed;right:22px;bottom:22px;width:min(580px,calc(100vw - 30px));z-index:80;background:var(--surface-1);border:1px solid var(--accent-line);border-radius:12px;overflow:hidden;box-shadow:0 18px 80px rgb(0 0 0 / 45%); }
+.ra-video-dock { position:fixed;right:22px;bottom:22px;width:min(580px,calc(100vw - 30px));z-index:80;background:var(--surface-1);border:1px solid var(--accent-line);border-radius:var(--radius-lg);overflow:hidden;box-shadow:0 18px 80px rgb(0 0 0 / 45%); }
 .ra-video-heading { display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 15px; }
 .ra-video-heading>div { display:grid;gap:4px;min-width:0; }
 .ra-video-heading span { color:var(--accent-strong);font-size:10px; }
@@ -273,7 +273,7 @@ html[data-layout="desktop"] .ra-workspace .ra-recent-races-table .ra-recent-deta
 .ra-video-message { padding:0 15px;font-size:13px;line-height:1.7;color:var(--muted); }
 .ra-video-footer { display:flex;justify-content:space-between;gap:8px;padding:10px 15px;color:var(--muted);font-size:10px; }
 .ra-video-footer a { color:var(--accent-strong);white-space:nowrap; }
-.ra-toast { position:fixed;bottom:25px;left:50%;transform:translateX(-50%);z-index:95;background:var(--surface-3);border:1px solid var(--accent-line);color:var(--ink);box-shadow:var(--shadow);padding:12px 20px;border-radius:8px;font-size:12px; }
+.ra-toast { position:fixed;bottom:25px;left:50%;transform:translateX(-50%);z-index:95;background:var(--surface-3);border:1px solid var(--accent-line);color:var(--ink);box-shadow:var(--shadow);padding:12px 20px;border-radius:var(--radius);font-size:12px; }
 .ra-sr-only { position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0; }
 @media(min-width:1650px) { .ra-field-table td { padding-top:14px;padding-bottom:14px; } .ra-record-workspace { grid-template-columns:210px minmax(0,1fr); } }
 @media (max-width:1100px) {

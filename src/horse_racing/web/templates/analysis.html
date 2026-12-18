@@ -4,14 +4,14 @@
 {% block body_class %}{% if analysis_mobile %}mobile-analysis {% endif %}analysis-page{% endblock %}
 {% block extra_head %}
 {% if not analysis_mobile %}
-<link rel="stylesheet" href="{{ url_for('static', path='/css/desktop-readability.css') }}?v=34">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/desktop-readability.css') }}?v=35">
 {% endif %}
-<link rel="stylesheet" href="{{ url_for('static', path='/css/race-analysis.css') }}?v=45">
-<link rel="stylesheet" href="{{ url_for('static', path='/css/analysis-pace.css') }}?v=8">
-<link rel="stylesheet" href="{{ url_for('static', path='/css/race-commentary.css') }}?v=2">
-<link rel="stylesheet" href="{{ url_for('static', path='/css/analysis-workspace.css') }}?v=2">
-<link rel="stylesheet" href="{{ url_for('static', path='/css/analysis-prediction.css') }}?v=1">
-<link rel="stylesheet" href="{{ url_for('static', path='/css/analysis-sections.css') }}?v=1">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/race-analysis.css') }}?v=46">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/analysis-pace.css') }}?v=9">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/race-commentary.css') }}?v=3">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/analysis-workspace.css') }}?v=3">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/analysis-prediction.css') }}?v=2">
+<link rel="stylesheet" href="{{ url_for('static', path='/css/analysis-sections.css') }}?v=2">
 <script>
 try {
   var keptScroll = sessionStorage.getItem("hr-analysis-scroll");

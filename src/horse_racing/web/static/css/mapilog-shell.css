@@ -63,7 +63,7 @@
   color: var(--ink);
   background: var(--surface-1);
   border: 1px solid var(--border-strong);
-  border-radius: 12px;
+  border-radius: var(--radius);
   box-shadow: var(--shadow-soft);
 }
 .mag-racing-info--desktop > .mag-racing-info-panel { left: 50%; transform: translateX(-50%); }
@@ -80,7 +80,7 @@
   align-items: center;
   min-height: 44px;
   padding: 6px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font-weight: 650;
 }
 .mag-racing-info-panel a:is(:hover, [aria-current]) {
@@ -101,7 +101,7 @@
   padding: 0;
   font: 650 18px/1 var(--font-sans);
   border: none;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--ink);
 }
@@ -141,7 +141,7 @@
   .mag-nav > a > svg { display: block; width: 21px; height: 21px; }
   .mag-racing-info--desktop { display: none; }
   .mag-racing-info--mobile { display: block; }
-  .mag-racing-info--mobile > summary { padding-inline: 8px; border-radius: 8px; font-size: .86em; font-weight: 680; }
+  .mag-racing-info--mobile > summary { padding-inline: 8px; border-radius: var(--radius-sm); font-size: .86em; font-weight: 680; }
   .mag-racing-info--mobile:is([open], [data-current]) > summary { background: var(--control-selected-background); }
   .mag-racing-info--mobile > .mag-racing-info-panel {
     inset-inline-end: 0;
@@ -196,7 +196,7 @@ html[data-layout][data-theme] body.mapilog-page {
 }
 .mapilog-page .page-shell { overflow: visible; padding-block: 24px 44px; }
 .mapilog-page .site-footer { border-top: 1px solid var(--ml-line); }
-.mapilog-page :is(a, button, summary, select, input):focus-visible {
+.mapilog-page :is(a, button, summary, select, input, textarea):focus-visible {
   outline: 3px solid var(--ml-green);
   outline-offset: 2px;
 }
@@ -224,11 +224,14 @@ html[data-layout][data-theme][data-easy="1"] body.mapilog-page { font-size: 19px
   text-underline-offset: 3px;
 }
 .mapilog-missing-actions .mapilog-missing-primary {
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   font-weight: 700;
-  color: var(--ml-paper);
-  background: var(--ml-green);
+  color: var(--control-primary-ink);
+  background: var(--control-primary-background);
   text-decoration: none;
+}
+.mapilog-missing-actions .mapilog-missing-primary:hover {
+  background: var(--control-primary-hover);
 }
 @media (max-width: 970px) {
   html:has(.mapilog-page) { scroll-padding-block: 12px 88px; }
